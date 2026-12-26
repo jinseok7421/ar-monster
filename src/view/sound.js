@@ -4,8 +4,12 @@ let ctx = null, out = null, muffle = null, noiseBuffer = null
 const ears = { x: 0, y: 1.4, z: 0 }
 
 export function unlockSound() {
+  // Without this an iPhone switched to silent plays nothing.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { /* older Safari */ }
+  const Context = window.AudioContext || window.webkitAudioContext
+  if (!Context) return Promise.resolve() // no sound here: play on in silence
   if (!ctx) {
-    ctx = new (window.AudioContext || window.webkitAudioContext)()
+    ctx = new Context()
     muffle = ctx.createBiquadFilter()
     muffle.type = 'lowpass'
     muffle.frequency.value = 18000

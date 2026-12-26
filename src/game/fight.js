@@ -58,7 +58,7 @@ export class Fight {
     this.spot = null
     this.near = 0
     this.pet = pet && {
-      ...pet, x: anchor.x + 1, z: anchor.z + 1.2, yaw: 0, act: 'follow', t: 0,
+      ...pet, x: anchor.x + 0.7, z: anchor.z - 0.8, yaw: 0, act: 'follow', t: 0,
       tauntWait: 3, slamWait: 3, nipWait: 2,
     }
     this.started = false
@@ -314,7 +314,7 @@ export class Fight {
       if (t < best.t) best = { t, part: 'rock', rock: r }
     }
     for (const s of this.kind.shape) {
-      const t = rayBall(origin, dir, toRoom(this.foe, s), s.r * (s.part === 'core' ? 1.2 : 1))
+      const t = rayBall(origin, dir, this.where?.(s) || toRoom(this.foe, s), s.r * (s.part === 'core' ? 1.2 : 1))
       if (t < best.t) best = { t, part: s.part, plate: s.plate }
     }
     const hit = { ...best, at: at(best.t), strong }
@@ -325,6 +325,7 @@ export class Fight {
       this.energy = Math.min(RULES.energy, this.energy + 2)
       this.emit('rockBreak', { at: hit.at })
     } else if (hit.part !== 'miss') this.wound(hit)
+    this.lastHit = hit.part
     this.emit('shot', { hit })
     return hit
   }
@@ -397,7 +398,7 @@ export class Fight {
     }
     const side = (a, r) => { const y = angleTo(f, me) + a; return { x: f.x + Math.sin(y) * r, z: f.z + Math.cos(y) * r } }
     if (p.act === 'follow') {
-      run(side(0.75, 1.15), 1.6)
+      run(side(2.4, 1.05), 1.8)
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 5)
       p.nipWait -= dt
       if (p.nipWait <= 0 && f.act !== 'charge' && f.act !== 'appear' && f.act !== 'down') {
@@ -406,14 +407,15 @@ export class Fight {
         this.damage(p.nip || 2, { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: false })
       }
     } else if (p.act === 'taunt') {
-      run(side(1.9, 1.35), 3.2)
+      run(side(2.75, 1.0), 3.2)
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 7)
       if (p.t > (p.tauntTime || 4.2)) { p.act = 'follow'; p.t = 0 }
     } else if (p.act === 'slam') {
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
       const d = dist(p, f)
-      run(f, 4.5)
-      if (d < 0.75) {
+      if (p.t > 0.4) run(f, 3.4) // crouches first, so the player sees it coming
+      else p.speed = 0
+      if (d < 0.55) {
         const winding = (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'sweep' && f.phase === 'warn') || (f.act === 'rocks' && f.phase !== 'open')
         this.emit('petSlam', { broke: winding, at: toRoom(f, { x: 0, y: 0.45, z: 0 }) })
         this.damage(p.slam || 8, { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: winding })

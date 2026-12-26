@@ -38,7 +38,7 @@ export class Hud {
       const d = add('dl', undefined, 'facts')
       for (const [k, v] of parts.facts) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
     }
-    for (const b of parts.buttons || []) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); e.onclick = () => b.do(e); if (b.id) e.id = b.id }
+    for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); e.onclick = () => b.do(e); if (b.id) e.id = b.id }
     if (parts.small) add('small', parts.small)
     return s
   }

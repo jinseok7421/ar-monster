@@ -14,7 +14,7 @@ const WARN = {
 const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
-  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, seed = (Math.random() * 1e9) | 0 }) {
+  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, ready = null, seed = (Math.random() * 1e9) | 0 }) {
     this.game = game
     this.over = 0
     this.steps = 0
@@ -22,12 +22,15 @@ export class FightMode {
     this.plans = [] // things to do a little later, in fight time
     this.fight = new Fight({ species, level, anchor, seed, pet: pet && { nip: pet.nip, slam: pet.slam }, power: 1 })
     this.name = SPECIES[species].variants[variant].name
-    this.beast = new Beast(species, game.models[species], { variant })
-    this.beast.wearPlates(this.fight.foe.plates)
+    this.beast = ready?.beast || new Beast(species, game.models[species], { variant })
+    if (!ready) this.beast.wearPlates(this.fight.foe.plates)
+    for (const p of Object.values(this.beast.plates)) p.full = this.fight.plateMax
+    // Shots are tested against where the parts are on the screen, not where they stand at rest.
+    this.fight.where = (part) => this.beast.partAt(part, game.stage.world)
     game.stage.world.add(this.beast.root)
     if (pet) {
       this.petInfo = pet
-      this.petBeast = new Beast(pet.species, game.models[pet.species], { variant: pet.variant, scale: 0.62 })
+      this.petBeast = ready?.petBeast || new Beast(pet.species, game.models[pet.species], { variant: pet.variant, scale: 0.62 })
       game.stage.world.add(this.petBeast.root)
     }
     game.effects.openHole(anchor)
@@ -68,8 +71,9 @@ export class FightMode {
 
   showPet(dt) {
     const p = this.fight.pet, won = this.fight.result === 'won'
-    const act = won ? 'happy' : { follow: 'idle', taunt: 'taunt', slam: 'slam' }[p.act]
-    this.petBeast.update(dt, { x: p.x, z: p.z, yaw: p.yaw, speed: p.speed || 0, act, phase: '', t: p.t, length: 1, calm: true }, this.fight.foe)
+    const crouch = p.act === 'slam' && p.t <= 0.4
+    const act = won ? 'happy' : crouch ? 'charge' : { follow: 'idle', taunt: 'taunt', slam: 'slam' }[p.act]
+    this.petBeast.update(dt, { x: p.x, z: p.z, yaw: p.yaw, speed: p.speed || 0, act, phase: crouch ? 'warn' : '', t: p.t, length: crouch ? 0.4 : 1, calm: true }, this.fight.foe)
   }
 
   footsteps(dt) {
@@ -149,7 +153,7 @@ export class FightMode {
   }
 
   dispose() {
-    this.beast.dispose()
+    this.beast?.dispose()
     this.petBeast?.dispose()
     this.game.hud.fight(false)
     dullness(0)

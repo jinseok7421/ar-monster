@@ -13,15 +13,15 @@ export const SPECIES = {
     opening: ['charge', 'rocks', 'charge', 'sweep'],
     // Balls the shots are tested against. The first one along the line of fire counts.
     shape: [
-      { part: 'plate', plate: 'head', x: 0, y: 0.46, z: 0.42, r: 0.16 },
-      { part: 'plate', plate: 'left', x: 0.14, y: 0.48, z: 0.15, r: 0.18 },
-      { part: 'plate', plate: 'right', x: -0.14, y: 0.48, z: 0.15, r: 0.18 },
-      { part: 'body', x: 0, y: 0.43, z: -0.02, r: 0.22 },
-      { part: 'body', x: 0, y: 0.38, z: -0.2, r: 0.19 },
-      { part: 'body', x: 0, y: 0.34, z: 0.5, r: 0.11 },
+      { part: 'plate', plate: 'head', joint: 'head', x: 0, y: 0.46, z: 0.42, r: 0.16 },
+      { part: 'plate', plate: 'left', joint: 'chest', x: 0.14, y: 0.48, z: 0.15, r: 0.18 },
+      { part: 'plate', plate: 'right', joint: 'chest', x: -0.14, y: 0.48, z: 0.15, r: 0.18 },
+      { part: 'body', joint: 'spine', x: 0, y: 0.43, z: -0.02, r: 0.22 },
+      { part: 'body', joint: 'hips', x: 0, y: 0.38, z: -0.2, r: 0.19 },
+      { part: 'body', joint: 'head', x: 0, y: 0.34, z: 0.5, r: 0.11 },
       { part: 'body', x: 0, y: 0.16, z: 0.22, r: 0.16 },
       { part: 'body', x: 0, y: 0.16, z: -0.22, r: 0.16 },
-      { part: 'core', x: 0, y: 0.43, z: -0.4, r: 0.12 },
+      { part: 'core', joint: 'hips', x: 0, y: 0.43, z: -0.4, r: 0.12 },
     ],
     // Stone slabs that sit on the body and break off.
     plates: {

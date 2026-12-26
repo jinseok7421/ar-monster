@@ -28,7 +28,6 @@ function crystal(r, h) {
   return mergeGeometries([g, tip])
 }
 
-const floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) // hides what is still under the floor
 
 function rock(radius, seed, squash = 1) {
   const rand = random(seed)
@@ -106,7 +105,12 @@ export class Beast {
     this.motion = new Motion(this.rig, { leg: kind.leg })
     this.joints = byName
     this.glowColour = new THREE.Color(kind.variants?.[variant]?.glow ?? kind.glow ?? 0xff8a1e)
+    // Hides what is still under the floor. Always in place and only moved: switching it on would
+    // rebuild the materials and freeze the picture just as the monster climbs out.
+    this.floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 10)
     this.makeCore()
+    this.anchors = new Map(kind.shape.map((s) => [s, this.pin(new THREE.Object3D(), s.joint, s.x, s.y, s.z)]))
+    this.cutAtFloor(this.root)
     this.plates = {}
     this.flash = 0
     this.coreFlash = 0
@@ -123,6 +127,14 @@ export class Beast {
     node.attach(holder)
     holder.add(object)
     return holder
+  }
+
+  cutAtFloor(object) { object.traverse((o) => { if (o.material) o.material.clippingPlanes = [this.floorCut] }) }
+
+  // Where a part of the body is right now, in the room.
+  partAt(shape, world) {
+    const a = this.anchors.get(shape)
+    return a && world.worldToLocal(a.getWorldPosition(new THREE.Vector3()))
   }
 
   makeCore() {
@@ -162,6 +174,7 @@ export class Beast {
         slab.castShadow = true
         group.add(slab)
       })
+      this.cutAtFloor(group)
       this.plates[name] = { holder: this.pin(group, spot.joint, 0, 0, 0), group, material, full: left[name] }
     }
   }
@@ -206,11 +219,7 @@ for (const { material, flash } of this.skins) {
       flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
       if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)
     }
-    const under = this.motion.now.lift < -0.02
-    if (under !== this.cut) {
-      this.cut = under
-      this.root.traverse((o) => { if (o.material) { o.material.clippingPlanes = under ? [floorCut] : null; o.material.needsUpdate = true } })
-    }
+    this.floorCut.constant = this.motion.now.lift < -0.02 ? 0 : 10
   }
 
   dispose() {

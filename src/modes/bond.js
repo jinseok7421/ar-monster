@@ -3,16 +3,17 @@
 import { dist, angleTo, turn, wrap } from '../game/math.js'
 import { play } from '../view/sound.js'
 
-export const BOND = { near: 0.95, still: 0.35, pulse: 0.95, pulses: 3, facing: 0.42 }
+export const BOND = { near: 0.95, still: 0.22, pulse: 0.95, pulses: 3, facing: 0.42 }
 
 export class BondMode {
-  constructor(game, { beast, foe, chance }) {
-    Object.assign(this, { game, beast, chance })
+  constructor(game, { beast, foe, chance, petBeast = null, pet = null }) {
+    Object.assign(this, { game, beast, chance, petBeast })
+    this.pet = pet && { x: pet.x, z: pet.z, yaw: pet.yaw, speed: 0, act: 'sit', phase: '', t: 0, length: 9, calm: true }
     this.at = { x: foe.x, z: foe.z, yaw: foe.yaw, speed: 0, act: 'down', phase: '', t: 0, length: 3, calm: true }
     this.held = 0
     this.done = 0
-    this.before = null
-    this.speed = 0
+    this.trail = []
+    this.time = 0
     this.end = null
     game.hud.crosshair('hold')
   }
@@ -26,23 +27,33 @@ export class BondMode {
       at.speed = Math.abs(wrap(to - at.yaw)) > 0.15 ? 0.35 : 0
       at.yaw = turn(at.yaw, to, dt * 1.3)
     } else at.speed = 0
-    if (!body.steady) { this.before = null; hud.arrow(null) } else if (!this.end) this.reach(dt)
+    if (!body.steady) { this.trail.length = 0; hud.arrow(null) } else if (!this.end) this.reach(dt)
     else this.finish(dt)
     if (this.beast) beast.update(body.steady ? dt : 0, at, this.end === 'fled' ? null : body)
+    if (this.petBeast) { this.pet.t += dt; this.petBeast.update(body.steady ? dt : 0, this.pet, at) }
     effects.update(dt, null, body)
     stage.lightAt(at)
+  }
+
+  // Metres per second over the last half second, from a smoothed path: a trembling hand and a
+  // trembling position cancel out, a real step does not.
+  pace(dt, body) {
+    this.time += dt
+    const last = this.trail.at(-1) || body, k = 1 - Math.exp(-dt * 9)
+    this.trail.push({ t: this.time, x: last.x + (body.x - last.x) * k, y: last.y + (body.y - last.y) * k, z: last.z + (body.z - last.z) * k })
+    while (this.time - this.trail[0].t > 0.5) this.trail.shift()
+    const a = this.trail[0], b = this.trail.at(-1), span = b.t - a.t
+    return span > 0.2 ? Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / span : 1
   }
 
   reach(dt) {
     const { at, game } = this
     const { body, hud, stage, effects } = game
-    const moved = this.before ? Math.hypot(body.x - this.before.x, body.y - this.before.y, body.z - this.before.z) / Math.max(dt, 1e-3) : 0
-    this.before = { x: body.x, y: body.y, z: body.z }
-    this.speed += (moved - this.speed) * Math.min(1, dt * 6)
+    const speed = this.pace(dt, body)
     const d = stage.look()
     const near = dist(body, at) < BOND.near
     const facing = Math.abs(wrap(Math.atan2(d.x, d.z) - angleTo(body, at))) < BOND.facing && d.y < -0.15
-    const still = this.speed < BOND.still
+    const still = speed < BOND.still
     hud.arrow(near ? null : stage.onScreen(at))
     if (!near) hud.guide('천천히 다가가세요', `한 걸음 앞까지 · 따라올 확률 ${Math.round(this.chance * 100)}%`)
     else if (!facing) hud.guide('얼굴을 비춰 주세요', '')
@@ -91,5 +102,5 @@ export class BondMode {
   }
 
   tap() { }
-  dispose() { this.beast.dispose(); this.game.hud.hold(0); this.game.hud.guide(''); this.game.hud.arrow(null); this.game.hud.crosshair('off') }
+  dispose() { this.beast.dispose(); this.petBeast?.dispose(); this.game.hud.hold(0); this.game.hud.guide(''); this.game.hud.arrow(null); this.game.hud.crosshair('off') }
 }

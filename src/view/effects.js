@@ -20,6 +20,9 @@ export class Effects {
     this.rings = []
     this.rockMaterial = stoneMaterial(0x77706a)
     this.rockGeometry = rockShape(0.1, 3, 0.9)
+    const sample = new THREE.Mesh(this.rockGeometry, this.rockMaterial) // so that its material is ready before the first throw
+    sample.visible = false
+    this.group.add(sample)
     this.spotGeometry = new THREE.RingGeometry(RULES.rockReach - 0.035, RULES.rockReach, 48)
     this.hole = new THREE.Mesh(new THREE.CircleGeometry(0.62, 40), new THREE.MeshBasicMaterial({ map: holeTexture(), transparent: true, opacity: 0, depthWrite: false }))
     this.hole.rotation.x = -Math.PI / 2
@@ -93,9 +96,9 @@ export class Effects {
         void main(){ float side = abs(u.x - .5) * 2.; float edge = smoothstep(.86, .93, side) * step(side, .99);
           float arrow = fract(u.y * span * 2.6 - side * .42 - t * 1.6); float mark = smoothstep(.5, .56, arrow) * smoothstep(.98, .9, arrow);
           float fill = smoothstep(near + .02, near, u.y);
-          vec3 c = mix(vec3(1., .2, .08), vec3(.35, .95, .6), safe);
+          vec3 c = vec3(1., .2, .08);
           float a = edge * .95 + mark * .55 + .16 + fill * .28; a *= smoothstep(0., .05, u.y) * smoothstep(1., .93, u.y);
-          gl_FragColor = vec4(c, a * show); }`,
+          gl_FragColor = vec4(c, a * show * (1. - safe * .62)); }`,
     })
     this.lane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, 0.5), this.laneMaterial)
     this.lane.position.y = 0.012

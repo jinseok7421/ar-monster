@@ -6,8 +6,8 @@ import { load, store } from './save.js'
 import { Stage } from './view/stage.js'
 import { Effects } from './view/effects.js'
 import { Hud } from './view/hud.js'
-import { loadModel } from './view/beast.js'
-import { listen, play, unlockSound, wakeSound } from './view/sound.js'
+import { Beast, loadModel } from './view/beast.js'
+import { listen, play, soundState, unlockSound, wakeSound } from './view/sound.js'
 import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
 
@@ -20,7 +20,8 @@ const game = {
 
   get pet() { return this.save.pets[this.save.active] || null },
 
-  setMode(mode) { this.mode?.dispose(); this.mode = mode },
+  // `make` builds the next part only after the last one has cleared its things off the screen.
+  setMode(make) { this.mode?.dispose(); this.mode = null; this.mode = make ? make() : null },
 
   // ---- before the room --------------------------------------------------------
   home() {
@@ -31,8 +32,24 @@ const game = {
       big: pet ? `다음 상대는 ${save.level}단계예요.` : '폰을 들고 직접 피하면서 싸우세요. 이기면 내 편이 될 수도 있어요.',
       text: '두세 걸음 움직일 수 있게 바닥을 치워 주세요. 뛰지 말고, 발밑을 살피면서 하세요.',
       buttons: [{ text: '시작', id: 'go', do: (b) => this.begin(b) }],
+      extra: save.last && { text: '지난번 기록 보기', quiet: true, do: () => this.info() },
       small: '카메라 영상은 폰 밖으로 나가지 않아요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
     })
+  },
+
+  info() {
+    const l = this.save.last
+    this.hud.sheet({ solid: true, title: '지난번 기록', facts: [
+      ['화면 속도', `초당 ${l.fps}장`], ['끊긴 화면', `${l.slow}%`], ['위치를 놓친 횟수', `${l.lost}번`], ['위치가 튄 횟수', `${l.jumps}번`],
+      ['바닥 찾는 데 걸린 시간', `${l.found}초`], ['논 시간', `${Math.round(l.seconds / 60)}분`], ['소리', l.sound === 'running' ? '켜짐' : '꺼짐']],
+      buttons: [{ text: '돌아가기', plain: true, do: () => this.home() }] })
+  },
+
+  note() {
+    const { stats, body, save } = this
+    save.last = { fps: Math.round(stats.frames / Math.max(stats.time, 0.01)), slow: Math.round((stats.slow / Math.max(stats.frames, 1)) * 100),
+      lost: body.lost, jumps: body.jumps, found: Math.round(stats.found || 0), seconds: Math.round(stats.time), sound: soundState() }
+    store(save)
   },
 
   async begin(button) {
@@ -40,7 +57,8 @@ const game = {
     button.textContent = '준비하는 중'
     try {
       // Both must be asked for inside the tap, before anything is awaited.
-      const sound = unlockSound()
+      let sound = Promise.resolve()
+      try { sound = unlockSound() } catch (error) { console.warn('sound', error) }
       const motion = DESKTOP ? null : askMotionPermission()
       await motion
       sound.catch(() => {})
@@ -75,8 +93,23 @@ const game = {
   },
 
   // ---- finding a place on the floor ---------------------------------------------
+  nextVariant() { return this.save.level > 1 ? 1 : 0 },
+
+  // Builds and draws the monster out of sight while the player looks for a place. Doing it at the
+  // moment it appears would freeze the picture, and a freeze can cost the phone its place.
+  prepare() {
+    const { stage, save, pet } = this
+    const beast = new Beast('bau', this.models.bau, { variant: this.nextVariant() })
+    const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: 0.62 })
+    for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
+    beast.wearPlates({ head: 1, left: 1, right: 1 })
+    stage.renderer.compile(stage.scene, stage.camera)
+    this.ready = { beast, petBeast }
+  },
+
   find() {
     this.setMode(null)
+    if (!this.ready) this.prepare()
     this.state = 'find'
     this.hud.sheet(null)
     this.hud.buttons([])
@@ -88,6 +121,7 @@ const game = {
     const { hud, body, stage, effects } = this
     effects.update(dt, null, body)
     if (!body.steady) { this.spot = null; hud.guide('바닥을 비추고 천천히 움직여 주세요', '무늬가 있는 바닥이 좋아요'); return }
+    this.stats.found ??= this.stats.time
     const p = stage.floorAhead(body)
     const ok = p && p.distance > 1.4 && p.distance < 3.2
     this.spot = ok ? p : null
@@ -103,11 +137,14 @@ const game = {
     this.state = 'fight'
     save.fights++
     store(save)
-    this.setMode(new FightMode(this, { anchor: this.spot, level: save.level, pet: this.pet, variant: save.level > 1 ? 1 : 0 }))
+    const { ready } = this
+    this.ready = null
+    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet: this.pet, variant: this.nextVariant(), ready }))
   },
 
   // ---- after a fight --------------------------------------------------------------
   fightOver(mode) {
+    this.note()
     const { fight } = mode
     const { save, hud } = this
     this.last = { stats: { ...fight.stats }, time: fight.time, level: fight.level, variant: fight.level > 1 ? 1 : 0, species: fight.species }
@@ -124,9 +161,9 @@ const game = {
     save.wins++
     store(save)
     this.state = 'bond'
-    const beast = mode.beast, foe = fight.foe, chance = fight.bondChance(save.failed)
-    mode.beast = { dispose() {} } // the same body goes on into the next part
-    this.setMode(new BondMode(this, { beast, foe, chance }))
+    const { beast, petBeast } = mode, chance = fight.bondChance(save.failed)
+    mode.beast = mode.petBeast = null // the same bodies go on into the next part
+    this.setMode(() => new BondMode(this, { beast, foe: fight.foe, chance, petBeast, pet: fight.pet }))
   },
 
   bondOver(end) {
@@ -143,8 +180,7 @@ const game = {
     save.failed = 0
     save.level = Math.max(save.level, last.level + 1)
     const pet = { species: last.species, variant: last.variant, name: SPECIES[last.species].variants[last.variant].name, nip: 2, slam: 8, met: Date.now() }
-    save.pets.push(pet)
-    save.active = save.pets.length - 1
+    save.pets.push(pet) // whoever came along so far stays at the player's side
     store(save)
     let field
     hud.sheet({ title: '이제 내 편이에요', input: { label: '이름', value: pet.name, ref: (i) => { field = i } }, facts,
