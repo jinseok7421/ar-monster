@@ -4,7 +4,7 @@ import { angleTo, dist, toRoom, turn, wrap } from './math.js'
 
 export const WAYS = {
   flash: { warn: 1.7, open: 1.5, second: 1.6 }, // second: grown by the moon, it flares up twice
-  wave: { warn: 1.0, speed: 2.1, lift: 0.17, open: 1.2, second: 0.75 }, // second: grown with thorns, another ring follows so much later
+  wave: { warn: 1.0, speed: 2.1, lift: 0.17, open: 1.2, life: 1.7, second: 0.75 }, // second: grown with thorns, another ring follows so much later
   hush: { fade: 0.9, length: 3.2, pace: 0.42, open: 2.4 },
 }
 
@@ -50,13 +50,13 @@ export const ATTACKS = {
       if (f.phase === 'warn') {
         f.yaw = turn(f.yaw, angleTo(f, me), dt * 4)
         f.data.base = Math.min(f.data.base ?? 9, (me.usual ?? me.y) - (me.bump || 0))
-        if (done) { g.go('wave', 1.7 + (g.form === 'thorn' ? WAYS.wave.second : 0), 'run', { base: f.data.base, low: g.time, reach: 0, left: g.form === 'thorn' ? 1 : 0 }); g.emit('wave', { x: f.x, z: f.z, speed: WAYS.wave.speed }) }
+        if (done) { g.go('wave', WAYS.wave.life + (g.form === 'thorn' ? WAYS.wave.second : 0), 'run', { base: f.data.base, low: g.time, reach: 0, left: g.form === 'thorn' ? 1 : 0 }); g.emit('wave', { x: f.x, z: f.z, speed: WAYS.wave.speed }) }
       } else if (f.phase === 'run') {
         const d = dist(f, me), before = f.data.reach
         f.data.reach = f.t * WAYS.wave.speed
         const up = lifted(f, me) >= WAYS.wave.lift
         if (!up) f.data.low = g.time
-        if (before < d && f.data.reach >= d) { if (up) g.dodged(g.time - f.data.low < 0.35); else g.hurt('wave') }
+        if (f.t <= WAYS.wave.life + dt && before < d && f.data.reach >= d) { if (up) g.dodged(g.time - f.data.low < 0.35); else g.hurt('wave') }
         if (g.form === 'thorn') { // the second ring
           const then = f.t - WAYS.wave.second, was = then - dt
           if (was < 0 && then >= 0) { f.data.left = 0; g.emit('wave', { x: f.x, z: f.z, speed: WAYS.wave.speed }) }

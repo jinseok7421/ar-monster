@@ -6,13 +6,14 @@ import { load, pack, store, unpack } from './save.js'
 import { Stage } from './view/stage.js'
 import { Effects } from './view/effects.js'
 import { Hud } from './view/hud.js'
-import { Beast, loadModel } from './view/beast.js'
+import { Beast, loadModel, loadSurfaces } from './view/beast.js'
 import { listen, play, soundState, unlockSound, wakeSound } from './view/sound.js'
 import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
 import { CareMode } from './modes/care.js'
 import { about, bodySize, formOf, learn, lessonsFor, normal, ripe, SKILLS, winsToGrow, offer, SLOTS, TRICKS } from './game/tricks.js'
 import { advice, withEnd } from './words.js'
+import { RoomLight } from './view/light.js'
 
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
 
@@ -21,7 +22,7 @@ let webxr = false
 if (!DESKTOP) hasWebXR().then((yes) => { webxr = yes })
 
 const game = {
-  save: load(), body: new Body(), hud: new Hud(), models: {},
+  save: load(), body: new Body(), hud: new Hud(), models: {}, roomLight: new RoomLight(),
   stage: null, effects: null, mode: null, tracking: 'NONE', state: 'home',
   stats: { frames: 0, time: 0, slow: 0 },
 
@@ -137,7 +138,9 @@ const game = {
   },
 
   async begin(button, purpose) {
-    button.disabled = true
+    if (this.starting) return // the camera must be started only once
+    this.starting = true
+    for (const b of document.querySelectorAll('#sheet button')) b.disabled = true
     // Says what it is waiting for: a page that only says "wait" looks broken on a slow line.
     const STEPS = { motion: '움직임 센서를 허용해 주세요', engine: 'AR 준비물을 받는 중', camera: '카메라를 허용해 주세요', monster: '몬스터를 깨우는 중' }
     const step = (name) => { button.textContent = STEPS[name]; clearTimeout(this.slowly); this.slowly = setTimeout(() => { if (button.isConnected && (name === 'engine' || name === 'monster')) button.textContent = `${STEPS[name]} · 조금만 더요` }, 9000) }
@@ -157,15 +160,17 @@ const game = {
           this.effects = new Effects(this.stage.world)
           step('monster')
           this.loading.then(() => {
+            this.effects.dress()
             this.hud.sheet(null)
             this.hud.show(true)
             this.find(purpose)
-          })
+          }, () => this.fail(new Error('engine-timeout')))
         },
         onFrame: (dt) => this.frame(dt),
         onTracking: (status) => { this.tracking = status },
         onError: (error) => this.fail(error),
         onStep: step,
+        onPicture: (pixels, dt) => { const lamps = this.roomLight.feed(pixels, dt); if (lamps) this.stage?.lit(lamps) },
       })
     } catch (error) { this.fail(error) }
   },
@@ -225,6 +230,9 @@ const game = {
     }
     if (!this.ready) this.prepare(purpose)
     this.state = 'find'
+    this.spot = null
+    this.finding = 0
+    this.body.wake()
     this.hud.sheet(null)
     this.hud.buttons([])
     this.hud.crosshair('place')
@@ -233,6 +241,7 @@ const game = {
   updateFind(dt) {
     const { hud, body, stage, effects } = this
     effects.update(dt, null, body)
+    this.finding += dt
     if (!body.steady) { this.spot = null; hud.guide('바닥을 비추고 천천히 움직여 주세요', '무늬가 있는 바닥이 좋아요'); return }
     this.stats.found ??= this.stats.time
     const p = stage.floorAhead(body)
@@ -286,6 +295,8 @@ const game = {
     store(save)
     this.state = 'bond'
     const { beast, petBeast } = mode, chance = fight.bondChance(save.failed)
+    save.failed++ // counts as a miss until it comes along, so that a page lost now costs nothing
+    store(save)
     mode.beast = mode.petBeast = null // the same bodies go on into the next part
     this.setMode(() => new BondMode(this, { beast, foe: fight.foe, chance, petBeast, pet: fight.pet }))
   },
@@ -298,8 +309,6 @@ const game = {
     const facts = [['걸린 시간', `${Math.round(last.time)}초`], ['맞은 횟수', `${s.hurt}번`], ['따라올 확률', `${Math.round(last.chance * 100)}%`],
       ...last.parts.slice(1).filter(([, v]) => v >= 0.005).map(([k, v]) => [`· ${k}`, `+${Math.round(v * 100)}%`])]
     if (end === 'fled') {
-      save.failed++
-      store(save)
       hud.sheet({ title: '놓쳤어요', big: '다음에 이기면 따라올 확률이 20% 더 높아요. 빨리 이기거나 덜 맞아도 올라가요.', facts, buttons: [{ text: this.fighter ? '다음' : '다시 만나러 가기', id: 'again', do: () => this.lessons([this.fighter]) }] })
       return
     }
@@ -389,6 +398,8 @@ const game = {
     if (dt > 0) { this.stats.frames++; this.stats.time += dt; if (dt > 1 / 24) this.stats.slow++ }
     body.update(dt, stage.phone(), this.tracking === 'NORMAL')
     stage.follow(body)
+    stage.dim(dt)
+    this.effects.bright = stage.strength
     const d = stage.look()
     Object.assign(body.look, { x: d.x, y: d.y, z: d.z })
     listen(body, d)
@@ -416,7 +427,7 @@ const game = {
   tap(e) {
     wakeSound()
     if (this.body.resting) { this.body.wake(); if (this.state !== 'find') return }
-    if (this.state === 'find') this.summon()
+    if (this.state === 'find') { if (this.finding > 0.4) this.summon() } // not with the second half of a double tap
     else if (this.state === 'fight' || this.state === 'care') this.mode?.tap(e)
   },
 }
@@ -424,7 +435,7 @@ const game = {
 window.__game = game
 game.save.pets.forEach(normal)
 // Fetched while the first page is read, so that the tap leads straight into the room.
-game.loading = Promise.all(Object.keys(SPECIES).map(async (s) => { game.models[s] = await loadModel(s) }))
+game.loading = Promise.all([loadSurfaces(), ...Object.keys(SPECIES).map(async (s) => { game.models[s] = await loadModel(s) })])
 document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) game.tap(e) })
 document.getElementById('taunt').addEventListener('pointerdown', () => game.skill('petTaunt'))
 document.getElementById('slam').addEventListener('pointerdown', () => game.skill('petSlam'))

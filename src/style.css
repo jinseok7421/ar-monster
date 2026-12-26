@@ -16,6 +16,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 .sheet{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;
   padding:calc(24px + var(--top)) 22px calc(26px + var(--bottom));background:linear-gradient(#15130f00,#15130fd9 34%,#15130f 72%)}
 /* at the bottom when short, scrollable to the very top when long */
+.sheet.fresh>*{pointer-events:none}
 .sheet>:first-child{margin-top:auto}.sheet>*{flex:none}
 .sheet.solid{background:var(--ink)}
 .sheet h1{margin:0;font-size:34px;line-height:1.18;font-weight:900;letter-spacing:-.02em;text-wrap:balance}

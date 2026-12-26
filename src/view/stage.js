@@ -18,19 +18,26 @@ export class Stage {
 
     this.world = new THREE.Group()
     scene.add(this.world)
-    this.world.add(new THREE.HemisphereLight(0xffffff, 0x8a7a68, 0.9))
+    this.sky = new THREE.HemisphereLight(0xffffff, 0x8a7a68, 0.9)
+    this.world.add(this.sky)
     this.sun = new THREE.DirectionalLight(0xfff4e2, 2.4)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.setScalar(light ? 512 : 1024)
     this.sun.shadow.bias = -0.0008
     this.sun.shadow.normalBias = 0.02
+    this.sun.shadow.radius = 3
     Object.assign(this.sun.shadow.camera, { left: -1.8, right: 1.8, top: 1.8, bottom: -1.8, near: 0.5, far: 8 })
     this.world.add(this.sun, this.sun.target)
 
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.42 }))
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.36 }))
     this.floor.rotation.x = -Math.PI / 2
     this.floor.receiveShadow = true
     this.world.add(this.floor)
+
+    // How bright the player's own room is, and the colour of its light; see light.js.
+    this.strength = 1
+    this.colour = new THREE.Color(1, 1, 1)
+    this.lamps = null
 
     this.aim = new THREE.Vector3()
     this.eye = new THREE.Vector3()
@@ -38,6 +45,23 @@ export class Stage {
 
   // Keep the game's room under the player however the tracking jumps.
   follow(body) { this.world.position.set(body.shift.x, 0, body.shift.z) }
+
+  lit(lamps) { this.lamps = lamps }
+
+  // Glides to the light of the room, a little every frame.
+  dim(dt) {
+    if (!this.lamps) return
+    const k = Math.min(1, dt * 3), { strength, colour } = this.lamps
+    if (Math.abs(strength - this.strength) < 0.002 && Math.abs(colour[0] - this.colour.r) < 0.002 && Math.abs(colour[2] - this.colour.b) < 0.002) return
+    this.strength += (strength - this.strength) * k
+    this.colour.r += (colour[0] - this.colour.r) * k; this.colour.g += (colour[1] - this.colour.g) * k; this.colour.b += (colour[2] - this.colour.b) * k
+    this.scene.environmentIntensity = 0.55 * this.strength
+    this.sky.intensity = 0.9 * this.strength
+    this.sky.color.copy(this.colour)
+    this.sky.groundColor.setHex(0x8a7a68).multiply(this.colour)
+    this.sun.intensity = 2.4 * this.strength ** 1.25 // dim rooms are soft ones
+    this.sun.color.setHex(0xfff4e2).multiply(this.colour)
+  }
 
   lightAt(p) {
     this.sun.target.position.set(p.x, 0.3, p.z)

@@ -1,8 +1,9 @@
 // Things that appear and vanish: warnings on the floor, shots, sparks, flying stones.
 import * as THREE from 'three'
 import { RULES } from '../game/fight.js'
+import { WAYS } from '../game/attacks.js'
 import { angleTo } from '../game/math.js'
-import { glowTexture, rockShape, stoneMaterial } from './beast.js'
+import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
 
 const MAX = 500
 
@@ -12,23 +13,28 @@ export class Effects {
     this.group = new THREE.Group()
     world.add(this.group)
     this.time = 0
+    this.bright = 1 // light of the room
     this.makeSparks()
     this.makeLane()
     this.makeTracers()
     this.rocks = new Map()
     this.debris = []
     this.rings = []
-    this.rockMaterial = stoneMaterial(0x77706a)
     this.rockGeometry = rockShape(0.1, 3, 0.9)
+    this.holeTarget = 0
+    this.spotGeometry = new THREE.RingGeometry(RULES.rockReach - 0.035, RULES.rockReach, 48)
+  }
+
+  // What needs the pictures of stone and broken floor, which may come after the camera has started.
+  dress() {
+    this.rockMaterial = stoneMaterial(0x77706a)
     const sample = new THREE.Mesh(this.rockGeometry, this.rockMaterial) // so that its material is ready before the first throw
     sample.visible = false
     this.group.add(sample)
-    this.spotGeometry = new THREE.RingGeometry(RULES.rockReach - 0.035, RULES.rockReach, 48)
-    this.hole = new THREE.Mesh(new THREE.CircleGeometry(0.62, 40), new THREE.MeshBasicMaterial({ map: holeTexture(), transparent: true, opacity: 0, depthWrite: false }))
+    this.hole = new THREE.Mesh(new THREE.CircleGeometry(surfaces.hole ? 0.8 : 0.62, 40), new THREE.MeshBasicMaterial({ map: surfaces.hole || holeTexture(), transparent: true, opacity: 0, depthWrite: false }))
     this.hole.rotation.x = -Math.PI / 2
     this.hole.position.y = 0.004
     this.group.add(this.hole)
-    this.holeTarget = 0
   }
 
   // ---- things to give to a pet ----------------------------------------------
@@ -89,7 +95,7 @@ export class Effects {
     }
   }
 
-  dust(at, count = 16, size = 0.22) { this.burst({ x: at.x, y: 0.06, z: at.z }, { count, colour: 0xb3a48f, speed: 0.9, size, life: 0.9, fall: 0.3, up: 0.35, spread: 0.4 }) }
+  dust(at, count = 16, size = 0.22) { this.burst({ x: at.x, y: 0.06, z: at.z }, { count, colour: new THREE.Color(0xb3a48f).multiplyScalar(this.bright ** 1.5), speed: 0.9, size, life: 0.9, fall: 0.3, up: 0.35, spread: 0.4 }) }
 
   updateSparks(dt) {
     const g = this.cloud.geometry, p = g.attributes.position.array, c = g.attributes.colour.array, l = g.attributes.look.array
@@ -266,7 +272,7 @@ export class Effects {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.14, 72, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(1.15), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }))
     m.position.set(x, 0.07, z)
     this.group.add(m)
-    this.rings.push({ m, speed, length: 1.7, age: 0 })
+    this.rings.push({ m, speed, length: WAYS.wave.life, age: 0 })
     this.ring({ x, z }, colour, 0.9, 0.5)
   }
 
@@ -300,14 +306,18 @@ export class Effects {
       if (d.age < 3) return true
       this.group.remove(d.m); d.m.geometry.dispose(); return false
     })
+    // What can hurt keeps the time of the fight, which a close dodge slows down.
+    const slow = fight && !fight.result && fight.slow > 0 ? RULES.focusSlow : 1
     this.rings = this.rings.filter((r) => {
-      r.age += dt
+      r.age += r.speed ? dt * slow : dt
       const k = r.age / r.length
       if (r.speed) { const far = 0.05 + r.age * r.speed; r.m.scale.set(far, 1, far); r.m.material.opacity = 0.85 * Math.max(0, 1 - k ** 3) }
       else { r.m.scale.setScalar(0.15 + r.size * (1 - (1 - k) ** 2)); r.m.material.opacity = Math.max(0, 1 - k) }
       if (k < 1) return true
       this.group.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); return false
     })
+    if (!this.hole) return
+    this.hole.material.color.setScalar(Math.min(1, this.bright))
     this.hole.material.opacity += (this.holeTarget - this.hole.material.opacity) * Math.min(1, dt * 5)
   }
 
@@ -325,7 +335,7 @@ function ringTexture() {
   }))
 }
 
-// Broken ground the monster climbs out of.
+// Broken ground the monster climbs out of, in case the picture of it did not load.
 let holeMap = null
 function holeTexture() {
   return (holeMap ||= canvas(256, (g) => {

@@ -76,6 +76,7 @@ export class CareMode {
 
   give(kind) {
     const { stage, body, effects } = this.game
+    if (body.resting) return body.wake() // back from another page: the first touch only goes on
     if (this.thing || !body.steady) return
     const d = stage.look(), flat = Math.hypot(d.x, d.z) || 1
     const from = { x: body.x + d.x * 0.4, y: body.y - 0.25, z: body.z + d.z * 0.4 }
@@ -219,15 +220,21 @@ export class CareMode {
     o.mesh.position.set(o.x, o.y, o.z)
   }
 
-  clear() {
-    this.thing?.mesh.removeFromParent()
+  drop() {
+    const mesh = this.thing?.mesh
     this.thing = null
+    if (!mesh) return
+    mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.map?.dispose(); mesh.material.dispose()
+  }
+
+  clear() {
+    this.drop()
     this.buttons()
   }
 
   dispose() {
     this.view.removeEventListener('pointermove', this.onMove)
-    this.thing?.mesh.removeFromParent()
+    this.drop()
     this.beast.dispose()
     const { hud } = this.game
     hud.buttons([]); hud.guide(''); hud.arrow(null)

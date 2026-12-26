@@ -96,6 +96,7 @@ export class FightMode {
 
   footsteps(dt) {
     const f = this.fight.foe
+    if (this.fight.result) return
     this.steps += f.speed * dt
     if (this.steps > 0.24) { this.steps = 0; play(f.act === 'hush' ? 'rustle' : 'step', { x: f.x, y: 0, z: f.z }) }
   }

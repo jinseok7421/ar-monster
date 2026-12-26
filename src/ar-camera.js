@@ -37,7 +37,7 @@ function fit(canvas) {
   if (canvas.height !== h) canvas.height = h
 }
 
-export async function startAR(canvas, { onReady, onFrame, onTracking, onError, onStep }) {
+export async function startAR(canvas, { onReady, onFrame, onTracking, onError, onStep, onPicture }) {
   onStep('engine')
   const XR8 = await engine()
   onStep('camera')
@@ -53,6 +53,8 @@ export async function startAR(canvas, { onReady, onFrame, onTracking, onError, o
     XR8.GlTextureRenderer.pipelineModule(),
     XR8.Threejs.pipelineModule(),
     XR8.XrController.pipelineModule(),
+    // A copy of the camera picture 32 points long, to see how bright the room is. The slowest phones do without.
+    ...(XR8.CameraPixelArray && finest > FINE.at(-1) ? [XR8.CameraPixelArray.pipelineModule({ maxDimension: 32 })] : []),
     {
       name: 'armonster',
       onStart: () => {
@@ -64,10 +66,12 @@ export async function startAR(canvas, { onReady, onFrame, onTracking, onError, o
           origin: world.camera.position, facing: world.camera.quaternion,
         })
       },
-      onUpdate: () => {
+      onUpdate: ({ processGpuResult }) => {
         const now = performance.now()
         const dt = last ? (now - last) / 1000 : 0
         last = now
+        const { pixels } = processGpuResult?.camerapixelarray || {}
+        if (pixels) onPicture(pixels, dt)
         onFrame(dt)
       },
       onCameraStatusChange: ({ status }) => { if (status === 'failed') onError(new Error('camera-failed')) },

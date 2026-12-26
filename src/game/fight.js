@@ -356,7 +356,7 @@ export class Fight {
     this.stats.hurt++
     this.stats.by[by] = (this.stats.by[by] || 0) + 1
     this.emit('hurt', { by, hearts: this.hearts })
-    if (this.hearts <= 0) { this.result = 'lost'; this.emit('lost') }
+    if (this.hearts <= 0) { this.result = 'lost'; this.rocks = []; this.fires = []; this.foe.speed = 0; this.go('taunt', 1e9); this.emit('lost') } // stops where it is and crows
   }
 
   dodged(perfect) {
@@ -470,6 +470,7 @@ export class Fight {
       this.result = 'won'
       this.rocks = []
       this.fires = []
+      f.speed = 0
       this.go('down', 1e9)
       this.emit('won')
     }

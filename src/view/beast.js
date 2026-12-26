@@ -27,10 +27,37 @@ export function loadModel(species) {
   return models.get(species)
 }
 
+// Pictures of real surfaces: the grain of stone, and a hole broken through a floor.
+export const surfaces = { stone: null, hole: null }
+let surfacesWait = null
+export function loadSurfaces() {
+  return (surfacesWait ||= Promise.all([['stone', 'stone.jpg'], ['hole', 'hole.webp']].map(async ([name, file]) => {
+    try {
+      const t = await new THREE.TextureLoader().loadAsync(new URL('../../assets/' + file, import.meta.url).href)
+      if (name === 'stone') { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4 } else t.colorSpace = THREE.SRGBColorSpace
+      surfaces[name] = t
+    } catch (err) { console.warn('surface', name, err) } // plain stone and a drawn hole do as well
+  })))
+}
+
 function crystal(r, h) {
   const g = new THREE.CylinderGeometry(r * 0.85, r * 0.7, h * 0.68, 6), tip = new THREE.ConeGeometry(r * 0.85, h * 0.32, 6)
   tip.translate(0, h * 0.5, 0)
-  return mergeGeometries([g, tip])
+  const whole = mergeGeometries([g, tip]), p = whole.attributes.position, uv = whole.attributes.uv
+  for (let i = 0; i < p.count; i++) uv.setXY(i, 0, (p.getY(i) + h * 0.34) / h) // how far up: see glassy()
+  return whole
+}
+
+// Light sits inside a crystal: deep at the root, bright towards the tip and along the edges.
+function glassy(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying float tall;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntall = uv.y;')
+    shader.fragmentShader = 'varying float tall;\n' + shader.fragmentShader
+      .replace('#include <map_fragment>', 'diffuseColor.rgb *= .25 + .9 * clamp(tall, 0., 1.);')
+      .replace('#include <emissivemap_fragment>', `float edge = 1. - abs(dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance *= .18 + 1.25 * pow(clamp(tall, 0., 1.), 1.6) + .55 * edge * edge;`)
+  }
+  return material
 }
 
 function rock(radius, seed, squash = 1) {
@@ -48,11 +75,28 @@ function rock(radius, seed, squash = 1) {
     p.setXYZ(i, v.x, v.y, v.z)
   }
   g.computeVertexNormals()
+  // The picture of stone lies flat on every chipped face, 28 cm of it to a side.
+  const n = g.attributes.normal, uv = g.attributes.uv, shift = rand()
+  for (let i = 0; i < p.count; i++) {
+    const x = Math.abs(n.getX(i)), y = Math.abs(n.getY(i)), z = Math.abs(n.getZ(i))
+    const [a, b] = x >= y && x >= z ? [p.getZ(i), p.getY(i)] : y >= z ? [p.getX(i), p.getZ(i)] : [p.getX(i), p.getY(i)]
+    uv.setXY(i, a / 0.28 + shift, b / 0.28 + shift * 3)
+  }
   return g
 }
 
 export function stoneMaterial(tone = 0x85807a) {
-  return new THREE.MeshStandardMaterial({ color: tone, roughness: 0.92, metalness: 0, flatShading: true })
+  const m = new THREE.MeshStandardMaterial({ color: tone, roughness: 0.92, metalness: 0, flatShading: true })
+  if (!surfaces.stone) return m
+  m.map = m.bumpMap = surfaces.stone
+  m.bumpScale = 1.6
+  // The picture only makes the tone lighter and darker. Light from inside comes through its cracks.
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', 'float grain = texture2D(map, vMapUv).g; diffuseColor.rgb *= pow(grain / .62, 1.7);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= .12 + 5. * smoothstep(.42, .16, grain);')
+  }
+  return m
 }
 export const rockShape = rock
 
@@ -116,6 +160,9 @@ export class Beast {
     const byName = {}
     this.body.traverse((o) => { if (JOINTS.includes(o.name)) byName[o.name] = o })
     this.root.updateMatrixWorld(true)
+    // Where every joint is while the creature simply stands: the places in species.js are measured there.
+    const toRoot = this.root.matrixWorld.clone().invert()
+    this.standing = new Map([this.body, ...Object.values(byName)].map((o) => [o, toRoot.clone().multiply(o.matrixWorld).invert()]))
     this.rig = new Rig(this.body, (n) => byName[n])
     this.motion = new Motion(this.rig, { leg: kind.leg })
     this.joints = byName
@@ -125,12 +172,14 @@ export class Beast {
     // rebuild the materials and freeze the picture just as the monster climbs out.
     this.floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 10)
     this.makeCore()
+    this.makeShade()
     const m = kind.mouth || { x: 0, y: 0.27, z: 0.57 }
     this.lips = this.pin(new THREE.Object3D(), 'head', m.x, m.y, m.z)
     this.bare = kind.hidesCore ? 0.3 : 1
     this.anchors = new Map(kind.shape.map((s) => [s, this.pin(new THREE.Object3D(), s.joint, s.x, s.y, s.z)]))
     this.cutAtFloor(this.root)
     this.plates = {}
+    this.broken = []
     this.flash = 0
     this.coreFlash = 0
     this.time = 0
@@ -140,13 +189,12 @@ export class Beast {
   }
 
   // Fix something made in the creature's own space onto a joint, so it follows the movement.
+  // The place is that of the standing creature, whatever pose it is in just now.
   pin(object, joint, x, y, z) {
     const node = this.joints[joint] || this.body
     const holder = new THREE.Group()
-    holder.position.set(x, y, z)
-    this.root.add(holder)
-    this.root.updateMatrixWorld(true)
-    node.attach(holder)
+    new THREE.Matrix4().makeTranslation(x, y, z).premultiply(this.standing.get(node)).decompose(holder.position, holder.quaternion, holder.scale)
+    node.add(holder)
     holder.add(object)
     return holder
   }
@@ -163,7 +211,7 @@ export class Beast {
 
   makeCore() {
     const c = this.kind.shape.find((s) => s.part === 'core')
-    this.coreMaterial = new THREE.MeshStandardMaterial({ color: this.glowColour.clone().multiplyScalar(0.55), emissive: this.glowColour.clone().lerp(new THREE.Color(0xff2a00), this.glowColour.r > this.glowColour.b ? 0.45 : 0), emissiveIntensity: 0.8, roughness: 0.18, metalness: 0.1, flatShading: true })
+    this.coreMaterial = glassy(new THREE.MeshStandardMaterial({ color: this.glowColour.clone().multiplyScalar(0.55), emissive: this.glowColour.clone().lerp(new THREE.Color(0xff2a00), this.glowColour.r > this.glowColour.b ? 0.45 : 0), emissiveIntensity: 0.8, roughness: 0.18, metalness: 0.1, flatShading: true }))
     const group = new THREE.Group()
     const rand = random(5)
     for (let i = 0; i < 7; i++) {
@@ -181,6 +229,15 @@ export class Beast {
     halo.scale.setScalar(c.r * 5)
     group.add(halo)
     this.halo = halo
+  }
+
+  // The soft dark patch every body has right under it, whatever lamp there is. It is what ties the feet to the floor.
+  makeShade() {
+    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.5), new THREE.MeshBasicMaterial({ map: shadeTexture(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }))
+    this.shade.rotation.x = -Math.PI / 2
+    this.shade.position.y = 0.003
+    this.shade.renderOrder = -1
+    this.root.add(this.shade)
   }
 
   wearPlates(left) {
@@ -212,7 +269,7 @@ export class Beast {
     this.coreAim = f.core || 1
     if (f.tint) for (const { material } of this.skins) material.color.multiply(new THREE.Color(f.tint))
     const stone = stoneMaterial(this.stone), thorn = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.stone).multiplyScalar(0.42), roughness: 0.55, flatShading: true })
-    const gem = this.coreMaterial.clone()
+    const gem = glassy(this.coreMaterial.clone())
     gem.color.multiplyScalar(0.75)
     gem.emissiveIntensity = 0.32
     const put = (list, make) => (list || []).forEach(([joint, x, y, z, r, h, rx, rz], i) => {
@@ -241,8 +298,8 @@ export class Beast {
   crack(plates) {
     for (const [name, p] of Object.entries(this.plates)) {
       const left = plates[name] / p.full
-      p.material.emissiveIntensity = left < 1 ? (1 - left) * 0.5 : 0
-      p.material.color.setHex(this.stone).multiplyScalar(0.75 + left * 0.25)
+      p.material.emissiveIntensity = left < 1 ? 0.35 + (1 - left) * 0.65 : 0
+      p.material.color.setHex(this.stone).multiplyScalar(0.42 + left * 0.58)
     }
   }
 
@@ -253,6 +310,7 @@ export class Beast {
     delete this.plates[name]
     const pieces = p.group.children.map((m) => ({ at: m.getWorldPosition(new THREE.Vector3()), geometry: m.geometry }))
     p.holder.removeFromParent()
+    this.broken.push(p.holder) // still being copied by the effects; thrown away with the body
     return pieces
   }
 
@@ -292,13 +350,28 @@ export class Beast {
       flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
       if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)
     }
-    this.floorCut.constant = this.motion.now.lift < -0.02 ? 0 : 10
+    const lift = this.motion.now.lift
+    this.floorCut.constant = lift < -0.02 ? 0 : 10
+    this.shade.material.opacity = 0.5 * (1 - this.gone.value) * Math.max(0, 1 - Math.abs(lift) * 2.2)
   }
 
   dispose() {
     this.root.removeFromParent()
-    this.root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) o.geometry.dispose?.(); o.material?.dispose?.() })
+    for (const part of [this.root, ...this.broken]) part.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) o.geometry.dispose?.(); o.material?.dispose?.(); o.skeleton?.dispose() })
+    this.broken = []
   }
+}
+
+let shade = null
+function shadeTexture() {
+  if (shade) return shade
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  for (let i = 0; i <= 8; i++) r.addColorStop(i / 8, `rgba(255,255,255,${(0.5 + 0.5 * Math.cos((i / 8) * Math.PI)).toFixed(3)})`)
+  g.fillStyle = r
+  g.fillRect(0, 0, 64, 64)
+  return (shade = new THREE.CanvasTexture(c))
 }
 
 let glow = null

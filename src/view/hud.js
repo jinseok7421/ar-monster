@@ -46,6 +46,10 @@ export class Hud {
     for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); e.onclick = () => b.do(e); if (b.id) e.id = b.id }
     if (parts.small) add('small', parts.small)
     s.scrollTop = 0
+    // The second half of a double tap must not choose something on a page nobody has read yet.
+    s.classList.add('fresh')
+    clearTimeout(this.freshTimer)
+    this.freshTimer = setTimeout(() => s.classList.remove('fresh'), 350)
     return s
   }
 
