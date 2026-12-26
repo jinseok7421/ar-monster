@@ -75,6 +75,68 @@ export async function startAR(canvas, { onReady, onFrame, onTracking, onError })
   return { recenter: () => XR8.XrController.recenter() }
 }
 
+// ---- the phone's own AR, where the browser offers it (WebXR): Android Chrome, or an iPhone app clip ----
+
+export async function hasWebXR() {
+  try { return !!navigator.xr && await navigator.xr.isSessionSupported('immersive-ar') } catch { return false }
+}
+
+export async function startXR(canvas, { onReady, onFrame, onTracking, onError }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  renderer.xr.enabled = true
+  const session = await navigator.xr.requestSession('immersive-ar', {
+    optionalFeatures: ['local-floor', 'hit-test', 'dom-overlay'], domOverlay: { root: document.body },
+  })
+  document.documentElement.classList.add('xr') // lets the camera picture show through the page
+  const spaces = await Promise.allSettled(['local-floor', 'local'].map((s) => session.requestReferenceSpace(s)))
+  const hasFloor = spaces[0].status === 'fulfilled'
+  renderer.xr.setReferenceSpaceType(hasFloor ? 'local-floor' : 'local')
+  await renderer.xr.setSession(session)
+
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 100)
+  const rig = new THREE.Group() // lifts or lowers everything so that the real floor is at 0
+  rig.position.y = hasFloor ? 0 : VIEW_HEIGHT
+  rig.add(camera)
+  scene.add(rig)
+
+  let hits = null
+  try { hits = await session.requestHitTestSource({ space: await session.requestReferenceSpace('viewer') }) } catch { /* no floor search here: trust the given floor */ }
+  const levels = []
+  const up = new THREE.Matrix4()
+
+  session.addEventListener('end', () => { document.documentElement.classList.remove('xr'); onError(new Error('session-ended')) })
+  onReady({ scene, camera, renderer })
+  let last = 0, state = ''
+  renderer.setAnimationLoop((now, frame) => {
+    if (!frame) return // the page's own ticks keep coming beside the session's; they know no place
+    const dt = last ? (now - last) / 1000 : 0
+    last = now
+    const space = renderer.xr.getReferenceSpace()
+    const pose = frame && space && frame.getViewerPose(space)
+    if (pose) {
+      const { position: p, orientation: q } = pose.transform
+      camera.position.set(p.x, p.y, p.z)
+      camera.quaternion.set(q.x, q.y, q.z, q.w)
+      if (hits) for (const h of frame.getHitTestResults(hits)) {
+        const at = h.getPose(space)
+        if (!at) continue
+        up.fromArray(at.transform.matrix)
+        const flat = up.elements[5] > 0.94, below = p.y - at.transform.position.y
+        if (flat && below > 0.6 && below < 2.3) { levels.push(at.transform.position.y); if (levels.length > 40) levels.shift() }
+      }
+      // The lowest level seen several times is the floor; a table top is higher.
+      if (levels.length >= 8) rig.position.y = -[...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.2)]
+    }
+    const next = pose && !pose.emulatedPosition && (!hits || hasFloor || levels.length >= 8) ? 'NORMAL' : 'LIMITED'
+    if (next !== state) onTracking(state = next, 'WEBXR')
+    rig.updateMatrixWorld(true)
+    onFrame(dt)
+    renderer.render(scene, camera)
+  })
+  return { end: () => session.end() }
+}
+
 // PC stand-in: WASD to walk, right-drag to look, click to tap.
 export async function startDesktop(canvas, { onReady, onFrame, onTracking }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })

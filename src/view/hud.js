@@ -38,6 +38,10 @@ export class Hud {
       const d = add('dl', undefined, 'facts')
       for (const [k, v] of parts.facts) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
     }
+    for (const c of parts.cards || []) {
+      const e = add('button', undefined, 'card'), b = document.createElement('b'), t = document.createElement('span')
+      b.textContent = c.title; t.textContent = c.text; e.append(b, t); e.onclick = () => c.do(e); if (c.id) e.id = c.id
+    }
     for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); e.onclick = () => b.do(e); if (b.id) e.id = b.id }
     if (parts.small) add('small', parts.small)
     return s
@@ -81,6 +85,7 @@ export class Hud {
     for (const e of $('plates').children) e.style.setProperty('--left', Math.max(0, f.foe.plates[e.dataset.plate] / f.plateMax))
     this.energyArcs.forEach((p, i) => p.classList.toggle('full', i < f.energy))
     $('aim').classList.toggle('strong', f.focus > 0)
+    $('aim').classList.toggle('hot', f.heat > 0)
     $('hud').classList.toggle('slow', f.slow > 0)
     const h = $('hearts')
     if (h.children.length !== f.heartsMax) h.replaceChildren(...Array.from({ length: f.heartsMax }, () => document.createElement('i')))

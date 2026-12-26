@@ -1,0 +1,236 @@
+// Time with the pet between fights. It lives on the real floor: a touch on the floor calls it there,
+// rubbing it on the screen strokes it, and things thrown to it really land in the room.
+import * as THREE from 'three'
+import { angleTo, clamp, dist, turn, wrap } from '../game/math.js'
+import { play } from '../view/sound.js'
+
+const REACH = 0.3 // distance at which it can pick something up with its mouth
+const JOYS = ['stroke', 'food', 'ball']
+
+export class CareMode {
+  constructor(game, { beast, pet, at }) {
+    Object.assign(this, { game, beast, pet })
+    this.at = { x: at.x, z: at.z, yaw: at.yaw ?? 0, speed: 0, act: 'happy', phase: '', t: 0, length: 1.6, calm: true }
+    this.goal = null // {x, z, why}
+    this.thing = null // {kind, mesh, x, y, z, vx, vy, vz, state}
+    this.joys = new Set()
+    this.rub = 0
+    this.still = 0
+    this.time = 0
+    this.steps = 0
+    beast.root.visible = true
+    game.stage.world.add(beast.root)
+    game.hud.crosshair('off')
+    play('chirp', { ...this.at, y: 0.3 })
+    this.buttons()
+    this.view = document.getElementById('view')
+    this.onMove = (e) => { if (e.buttons) this.stroke(e) }
+    this.view.addEventListener('pointermove', this.onMove)
+  }
+
+  buttons() {
+    const { hud } = this.game, off = !!this.thing
+    hud.buttons([
+      { text: '먹이', id: 'food', off, do: () => this.give('food') },
+      { text: '공', id: 'ball', off, do: () => this.give('ball') },
+      { text: '싸우러 가기', id: 'leave', main: true, do: () => this.game.careOver() },
+    ])
+  }
+
+  // ---- what the player does ---------------------------------------------------
+
+  // A point on the screen as a line into the room.
+  line(e) {
+    const { stage, body } = this.game
+    const v = new THREE.Vector3((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, 0.5).unproject(stage.camera).sub(stage.phone()).normalize()
+    return { from: body, dir: v }
+  }
+
+  // How far the finger is from the pet, in metres, at the pet's distance.
+  gap(e) {
+    const { from, dir } = this.line(e), size = this.beast.root.scale.x
+    const to = { x: this.at.x - from.x, y: 0.36 * size - from.y, z: this.at.z - from.z }
+    const along = to.x * dir.x + to.y * dir.y + to.z * dir.z
+    return along < 0 ? 9 : Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along)
+  }
+
+  stroke(e) {
+    if (!this.game.body.steady || this.gap(e) > 0.42 * this.beast.root.scale.x) return
+    if (this.thing && this.thing.state !== 'rest') return
+    this.rub = Math.min(1.2, this.rub + Math.hypot(e.movementX || 4, e.movementY || 0) / 130)
+    if (this.rub > 0.35 && this.at.act !== 'stroked') { this.act('stroked', 3); play('purr', { ...this.at, y: 0.3 }) }
+    this.strokedAt = this.time
+  }
+
+  tap(e) {
+    if (!e || !this.game.body.steady || this.thing) return
+    if (this.gap(e) < 0.4 * this.beast.root.scale.x) return // a touch on the pet itself: the stroking takes care of it
+    const { from, dir } = this.line(e)
+    if (dir.y > -0.1) return
+    const t = from.y / -dir.y
+    const p = { x: from.x + dir.x * t, z: from.z + dir.z * t }
+    if (Math.hypot(dir.x, dir.z) * t > 4) return
+    this.goal = { ...p, why: 'called' }
+    this.game.effects.ring(p, 0xffa63d, 0.45, 0.5)
+    play('tap')
+  }
+
+  give(kind) {
+    const { stage, body, effects } = this.game
+    if (this.thing || !body.steady) return
+    const d = stage.look(), flat = Math.hypot(d.x, d.z) || 1
+    const from = { x: body.x + d.x * 0.4, y: body.y - 0.25, z: body.z + d.z * 0.4 }
+    // Lands where the player looks, between one and three metres away.
+    const ahead = stage.floorAhead(body), far = clamp(ahead ? ahead.distance : 3, 1, 3), fly = 0.55 + far * 0.12
+    const to = { x: body.x + (d.x / flat) * far, z: body.z + (d.z / flat) * far }
+    const mesh = kind === 'food' ? effects.makeFood(this.beast.glowColour) : effects.makeBall()
+    this.thing = { kind, mesh, ...from, vx: (to.x - from.x) / fly, vz: (to.z - from.z) / fly, vy: (4.9 * fly * fly - from.y) / fly, state: 'air', bounces: 0 }
+    stage.world.add(mesh)
+    play('throw', from)
+    this.buttons()
+  }
+
+  // ---- what the pet does -------------------------------------------------------
+
+  act(act, length) { Object.assign(this.at, { act, length, t: 0 }) }
+
+  walk(dt, to, speed, stop) {
+    const a = this.at, d = dist(a, to)
+    a.yaw = turn(a.yaw, angleTo(a, to), dt * 6)
+    const facing = Math.abs(wrap(angleTo(a, to) - a.yaw)) < 0.9
+    if (d <= stop) { a.speed = 0; return true }
+    const s = facing ? Math.min(d - stop, speed * dt) : 0
+    a.x += Math.sin(angleTo(a, to)) * s; a.z += Math.cos(angleTo(a, to)) * s
+    a.speed = s / Math.max(dt, 1e-4)
+    return false
+  }
+
+  joy(kind) {
+    const { hud, effects } = this.game, { pet, at } = this
+    effects.burst({ x: at.x, y: 0.55 * this.beast.root.scale.x, z: at.z }, { count: 16, colour: 0xffb04d, speed: 0.7, size: 0.045, life: 0.9, fall: -0.3 })
+    if (this.joys.has(kind)) return
+    this.joys.add(kind)
+    pet.mood = Math.min(3, (pet.mood || 0) + 1)
+    this.game.keep()
+    if (pet.mood >= 3) { hud.call('기분이 최고예요', '다음 싸움은 기술이 준비된 채로 시작해요', 'good', 2.4); play('bond') }
+    else { hud.mark(JOYS.length - pet.mood > 0 ? `기분 ${pet.mood} / 3` : '', '#ffb04d'); play('chirp', { ...at, y: 0.3 }) }
+  }
+
+  update(dt) {
+    const { game, at, beast } = this
+    const { body, hud, stage, effects } = game
+    if (body.steady) {
+      this.time += dt
+      at.t += dt
+      at.speed = 0
+      this.rub = Math.max(0, this.rub - dt * 0.8)
+      this.moveThing(dt)
+      if (!this.withThing(dt)) this.idle(dt, body)
+      this.steps += at.speed * dt
+      if (this.steps > 0.2) { this.steps = 0; play('step', { x: at.x, y: 0, z: at.z }) }
+      this.guide()
+    }
+    beast.update(body.steady ? dt : 0, at, this.thing && this.thing.state !== 'held' ? this.thing : body)
+    effects.update(dt, null, body)
+    stage.lightAt(at)
+    hud.arrow(body.steady ? stage.onScreen(at, 0.25) : null)
+  }
+
+  guide() {
+    const { hud } = this.game
+    if (this.thing?.state === 'rest') hud.guide('')
+    else if (!this.joys.has('stroke')) hud.guide('손가락으로 쓰다듬어 보세요', '바닥을 누르면 그리로 와요')
+    else hud.guide('')
+  }
+
+  idle(dt, me) {
+    const a = this.at
+    if (a.act === 'stroked') {
+      if (this.time - (this.strokedAt || 0) > 0.8) this.act('sit', 5)
+      else if (a.t > 1.6 && !this.joys.has('stroke')) this.joy('stroke')
+      if (a.t > 1.7 && Math.floor(a.t / 1.7) !== Math.floor((a.t - dt) / 1.7)) play('purr', { ...a, y: 0.3 })
+      return
+    }
+    if ((a.act === 'happy' || a.act === 'eat') && a.t < a.length) return
+    if (this.goal) {
+      if (a.act !== 'idle') this.act('idle', 1)
+      if (this.walk(dt, this.goal, 1.3, 0.06)) { this.goal = null; this.act('sit', 6); play('chirp', { ...a, y: 0.3 }) }
+      this.still = 0
+      return
+    }
+    const d = dist(a, me)
+    this.still += dt
+    // It keeps near the player: comes along when they walk off, comes right up when they crouch.
+    const wish = me.duck > 0.25 ? 0.62 : null
+    if ((wish && d > wish + 0.12) || d > 2.6) {
+      if (a.act !== 'idle') this.act('idle', 1)
+      this.still = 0
+      this.walk(dt, me, d > 2.6 ? 1.6 : 0.8, wish ?? 1.3)
+      return
+    }
+    a.yaw = turn(a.yaw, angleTo(a, me), dt * 2)
+    if (this.still > 25) { if (a.act !== 'sleep') this.act('sleep', 60) } else if (this.still > 2.5) { if (a.act !== 'sit') this.act('sit', 60) } else if (a.act !== 'idle') this.act('idle', 1)
+  }
+
+  // Runs after what was thrown. Returns whether it is busy with it.
+  withThing(dt) {
+    const { thing: o, at: a, game } = this
+    if (!o) return false
+    this.goal = null
+    this.still = 0
+    if (a.act === 'eat' && a.t < a.length) { a.yaw = turn(a.yaw, angleTo(a, game.body), dt * 3); return true } // turns to the player as it chews
+    if (o.state === 'air' || o.state === 'rest') {
+      if (a.act !== 'idle') this.act('idle', 1)
+      const mouth = REACH * this.beast.root.scale.x + 0.12
+      if (!this.walk(dt, o, 1.9, mouth) || o.y > 0.2) return true
+      if (o.kind === 'food') {
+        this.act('eat', 1.8)
+        play('munch', { ...a, y: 0.2 })
+        o.state = 'eaten'
+      } else { o.state = 'held'; play('tap'); }
+      return true
+    }
+    if (o.state === 'eaten') { this.clear(); this.act('happy', 1.4); this.joy('food'); return true }
+    // Brings the ball back and drops it at the player's feet.
+    if (this.walk(dt, game.body, 1.5, 0.75)) { this.clear(); this.act('happy', 1.4); this.joy('ball'); game.effects.dust(a, 5, 0.1) }
+    return true
+  }
+
+  moveThing(dt) {
+    const o = this.thing
+    if (!o) return
+    if (o.state === 'air') {
+      o.vy -= 9.8 * dt
+      o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt
+      const r = 0.045
+      if (o.y < r) {
+        o.y = r
+        const hard = o.kind === 'ball' ? 0.58 : 0.25
+        if (o.vy < -0.5) play('step', o)
+        o.vy = -o.vy * hard; o.vx *= 0.62; o.vz *= 0.62
+        if (++o.bounces > 6 || (Math.abs(o.vy) < 0.35 && Math.hypot(o.vx, o.vz) < 0.15)) { o.state = 'rest'; o.vx = o.vz = 0 }
+      }
+      o.mesh.rotation.x += dt * 9; o.mesh.rotation.z += dt * 5
+    }
+    if (o.state === 'held' || o.state === 'eaten') {
+      const m = this.beast.mouth(this.game.stage.world)
+      Object.assign(o, m)
+      if (o.state === 'eaten') o.mesh.scale.setScalar(Math.max(0.01, 1 - this.at.t / 1.6))
+    }
+    o.mesh.position.set(o.x, o.y, o.z)
+  }
+
+  clear() {
+    this.thing?.mesh.removeFromParent()
+    this.thing = null
+    this.buttons()
+  }
+
+  dispose() {
+    this.view.removeEventListener('pointermove', this.onMove)
+    this.thing?.mesh.removeFromParent()
+    this.beast.dispose()
+    const { hud } = this.game
+    hud.buttons([]); hud.guide(''); hud.arrow(null)
+  }
+}

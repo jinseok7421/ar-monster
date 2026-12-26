@@ -29,6 +29,12 @@ export const SPECIES = {
       left: { joint: 'chest', slabs: [{ x: 0.13, y: 0.57, z: 0.14, r: 0.145, rz: -0.75 }, { x: 0.19, y: 0.43, z: 0.16, r: 0.12, rz: -1.25 }] },
       right: { joint: 'chest', slabs: [{ x: -0.13, y: 0.57, z: 0.14, r: 0.145, rz: 0.75 }, { x: -0.19, y: 0.43, z: 0.16, r: 0.12, rz: 1.25 }] },
     },
-    variants: [{ name: '바우', tint: 0xffffff }, { name: '검은 바우', tint: 0x7d7688, glow: 0x58b8ff, ember: 0x3a9dff }],
+    // Same body, other nature. fire: colour of what glows; habit: how it fights; native: what it already knows as a pet.
+    variants: [
+      { name: '바우', tint: 0xffffff, native: 'heat', hint: '돌진한 뒤 뒤쪽 약점이 드러나요.' },
+      { name: '검은 바우', tint: 0x5d5a6e, glow: 0x58b8ff, fire: 0x2f8dff, stone: 0x41404c, native: 'chase', hint: '돌진을 두 번 이어서 해요.', habit: { again: 0.55, likes: 'charge' } },
+      { name: '이끼 바우', tint: 0x9aa583, glow: 0xb4f04a, fire: 0x7fd22a, stone: 0x56653f, native: 'guard', hint: '갑옷이 두껍고 돌을 많이 던져요.', habit: { armour: 1.45, hp: 0.9, rocks: 1, likes: 'rocks' } },
+      { name: '서리 바우', tint: 0xdfe9f2, glow: 0xa6f3ff, fire: 0x7fdcf5, stone: 0xa9b8c6, native: 'opening', hint: '꼬리를 자주, 더 빨리 휘둘러요.', habit: { sweep: 0.86, armour: 0.8, likes: 'sweep' } },
+    ],
   },
 }

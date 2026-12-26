@@ -17,7 +17,12 @@ export function loadModel(species) {
   if (!url) return Promise.resolve(null)
   if (!models.has(species)) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    models.set(species, loader.loadAsync(url).then((g) => g.scene).catch((err) => { console.warn('model', species, err); return null }))
+    const get = (tries) => loader.loadAsync(url).then((g) => g.scene).catch(async (err) => {
+      if (!tries) { console.warn('model', species, err); return null } // a plain body stands in
+      await new Promise((r) => setTimeout(r, 700))
+      return get(tries - 1)
+    })
+    models.set(species, get(3))
   }
   return models.get(species)
 }
@@ -91,11 +96,20 @@ export class Beast {
       if (kind.variants?.[variant]) o.material.color.multiply(new THREE.Color(kind.variants[variant].tint))
       // A blow lights up the whole skin, on top of whatever glows by itself.
       const flash = { value: new THREE.Color(0, 0, 0) }
+      // Another fire: whatever is orange in the picture of the skin takes the variant's colour.
+      const other = kind.variants?.[variant]?.fire, fire = { value: new THREE.Color(other ?? 0xffffff) }, turned = { value: other === undefined ? 0 : 1 }
       o.material.onBeforeCompile = (shader) => {
-        shader.uniforms.flash = flash
-        shader.fragmentShader = 'uniform vec3 flash;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += flash;')
+        Object.assign(shader.uniforms, { flash, fire, turned })
+        shader.fragmentShader = 'uniform vec3 flash, fire; uniform float turned;\n' + shader.fragmentShader
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            { float hot = clamp((diffuseColor.r - diffuseColor.b * 1.15) * 14., 0., 1.) * turned;
+              float light = dot(diffuseColor.rgb, vec3(.35, .5, .15));
+              diffuseColor.rgb = mix(diffuseColor.rgb, light * (fire * 2.1 + .1), hot); }`)
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            { float e = max(totalEmissiveRadiance.r, totalEmissiveRadiance.g);
+              totalEmissiveRadiance = mix(totalEmissiveRadiance, e * fire * 1.6, turned) + flash; }`)
       }
-      if (o.material.emissiveMap) o.material.emissive.set(kind.variants?.[variant]?.ember ?? 0xffffff)
+      if (o.material.emissiveMap) o.material.emissive.set(0xffffff)
       this.skins.push({ material: o.material, flash: flash.value })
     })
     const byName = {}
@@ -104,11 +118,13 @@ export class Beast {
     this.rig = new Rig(this.body, (n) => byName[n])
     this.motion = new Motion(this.rig, { leg: kind.leg })
     this.joints = byName
+    this.stone = kind.variants?.[variant]?.stone ?? kind.stone
     this.glowColour = new THREE.Color(kind.variants?.[variant]?.glow ?? kind.glow ?? 0xff8a1e)
     // Hides what is still under the floor. Always in place and only moved: switching it on would
     // rebuild the materials and freeze the picture just as the monster climbs out.
     this.floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 10)
     this.makeCore()
+    this.lips = this.pin(new THREE.Object3D(), 'head', 0, 0.27, 0.57)
     this.anchors = new Map(kind.shape.map((s) => [s, this.pin(new THREE.Object3D(), s.joint, s.x, s.y, s.z)]))
     this.cutAtFloor(this.root)
     this.plates = {}
@@ -137,6 +153,8 @@ export class Beast {
     return a && world.worldToLocal(a.getWorldPosition(new THREE.Vector3()))
   }
 
+  mouth(world) { return world.worldToLocal(this.lips.getWorldPosition(new THREE.Vector3())) }
+
   makeCore() {
     const c = this.kind.shape.find((s) => s.part === 'core')
     this.coreMaterial = new THREE.MeshStandardMaterial({ color: this.glowColour.clone().multiplyScalar(0.55), emissive: this.glowColour.clone().lerp(new THREE.Color(0xff2a00), this.glowColour.r > this.glowColour.b ? 0.45 : 0), emissiveIntensity: 0.8, roughness: 0.18, metalness: 0.1, flatShading: true })
@@ -163,7 +181,7 @@ export class Beast {
     const spots = this.kind.plates
     for (const [name, spot] of Object.entries(spots)) {
       if (!(left[name] > 0)) continue
-      const material = stoneMaterial(this.kind.stone)
+      const material = stoneMaterial(this.stone)
       material.emissive = this.glowColour.clone()
       material.emissiveIntensity = 0
       const group = new THREE.Group()
@@ -183,7 +201,7 @@ export class Beast {
     for (const [name, p] of Object.entries(this.plates)) {
       const left = plates[name] / p.full
       p.material.emissiveIntensity = left < 1 ? (1 - left) * 0.5 : 0
-      p.material.color.setHex(this.kind.stone).multiplyScalar(0.75 + left * 0.25)
+      p.material.color.setHex(this.stone).multiplyScalar(0.75 + left * 0.25)
     }
   }
 

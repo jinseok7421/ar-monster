@@ -22,9 +22,10 @@ export const RULES = {
 const ORDER = ['head', 'left', 'right']
 
 export class Fight {
-  constructor({ species = 'bau', level = 1, seed = 1, anchor, pet = null, power = 1 }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1 }) {
     this.kind = SPECIES[species]
     this.species = species
+    this.habit = this.kind.variants?.[variant]?.habit || {}
     this.level = level
     this.rand = random(seed)
     this.anchor = { x: anchor.x, z: anchor.z }
@@ -40,17 +41,20 @@ export class Fight {
     this.focus = 0
     this.slow = 0
     this.stats = { shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
-    const toughness = 1 + (level - 1) * 0.35
-    this.haste = Math.max(0.72, 1 - (level - 1) * 0.08) // warning times shrink with level
+    // Later monsters are not much bigger, they are fiercer: long fights only tire the arm.
+    const toughness = level === 1 ? 0.86 : 1 + 0.75 * (1 - Math.exp(-(level - 1) / 3.5))
+    this.temper = Math.min(0.92, 0.5 + (level - 1) * 0.06) // share of health below which it is angry
+    this.haste = level === 1 ? 1.15 : Math.max(0.72, 1 - (level - 1) * 0.08) // warning times shrink with level
+    const hp = this.kind.hp * toughness * (this.habit.hp || 1), armour = this.kind.armour * toughness * (this.habit.armour || 1)
     this.foe = {
       x: anchor.x, z: anchor.z, yaw: 0, speed: 0,
-      hp: this.kind.hp * toughness, hpMax: this.kind.hp * toughness,
-      plates: Object.fromEntries(ORDER.map((p) => [p, this.kind.armour * toughness])),
+      hp, hpMax: hp,
+      plates: Object.fromEntries(ORDER.map((p) => [p, armour])),
       poise: 0,
       act: 'appear', phase: '', t: 0, length: 1.6,
       data: {},
     }
-    this.plateMax = this.kind.armour * toughness
+    this.plateMax = armour
     this.heartsMax = this.hearts
     this.rocks = []
     this.queue = [...this.kind.opening]
@@ -59,8 +63,11 @@ export class Fight {
     this.near = 0
     this.pet = pet && {
       ...pet, x: anchor.x + 0.7, z: anchor.z - 0.8, yaw: 0, act: 'follow', t: 0,
-      tauntWait: 3, slamWait: 3, nipWait: 2,
+      tauntWait: pet.fresh ? 0 : 3, slamWait: pet.fresh ? 0 : 3, nipWait: 2,
     }
+    this.tricks = new Set(pet?.tricks || [])
+    this.heat = 0 // seconds during which a bite makes shots hurt more
+    this.scent = 0
     this.started = false
   }
 
@@ -72,7 +79,7 @@ export class Fight {
     this.emit('act', { act, phase, length })
   }
 
-  get angry() { return this.foe.hp < this.foe.hpMax * 0.5 }
+  get angry() { return this.foe.hp < this.foe.hpMax * this.temper }
   warnScale() { return this.haste * (this.angry ? 0.88 : 1) }
   // What the monster is paying attention to.
   target(me) { return this.pet && this.pet.act === 'taunt' ? this.pet : me }
@@ -94,6 +101,7 @@ export class Fight {
       this.energyWait = RULES.energyEvery
     }
     this.slow = Math.max(0, this.slow - dt)
+    this.heat = Math.max(0, this.heat - dt)
     const step = this.slow > 0 ? dt * RULES.focusSlow : dt
     this.time += step
     this.updateRocks(step, me)
@@ -171,13 +179,14 @@ export class Fight {
     if (!next) {
       const options = this.kind.attacks.filter((a) => a !== this.last)
       next = options[Math.floor(this.rand() * options.length)]
+      if (this.habit.likes && this.habit.likes !== this.last && this.rand() < 0.4) next = this.habit.likes
       if (this.angry && this.rand() < 0.45) this.queue.push(next === 'charge' ? 'sweep' : 'charge')
     }
     this.last = next
     const w = this.warnScale()
-    if (next === 'charge') this.go('charge', RULES.charge.aim * w, 'aim')
-    if (next === 'sweep') this.go('sweep', RULES.sweep.warn * w, 'warn')
-    if (next === 'rocks') this.go('rocks', RULES.rocks.warn * w, 'warn', { left: this.angry ? 4 : 3 })
+    if (next === 'charge') { this.again = this.level > 1 && this.rand() < Math.min(0.7, (this.habit.again || 0) + (this.level - 2) * 0.12); this.go('charge', RULES.charge.aim * w, 'aim') }
+    if (next === 'sweep') this.go('sweep', Math.max(1, RULES.sweep.warn * w * (this.habit.sweep || 1)), 'warn')
+    if (next === 'rocks') this.go('rocks', RULES.rocks.warn * w, 'warn', { left: Math.min(6, (this.angry ? 4 : 3) + (this.level > 4 ? 1 : 0) + (this.habit.rocks || 0)) })
   }
 
   charge(dt, me, target, done) {
@@ -189,7 +198,8 @@ export class Fight {
       const d = dist(f, target)
       const yaw = angleTo(f, target)
       f.yaw = yaw
-      this.go('charge', C.warn * this.warnScale(), 'warn', {
+      // However close and fierce it is, a person needs a second to see it and step aside.
+      this.go('charge', Math.max(C.warn * this.warnScale(), 1.05 - Math.max(0, d - 0.35) / C.speed), 'warn', {
         from: { x: f.x, z: f.z }, yaw, run: d + C.past, atPet: target !== me, passed: false, inLane: 0,
       })
       this.emit('lane', { from: f.data.from, yaw, run: f.data.run, length: f.length })
@@ -210,7 +220,8 @@ export class Fight {
         if (off < RULES.lane) this.hurt('charge')
         else this.dodged(this.time - f.data.inLane < 0.45 && f.data.inLane > 0)
       }
-      if (done) this.go('charge', C.open * this.haste, 'open')
+      if (done && this.again) { this.again = false; this.emit('turn'); this.go('charge', C.aim, 'aim') } // whirls round for a second run
+      else if (done) this.go('charge', C.open * this.haste, 'open')
     } else if (done) this.go('circle', 0.9)
   }
 
@@ -277,6 +288,13 @@ export class Fight {
 
   hurt(by) {
     if (this.mercy > 0) return
+    const p = this.pet
+    if (this.tricks.has('guard') && p.act === 'follow' && p.tauntWait <= 0) {
+      p.tauntWait = p.tauntEvery || 13
+      this.mercy = RULES.mercy
+      this.emit('petGuard', { by })
+      return
+    }
     this.hearts--
     this.mercy = RULES.mercy
     this.focus = 0
@@ -292,6 +310,7 @@ export class Fight {
       this.focus = RULES.focusShots
       this.slow = RULES.focusTime
       this.energy = RULES.energy
+      if (this.tricks.has('chase') && this.pet.act !== 'slam') { this.pet.slamWait = 0; this.petSlam(2) }
     }
     this.emit('dodge', { perfect })
   }
@@ -332,26 +351,45 @@ export class Fight {
 
   wound(hit) {
     const f = this.foe
-    const power = (hit.strong ? RULES.focusPower : 1) * this.power
+    const power = (hit.strong ? RULES.focusPower : 1) * (this.heat > 0 ? 1.4 : 1) * this.power
+    if (hit.strong && this.tricks.has('rhythm')) { this.pet.slamWait -= 2.5; this.pet.tauntWait -= 2.5 }
     if (hit.part === 'plate' && f.plates[hit.plate] > 0) {
       this.stats.plate++
       f.plates[hit.plate] -= RULES.plateDamage * power
       this.damage(RULES.damage.plate * power, hit)
-      if (f.plates[hit.plate] <= 0) {
-        f.plates[hit.plate] = 0
-        this.stats.broken++
-        this.emit('break', { plate: hit.plate, at: hit.at })
-        this.stagger(1.8)
-      }
+      if (f.plates[hit.plate] <= 0) this.breakPlate(hit.plate, hit.at)
       return
     }
     if (hit.part === 'plate') hit.part = 'body' // bare skin where the plate used to be
     this.stats[hit.part]++
     this.damage(RULES.damage[hit.part] * power, hit)
     if (hit.part === 'core') {
+      if (this.tricks.has('scent') && ++this.scent >= 3) { this.scent = 0; if (this.pet.act === 'follow') this.nip(3) }
       f.poise += RULES.poiseCore * power
       if (f.poise >= RULES.poise) this.stagger(RULES.stagger)
     }
+  }
+
+  breakPlate(plate, at) {
+    this.foe.plates[plate] = 0
+    this.stats.broken++
+    this.emit('break', { plate, at })
+    if (this.tricks.has('spark')) { this.energy = RULES.energy; this.focus = RULES.focusShots; this.emit('spark') }
+    this.stagger(1.8)
+  }
+
+  // The pet's own bite, every few seconds.
+  nip(force = 1) {
+    const p = this.pet, f = this.foe, at = toRoom(f, { x: 0, y: 0.45, z: 0 })
+    p.nipWait = 3.2
+    this.emit('petNip', { force })
+    if (this.tricks.has('heat')) this.heat = 2
+    if (this.tricks.has('tear')) {
+      const worn = ORDER.filter((q) => f.plates[q] > 0).sort((a, b) => f.plates[a] - f.plates[b])[0]
+      if (worn && (f.plates[worn] -= this.plateMax * 0.2) <= 0.01) this.breakPlate(worn, at)
+      else if (worn) this.emit('petTear', { plate: worn })
+    }
+    this.damage((p.nip || 2) * force, { part: 'body', at, strong: false })
   }
 
   damage(amount, hit) {
@@ -375,6 +413,7 @@ export class Fight {
     this.queue.length = 0
     this.spot = null
     f.poise = 0
+    if (this.tricks.has('opening')) length += 1.5
     this.go('stagger', length)
     this.emit('stagger', { length })
   }
@@ -401,11 +440,7 @@ export class Fight {
       run(side(2.4, 1.05), 1.8)
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 5)
       p.nipWait -= dt
-      if (p.nipWait <= 0 && f.act !== 'charge' && f.act !== 'appear' && f.act !== 'down') {
-        p.nipWait = 3.2
-        this.emit('petNip')
-        this.damage(p.nip || 2, { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: false })
-      }
+      if (p.nipWait <= 0 && f.act !== 'charge' && f.act !== 'appear' && f.act !== 'down') this.nip()
     } else if (p.act === 'taunt') {
       run(side(2.75, 1.0), 3.2)
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 7)
@@ -418,7 +453,7 @@ export class Fight {
       if (d < 0.55) {
         const winding = (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'sweep' && f.phase === 'warn') || (f.act === 'rocks' && f.phase !== 'open')
         this.emit('petSlam', { broke: winding, at: toRoom(f, { x: 0, y: 0.45, z: 0 }) })
-        this.damage(p.slam || 8, { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: winding })
+        this.damage((p.slam || 8) * (p.force || 1), { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: winding })
         if (winding) this.stagger(RULES.stagger)
         else { f.poise += 35; if (f.poise >= RULES.poise) this.stagger(RULES.stagger) }
         p.act = 'follow'; p.t = 0
@@ -433,10 +468,10 @@ export class Fight {
     this.emit('petTaunt'); return true
   }
 
-  petSlam() {
+  petSlam(force = 1) {
     const p = this.pet
-    if (!p || p.act !== 'follow' || p.slamWait > 0 || this.result) return false
-    p.act = 'slam'; p.t = 0; p.slamWait = p.slamEvery || 11
+    if (!p || (p.act !== 'follow' && force === 1) || p.slamWait > 0 || this.result) return false
+    p.act = 'slam'; p.t = 0; p.force = force; p.slamWait = p.slamEvery || 11
     this.emit('petCharge'); return true
   }
 

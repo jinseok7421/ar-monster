@@ -31,6 +31,27 @@ export class Effects {
     this.holeTarget = 0
   }
 
+  // ---- things to give to a pet ----------------------------------------------
+  makeFood(colour) {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.7, roughness: 0.3, flatShading: true }))
+    m.castShadow = true
+    return m
+  }
+
+  makeBall() {
+    const c = document.createElement('canvas')
+    c.width = 64; c.height = 32
+    const g = c.getContext('2d')
+    g.fillStyle = '#d8c9a8'; g.fillRect(0, 0, 64, 32)
+    g.fillStyle = '#b0432a'; g.fillRect(0, 12, 64, 8)
+    g.fillStyle = '#33291f'; for (let x = 0; x < 64; x += 4) g.fillRect(x, 10, 2, 1), g.fillRect(x + 1, 21, 2, 1)
+    const map = new THREE.CanvasTexture(c)
+    map.colorSpace = THREE.SRGBColorSpace
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 14), new THREE.MeshStandardMaterial({ map, roughness: 0.85 }))
+    m.castShadow = true
+    return m
+  }
+
   // ---- sparks and dust: one cloud of points ---------------------------------
 
   makeSparks() {
@@ -49,6 +70,8 @@ export class Effects {
     this.cloud = new THREE.Points(g, m)
     this.cloud.frustumCulled = false
     this.cloud.renderOrder = 5
+    // Sizes are in metres: turn them into pixels of whatever screen this is.
+    this.cloud.onBeforeRender = (renderer, scene, camera) => { m.uniforms.high.value = camera.projectionMatrix.elements[5] * renderer.getContext().drawingBufferHeight * 0.6 }
     this.group.add(this.cloud)
     this.next = 0
   }

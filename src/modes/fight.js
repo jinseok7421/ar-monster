@@ -1,10 +1,12 @@
 // Shows a fight: turns what the rules report into movement, light and sound.
 import * as THREE from 'three'
 import { Fight, RULES } from '../game/fight.js'
+import { bodySize, strength } from '../game/tricks.js'
 import { toRoom } from '../game/math.js'
 import { SPECIES } from '../game/species.js'
 import { Beast } from '../view/beast.js'
 import { play, dullness } from '../view/sound.js'
+import { withEnd } from '../words.js'
 
 const WARN = {
   charge: ['돌진!', '옆으로 비켜요'],
@@ -17,10 +19,11 @@ export class FightMode {
   constructor(game, { anchor, level, pet, species = 'bau', variant = 0, ready = null, seed = (Math.random() * 1e9) | 0 }) {
     this.game = game
     this.over = 0
+    this.variant = variant
     this.steps = 0
     this.warned = new Set()
     this.plans = [] // things to do a little later, in fight time
-    this.fight = new Fight({ species, level, anchor, seed, pet: pet && { nip: pet.nip, slam: pet.slam }, power: 1 })
+    this.fight = new Fight({ species, variant, level, anchor, seed, pet: pet && strength(pet) })
     this.name = SPECIES[species].variants[variant].name
     this.beast = ready?.beast || new Beast(species, game.models[species], { variant })
     if (!ready) this.beast.wearPlates(this.fight.foe.plates)
@@ -30,7 +33,7 @@ export class FightMode {
     game.stage.world.add(this.beast.root)
     if (pet) {
       this.petInfo = pet
-      this.petBeast = ready?.petBeast || new Beast(pet.species, game.models[pet.species], { variant: pet.variant, scale: 0.62 })
+      this.petBeast = ready?.petBeast || new Beast(pet.species, game.models[pet.species], { variant: pet.variant, scale: bodySize(pet) })
       game.stage.world.add(this.petBeast.root)
     }
     game.effects.openHole(anchor)
@@ -127,7 +130,11 @@ export class FightMode {
         if (e.perfect) { play('perfect'); hud.call('아슬아슬!', '다음 세 발이 강해요', 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
         break
       case 'empty': play('empty'); break
-      case 'petNip': play('body', here); effects.burst(here, { count: 8, colour: 0xffe0b0, speed: 1 }); break
+      case 'petNip': play(e.force > 1 ? 'thud' : 'body', here); effects.burst(here, { count: 8 * e.force, colour: fight.heat > 0 ? 0xff7a2a : 0xffe0b0, speed: 1 + e.force * 0.2 }); break
+      case 'petTear': { const p = this.beast.plates[e.plate]; this.beast.crack(foe.plates); if (p) effects.burst({ ...here, y: 0.55 }, { count: 12, colour: 0xb8ab99, speed: 1.6, size: 0.04 }); play('plate', here); break }
+      case 'petGuard': play('thud', { ...fight.pet, y: 0.3 }); navigator.vibrate?.(60); effects.ring(body, 0x58e0a0, 0.9); hud.call(`${withEnd(this.petInfo.name, '이', '가')} 막았다`, '', 'good'); break
+      case 'spark': play('ready'); hud.mark('불똥!', '#ffb04d'); break
+      case 'turn': hud.call('또 돌진!', '한 번 더 비켜요', 'warn', 1.2); play('skid', here); effects.dust(here, 14); break
       case 'petTaunt': play('snarl', { ...fight.pet, y: 0.3 }); hud.call(this.petInfo.name, '시선을 끌고 있어요', 'good'); break
       case 'petCharge': play('charge', { ...fight.pet, y: 0.3 }); break
       case 'petSlam': play('thud', here); effects.dust(here, 22); effects.ring(here, 0xffc070); if (e.broke) hud.call('끊었다!', '공격이 멈췄어요', 'good'); break

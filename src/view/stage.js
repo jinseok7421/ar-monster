@@ -33,8 +33,7 @@ export class Stage {
     this.world.add(this.floor)
 
     this.aim = new THREE.Vector3()
-    this.ray = new THREE.Raycaster()
-    this.shake = 0
+    this.eye = new THREE.Vector3()
   }
 
   // Keep the game's room under the player however the tracking jumps.
@@ -44,6 +43,9 @@ export class Stage {
     this.sun.target.position.set(p.x, 0.3, p.z)
     this.sun.position.set(p.x + 0.9, 4, p.z + 1.3)
   }
+
+  // Where the phone is in the engine's space.
+  phone() { return this.camera.getWorldPosition(this.eye) }
 
   // Direction the player looks in; same in the room, as the room is only shifted.
   look() { return this.camera.getWorldDirection(this.aim) }
