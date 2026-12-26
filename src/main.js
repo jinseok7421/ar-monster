@@ -1,320 +1,188 @@
-// Check page: does a virtual object stay put on the floor while the player fights with their body?
-import * as THREE from 'three'
+// The course of a visit: permission, finding the floor, a fight, winning the monster over.
 import { askMotionPermission, startAR, startDesktop } from './ar-camera.js'
-import { makeDummy } from './dummy.js'
-import { play, unlockSound } from './sound.js'
+import { Body } from './game/body.js'
+import { SPECIES } from './game/species.js'
+import { load, store } from './save.js'
+import { Stage } from './view/stage.js'
+import { Effects } from './view/effects.js'
+import { Hud } from './view/hud.js'
+import { loadModel } from './view/beast.js'
+import { listen, play, unlockSound, wakeSound } from './view/sound.js'
+import { FightMode } from './modes/fight.js'
+import { BondMode } from './modes/bond.js'
 
-const $ = (id) => document.getElementById(id)
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
 
-const CORE_HITS = 3
-const SIDESTEPS = 3
-const STEP_METRES = 0.4
-const STEP_SECONDS = 1
+const game = {
+  save: load(), body: new Body(), hud: new Hud(), models: {},
+  stage: null, effects: null, mode: null, tracking: 'NONE', state: 'home',
+  stats: { frames: 0, time: 0, slow: 0 },
 
-const state = {
-  step: 'idle', time: 0, tracking: 'NONE',
-  coreHits: 0, sidesteps: 0, lookedAway: false,
-  // what the result screen reports
-  lost: 0, jumps: 0, replaced: 0, frames: 0, frameTime: 0, slowFrames: 0,
-  topSpeed: 0, skipped: [], drift: '', sound: '',
-}
+  get pet() { return this.save.pets[this.save.active] || null },
 
-let world, eye, dummy, reticle, tracer
-let steadyFor = 0
-let sayTimer = 0
-let stepCooldown = 0
-const trail = [] // recent {t, x, z} of the phone
-const lastPos = new THREE.Vector3()
-const ray = new THREE.Raycaster()
-const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-const centre = new THREE.Vector2(0, 0)
-const v = new THREE.Vector3()
-const forward = new THREE.Vector3()
+  setMode(mode) { this.mode?.dispose(); this.mode = mode },
 
-const tasks = {
-  scan: ['바닥을 비추고 폰을 천천히 움직여 주세요', () => '무늬가 있는 바닥이 좋아요.'],
-  place: ['종이를 바닥에 놓고, 동그라미를 종이에 맞춰 화면을 누르세요', () => '두 걸음쯤 떨어진 곳이 좋아요.'],
-  core: ['옆이나 뒤로 돌아가 빨간 약점을 쏘세요', () => `화면을 누르면 발사돼요. ${state.coreHits} / ${CORE_HITS}`],
-  side: ['허수아비를 보면서 옆으로 휙 피해 보세요', () => `한 걸음씩 빠르게. ${state.sidesteps} / ${SIDESTEPS}`],
-  away: ['뒤를 돌아봤다가 다시 허수아비를 보세요', () => (state.lookedAway ? '이제 다시 돌아오세요.' : '')],
-  look: ['허수아비가 아직 종이 위에 있는지 보세요', () => '봤으면 화면을 누르세요.'],
-}
-const order = ['scan', 'place', 'core', 'side', 'away', 'look']
+  // ---- before the room --------------------------------------------------------
+  home() {
+    const { hud, save } = this
+    const pet = this.pet
+    hud.sheet({
+      title: pet ? `${pet.name}와 함께 나가요` : '내 방 바닥에서 무언가 올라옵니다',
+      big: pet ? `다음 상대는 ${save.level}단계예요.` : '폰을 들고 직접 피하면서 싸우세요. 이기면 내 편이 될 수도 있어요.',
+      text: '두세 걸음 움직일 수 있게 바닥을 치워 주세요. 뛰지 말고, 발밑을 살피면서 하세요.',
+      buttons: [{ text: '시작', id: 'go', do: (b) => this.begin(b) }],
+      small: '카메라 영상은 폰 밖으로 나가지 않아요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
+    })
+  },
 
-function go(step) {
-  state.step = step
-  trail.length = 0
-  if (step === 'ask') {
-    $('hud').hidden = true
-    $('ask').hidden = false
-    return
-  }
-  $('title').textContent = tasks[step][0]
-  $('aim').hidden = !['core', 'side', 'away'].includes(step)
-  $('again').hidden = step === 'scan' || step === 'place'
-  refresh()
-}
+  async begin(button) {
+    button.disabled = true
+    button.textContent = '준비하는 중'
+    try {
+      // Both must be asked for inside the tap, before anything is awaited.
+      const sound = unlockSound()
+      const motion = DESKTOP ? null : askMotionPermission()
+      await motion
+      sound.catch(() => {})
+      const models = Object.keys(SPECIES).map(async (s) => { this.models[s] = await loadModel(s) })
+      await Promise.all(models)
+      await (DESKTOP ? startDesktop : startAR)(document.getElementById('view'), {
+        onReady: (world) => {
+          this.stage = new Stage(world)
+          this.effects = new Effects(this.stage.world)
+          this.hud.sheet(null)
+          this.hud.show(true)
+          this.find()
+        },
+        onFrame: (dt) => this.frame(dt),
+        onTracking: (status) => { this.tracking = status },
+        onError: (error) => this.fail(error),
+      })
+    } catch (error) { this.fail(error) }
+  },
 
-function next() {
-  play('done')
-  const i = order.indexOf(state.step)
-  go(order[i + 1] || 'ask')
-}
+  fail(error) {
+    console.error(error)
+    const message = String(error?.message || error)
+    const known = {
+      'motion-denied': '움직임 센서를 허용해야 몬스터가 방 안에 서 있을 수 있어요. 다시 시도를 누르고 허용해 주세요.',
+      'camera-failed': '카메라를 켜지 못했어요. 사파리에서 열었는지, 카메라를 허용했는지 살펴봐 주세요.',
+      'engine-timeout': '필요한 파일을 받지 못했어요. 인터넷 연결을 살펴봐 주세요.',
+    }
+    this.state = 'failed'
+    this.hud.show(false)
+    this.hud.sheet({ solid: true, title: '시작하지 못했어요', big: known[message] || message, buttons: [{ text: '다시 시도', do: () => location.reload() }] })
+  },
 
-function refresh() {
-  if (tasks[state.step]) $('detail').textContent = tasks[state.step][1]()
-}
+  // ---- finding a place on the floor ---------------------------------------------
+  find() {
+    this.setMode(null)
+    this.state = 'find'
+    this.hud.sheet(null)
+    this.hud.buttons([])
+    this.hud.crosshair('place')
+    this.goodFor = 0
+  },
 
-function say(text) {
-  $('say').textContent = text
-  sayTimer = 0.8
-}
+  updateFind(dt) {
+    const { hud, body, stage, effects } = this
+    effects.update(dt, null, body)
+    if (!body.steady) { this.spot = null; hud.guide('바닥을 비추고 천천히 움직여 주세요', '무늬가 있는 바닥이 좋아요'); return }
+    const p = stage.floorAhead(body)
+    const ok = p && p.distance > 1.4 && p.distance < 3.2
+    this.spot = ok ? p : null
+    if (!p || p.distance >= 3.2) hud.guide('바닥을 비춰 주세요', '두 걸음쯤 앞이 좋아요')
+    else if (!ok) hud.guide('조금 더 멀리 비춰 주세요', '몬스터가 나올 자리예요')
+    else { hud.guide('여기로 부르려면 화면을 누르세요', '주변에 부딪힐 것이 없는지 보세요'); if ((this.beatWait = (this.beatWait || 0) - dt) < 0) { this.beatWait = 0.7; effects.ring(p, 0xffa63d, 0.6, 0.7) } }
+  },
 
-function buildWorld({ scene, camera, renderer }) {
-  world = scene
-  eye = camera
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
+  summon() {
+    if (!this.spot) return
+    const { save } = this
+    this.hud.guide('')
+    this.state = 'fight'
+    save.fights++
+    store(save)
+    this.setMode(new FightMode(this, { anchor: this.spot, level: save.level, pet: this.pet, variant: save.level > 1 ? 1 : 0 }))
+  },
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7f70, 2))
-  const sun = new THREE.DirectionalLight(0xffffff, 2.2)
-  sun.position.set(1.2, 4, 1.5)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
-  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 12 })
-  scene.add(sun)
-
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.4 }))
-  ground.rotation.x = -Math.PI / 2
-  ground.receiveShadow = true
-  scene.add(ground)
-
-  reticle = new THREE.Mesh(
-    new THREE.RingGeometry(0.12, 0.15, 40),
-    new THREE.MeshBasicMaterial({ color: 0xffb52e, side: THREE.DoubleSide }))
-  reticle.rotation.x = -Math.PI / 2
-  reticle.visible = false
-  scene.add(reticle)
-
-  dummy = makeDummy()
-  dummy.root.visible = false
-  scene.add(dummy.root)
-
-  tracer = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-    new THREE.LineBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0 }))
-  tracer.frustumCulled = false
-  scene.add(tracer)
-  lastPos.copy(camera.position)
-}
-
-function aimAtFloor() {
-  ray.setFromCamera(centre, eye)
-  const point = ray.ray.intersectPlane(floor, v)
-  if (!point) return null
-  const distance = Math.hypot(point.x - eye.position.x, point.z - eye.position.z)
-  return distance > 0.4 && distance < 5 ? point : null
-}
-
-function place() {
-  const point = aimAtFloor()
-  if (!point) return say('바닥을 비춰 주세요')
-  dummy.root.position.copy(point)
-  dummy.root.rotation.y = Math.atan2(eye.position.x - point.x, eye.position.z - point.z)
-  dummy.root.visible = true
-  play('place')
-  next()
-}
-
-function shoot() {
-  play('shoot')
-  ray.setFromCamera(centre, eye)
-  const hit = ray.intersectObject(dummy.root, true)[0]
-  const end = hit ? hit.point : ray.ray.at(6, new THREE.Vector3())
-  const start = new THREE.Vector3(0.08, -0.16, -0.3).applyMatrix4(eye.matrixWorld)
-  tracer.geometry.setFromPoints([start, end])
-  tracer.material.opacity = 1
-  if (!hit) return
-  const part = hit.object.userData.part
-  dummy.hit(part)
-  play(part)
-  say({ shield: '막혔어요', body: '맞았어요', core: '약점!' }[part])
-  if (part === 'core' && state.step === 'core') {
-    state.coreHits++
-    refresh()
-    if (state.coreHits >= CORE_HITS) next()
-  }
-}
-
-function tap() {
-  if (state.step === 'place') place()
-  else if (state.step === 'look') next()
-  else if (['core', 'side', 'away'].includes(state.step)) shoot()
-}
-
-function measure(dt) {
-  const moved = eye.position.distanceTo(lastPos)
-  lastPos.copy(eye.position)
-  if (dt <= 0 || dt > 0.5) return
-  state.frames++
-  state.frameTime += dt
-  if (dt > 1 / 24) state.slowFrames++
-  // Nobody moves a phone this fast: the engine has lost its place and corrected itself.
-  if (moved > 0.12 && moved / dt > 5) {
-    state.jumps++
-    trail.length = 0
-  }
-}
-
-function watchSidestep(dt) {
-  trail.push({ t: state.time, x: eye.position.x, z: eye.position.z })
-  while (trail.length && state.time - trail[0].t > STEP_SECONDS) trail.shift()
-  stepCooldown -= dt
-  eye.getWorldDirection(forward)
-  const flat = Math.hypot(forward.x, forward.z) || 1
-  const right = { x: -forward.z / flat, z: forward.x / flat }
-  for (const past of trail) {
-    const side = Math.abs((eye.position.x - past.x) * right.x + (eye.position.z - past.z) * right.z)
-    const seconds = state.time - past.t
-    if (seconds > 0.15) state.topSpeed = Math.max(state.topSpeed, side / seconds)
-    if (side >= STEP_METRES && stepCooldown <= 0) {
-      state.sidesteps++
-      stepCooldown = 0.5
-      trail.length = 0
-      say('피했어요')
-      refresh()
-      if (state.sidesteps >= SIDESTEPS) next()
+  // ---- after a fight --------------------------------------------------------------
+  fightOver(mode) {
+    const { fight } = mode
+    const { save, hud } = this
+    this.last = { stats: { ...fight.stats }, time: fight.time, level: fight.level, variant: fight.level > 1 ? 1 : 0, species: fight.species }
+    if (fight.result === 'lost') {
+      store(save)
+      this.state = 'sheet'
+      hud.fight(false)
+      const s = fight.stats
+      const tip = s.core < 5 ? '돌진을 피한 뒤 뒤쪽의 빛나는 약점을 쏘면 훨씬 빨리 끝나요.' : s.dodged < 3 ? '바닥에 붉은 길이 보이면 그 길에서 한 걸음만 벗어나세요.' : '아슬아슬하게 피하면 다음 세 발이 두 배로 강해져요.'
+      hud.sheet({ title: '이번에는 졌어요', big: tip, facts: [['남은 상대 체력', `${Math.ceil((fight.foe.hp / fight.foe.hpMax) * 100)}%`], ['피한 공격', `${s.dodged}번`]],
+        buttons: [{ text: '다시 싸우기', id: 'again', do: () => this.find() }] })
       return
     }
-  }
+    save.wins++
+    store(save)
+    this.state = 'bond'
+    const beast = mode.beast, foe = fight.foe, chance = fight.bondChance(save.failed)
+    mode.beast = { dispose() {} } // the same body goes on into the next part
+    this.setMode(new BondMode(this, { beast, foe, chance }))
+  },
+
+  bondOver(end) {
+    const { save, hud, last } = this
+    this.state = 'sheet'
+    const s = last.stats
+    const facts = [['걸린 시간', `${Math.round(last.time)}초`], ['약점 맞힘', `${s.core}번`], ['아슬아슬하게 피함', `${s.perfect}번`], ['맞은 횟수', `${s.hurt}번`]]
+    if (end === 'fled') {
+      save.failed++
+      store(save)
+      hud.sheet({ title: '놓쳤어요', big: '다음에 이기면 따라올 확률이 20% 더 높아요.', facts, buttons: [{ text: '다시 만나러 가기', id: 'again', do: () => this.find() }] })
+      return
+    }
+    save.failed = 0
+    save.level = Math.max(save.level, last.level + 1)
+    const pet = { species: last.species, variant: last.variant, name: SPECIES[last.species].variants[last.variant].name, nip: 2, slam: 8, met: Date.now() }
+    save.pets.push(pet)
+    save.active = save.pets.length - 1
+    store(save)
+    let field
+    hud.sheet({ title: '이제 내 편이에요', input: { label: '이름', value: pet.name, ref: (i) => { field = i } }, facts,
+      buttons: [{ text: '이 이름으로', id: 'named', do: () => { pet.name = field.value.trim() || pet.name; store(save); this.after() } }] })
+  },
+
+  after() {
+    const pet = this.pet
+    this.hud.sheet({ title: `${pet.name}와 싸우러 가요`, big: '이제 함께 싸워요. 시선을 끌게 하면 뒤로 돌아갈 틈이 생기고, 들이받게 하면 상대의 공격이 끊겨요.',
+      buttons: [{ text: '다음 상대 부르기', id: 'again', do: () => this.find() }] })
+  },
+
+  // ---- every frame ------------------------------------------------------------------
+  frame(dt) {
+    if (!this.stage || this.state === 'failed') return
+    dt = Math.min(dt, 0.1)
+    const { body, stage, hud } = this
+    if (dt > 0) { this.stats.frames++; this.stats.time += dt; if (dt > 1 / 24) this.stats.slow++ }
+    body.update(dt, stage.camera.position, this.tracking === 'NORMAL')
+    stage.follow(body)
+    listen(body, stage.look())
+    hud.update(dt)
+    hud.lost(body.away && (this.state === 'fight' || this.state === 'bond'))
+    if (this.state === 'find') this.updateFind(dt)
+    else if (this.mode) this.mode.update(dt)
+    else this.effects.update(dt, null, body)
+  },
+
+  tap() {
+    wakeSound()
+    if (this.state === 'find') this.summon()
+    else if (this.state === 'fight') this.mode?.tap()
+  },
 }
 
-function watchLookAway() {
-  eye.getWorldDirection(forward)
-  v.copy(dummy.root.position).sub(eye.position)
-  const angle = THREE.MathUtils.radToDeg(Math.atan2(v.x, v.z) - Math.atan2(forward.x, forward.z))
-  const off = Math.abs(((angle + 540) % 360) - 180)
-  if (!state.lookedAway && off > 100) { state.lookedAway = true; refresh() }
-  if (state.lookedAway && off < 25) next()
-}
-
-function frame(dt) {
-  state.time += dt
-  if (!['idle', 'scan', 'ask', 'done'].includes(state.step)) measure(dt)
-  else lastPos.copy(eye.position)
-
-  if (state.step === 'scan') {
-    steadyFor = state.tracking === 'NORMAL' ? steadyFor + dt : 0
-    if (steadyFor > 1.2) next()
-  }
-  reticle.visible = false
-  if (state.step === 'place') {
-    const point = aimAtFloor()
-    if (point) { reticle.visible = true; reticle.position.set(point.x, 0.005, point.z) }
-  }
-  if (state.step === 'side') watchSidestep(dt)
-  if (state.step === 'away') watchLookAway()
-
-  dummy.update(dt, state.time)
-  tracer.material.opacity = Math.max(0, tracer.material.opacity - dt * 8)
-  if (sayTimer > 0 && (sayTimer -= dt) <= 0) $('say').textContent = ''
-}
-
-function onTracking(status) {
-  if (state.tracking === 'NORMAL' && status !== 'NORMAL' && !['idle', 'scan', 'done'].includes(state.step)) state.lost++
-  state.tracking = status
-}
-
-function showResult() {
-  state.step = 'done'
-  const fps = state.frameTime ? state.frames / state.frameTime : 0
-  const slow = state.frames ? (state.slowFrames / state.frames) * 100 : 0
-  const rows = [
-    ['종이에서 벗어난 정도', state.drift],
-    ['소리', state.sound],
-    ['위치를 놓친 횟수', `${state.lost}번`],
-    ['갑자기 튄 횟수', `${state.jumps}번`],
-    ['약점 맞힘 / 옆으로 피함', `${state.coreHits} / ${state.sidesteps}`],
-    ['가장 빠른 옆걸음', `초속 ${state.topSpeed.toFixed(1)}m`],
-    ['화면 속도', `초당 ${fps.toFixed(0)}장`],
-    ['끊긴 화면', `${slow.toFixed(0)}%`],
-    ['다시 놓은 횟수', `${state.replaced}번`],
-    ['건너뛴 단계', state.skipped.map((s) => ({ scan: '바닥 찾기', place: '놓기', core: '약점', side: '피하기', away: '돌아보기', look: '확인' }[s])).join(', ') || '없음'],
-  ]
-  $('numbers').replaceChildren(...rows.map(([name, value]) => {
-    const tr = document.createElement('tr')
-    for (const text of [name, value]) tr.insertCell().textContent = text
-    return tr
-  }))
-  $('result').hidden = false
-}
-
-const problems = {
-  'motion-denied': '움직임 센서를 허용해야 해요. 페이지를 새로 고친 뒤 다시 눌러 허용해 주세요.',
-  'camera-failed': '카메라를 켤 수 없어요. 사파리에서 열었는지, 카메라를 허용했는지 확인해 주세요.',
-  'engine-timeout': 'AR 엔진을 받지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.',
-}
-
-function fail(error) {
-  console.error(error)
-  $('hud').hidden = true
-  $('start').hidden = false
-  $('go').disabled = false
-  $('go').textContent = '다시 시도'
-  $('go').onclick = () => location.reload()
-  const message = String((error && error.message) || error)
-  $('problem').textContent = problems[message] || `문제가 생겼어요: ${message}`
-}
-
-async function begin() {
-  $('go').disabled = true
-  $('go').textContent = '준비 중…'
-  try {
-    // Both must be asked for inside the tap, before anything is awaited.
-    const sound = unlockSound()
-    const motion = DESKTOP ? null : askMotionPermission()
-    await motion
-    sound.catch(() => {})
-    const start = DESKTOP ? startDesktop : startAR
-    const control = await start($('view'), {
-      onReady: (w) => {
-        buildWorld(w)
-        $('start').hidden = true
-        $('hud').hidden = false
-        go('scan')
-      },
-      onFrame: frame,
-      onTracking,
-      onError: fail,
-    })
-    window.__check = { state, control, dummy: () => dummy, eye: () => eye }
-  } catch (error) {
-    fail(error)
-  }
-}
-
-$('go').onclick = begin
-$('view').addEventListener('pointerdown', (e) => { if (e.button === 0) tap() })
-$('again').onclick = () => { state.replaced++; state.lookedAway = false; dummy.root.visible = false; go('place') }
-$('skip').onclick = () => {
-  state.skipped.push(state.step)
-  if (state.step === 'place' && !dummy.root.visible) {
-    dummy.root.position.set(eye.position.x, 0, eye.position.z - 1.5)
-    dummy.root.visible = true
-  }
-  next()
-}
-$('ask').onclick = (e) => {
-  if (!e.target.dataset.drift) return
-  state.drift = e.target.dataset.drift
-  $('ask').hidden = true
-  $('askSound').hidden = false
-}
-$('askSound').onclick = (e) => {
-  if (!e.target.dataset.sound) return
-  state.sound = e.target.dataset.sound
-  $('askSound').hidden = true
-  showResult()
-}
-$('retry').onclick = () => location.reload()
+window.__game = game
+document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) game.tap() })
+document.getElementById('taunt').addEventListener('pointerdown', () => { if (!game.mode?.fight?.petTaunt()) play('empty') })
+document.getElementById('slam').addEventListener('pointerdown', () => { if (!game.mode?.fight?.petSlam()) play('empty') })
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeSound() })
+game.home()

@@ -7,83 +7,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex">
-<title>AR 확인</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#15130f">
+<title>바우</title>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.min.js"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.min.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/"}}
 </script>
-<script async crossorigin="anonymous" data-preload-chunks="slam"
-  src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js"></script>
-<style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#14171a;color:#f4f1ea;
-  font:17px/1.5 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;word-break:keep-all}
-/* !important: the AR engine writes its own pixel size onto the canvas */
-canvas{position:fixed;inset:0;width:100%!important;height:100%!important;touch-action:none;display:block}
-[hidden]{display:none!important}
-.sheet{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;overflow:auto;
-  padding:calc(24px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom));background:#14171a}
-.sheet.over{background:rgba(20,23,26,.86)}
-h1{font-size:28px;line-height:1.25;margin:0}
-p,ul{margin:0}ul{padding-left:1.2em}
-button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:54px;padding:12px 18px;background:#ffb52e;color:#1c1503}
-button.plain{background:#2c3238;color:#f4f1ea}
-button:disabled{opacity:.5}
-small{color:#a9adb0;font-size:13px}
-#hud{position:fixed;inset:0;pointer-events:none}
-#task{position:absolute;left:14px;right:14px;top:calc(12px + env(safe-area-inset-top));background:rgba(20,23,26,.82);
-  border-radius:14px;padding:12px 16px}
-#task b{display:block;font-size:19px}
-#aim{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border:2px solid #fff;border-radius:50%;
-  box-shadow:0 0 0 1px rgba(0,0,0,.5)}
-#say{position:absolute;left:0;right:0;top:calc(50% + 34px);text-align:center;font-size:24px;font-weight:800;
-  text-shadow:0 2px 6px #000}
-#tools{position:absolute;left:14px;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;gap:10px}
-#tools button{pointer-events:auto;flex:1;background:rgba(20,23,26,.82);color:#f4f1ea;font-weight:600}
-table{border-collapse:collapse;width:100%}td{padding:7px 0;border-bottom:1px solid #343a40}
-td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-</style>
+<link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
 <canvas id="view"></canvas>
 
 <div id="hud" hidden>
-  <div id="task"><b id="title"></b><span id="detail"></span></div>
-  <div id="aim"></div><div id="say"></div>
-  <div id="tools"><button id="again">다시 놓기</button><button id="skip">건너뛰기</button></div>
+  <div id="veil"></div>
+  <div id="foe" hidden>
+    <div id="foeName"></div>
+    <div id="foeBar"><i id="foeTrail"></i><i id="foeFill"></i></div>
+    <div id="plates"><i data-plate="right"></i><i data-plate="head"></i><i data-plate="left"></i></div>
+  </div>
+  <div id="call" aria-live="polite"><b></b><span></span></div>
+  <svg id="aim" viewBox="-50 -50 100 100" aria-hidden="true"><g id="energy"></g><circle r="3.2"/><circle id="hold" r="40" pathLength="100"/></svg>
+  <div id="mark"></div>
+  <div id="arrow" hidden><i></i></div>
+  <div id="hearts" hidden></div>
+  <div id="duck" hidden><i></i><b></b></div>
+  <div id="guide"><b></b><span></span></div>
+  <button id="taunt" class="skill" hidden><i></i><span>시선 끌기</span></button>
+  <button id="slam" class="skill" hidden><i></i><span>들이받기</span></button>
+  <div id="bar"></div>
+  <div id="lostPlace" hidden><b>잠깐 멈췄어요</b><span>바닥을 비추고 천천히 움직이면 이어져요</span></div>
 </div>
 
-<section id="start" class="sheet">
-  <h1>방바닥에 잘 붙어 있는지 확인해요</h1>
-  <ul>
-    <li>바닥에 두 걸음쯤 움직일 자리를 비워 주세요.</li>
-    <li>바닥에 놓을 종이 한 장이 필요해요.</li>
-    <li>무음 모드를 끄고 소리를 켜 주세요.</li>
-  </ul>
-  <button id="go">카메라 켜고 시작</button>
-  <p id="problem" role="alert"></p>
-  <small>카메라 화면은 폰 밖으로 보내지 않아요. AR 엔진: 8th Wall (© Niantic Spatial, Inc.)</small>
-</section>
-
-<section id="ask" class="sheet over" hidden>
-  <h1>허수아비가 종이에서 얼마나 벗어났나요?</h1>
-  <button data-drift="거의 그대로">거의 그대로</button>
-  <button data-drift="손바닥 하나쯤">손바닥 하나쯤</button>
-  <button data-drift="한 걸음 이상">한 걸음 이상</button>
-  <button data-drift="사라졌거나 떠다님">사라졌거나 떠다님</button>
-</section>
-
-<section id="askSound" class="sheet over" hidden>
-  <h1>쏠 때 소리가 났나요?</h1>
-  <button data-sound="들림">네</button>
-  <button data-sound="안 들림">아니요</button>
-</section>
-
-<section id="result" class="sheet" hidden>
-  <h1>끝났어요. 이 화면을 캡처해서 보내 주세요</h1>
-  <table id="numbers"></table>
-  <button id="retry" class="plain">처음부터 다시</button>
-</section>
+<section id="sheet" class="sheet"></section>
+<script async crossorigin="anonymous" data-preload-chunks="slam"
+  src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js"></script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

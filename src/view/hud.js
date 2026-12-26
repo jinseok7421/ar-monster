@@ -1,0 +1,120 @@
+// Everything flat on the screen.
+const $ = (id) => document.getElementById(id)
+
+export class Hud {
+  constructor() {
+    this.energyArcs = []
+    const n = 6, gap = 0.16
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 - 1.571 + gap / 2, b = ((i + 1) / n) * 6.283 - 1.571 - gap / 2
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      p.setAttribute('d', `M${Math.cos(a) * 26} ${Math.sin(a) * 26}A26 26 0 0 1 ${Math.cos(b) * 26} ${Math.sin(b) * 26}`)
+      $('energy').append(p)
+      this.energyArcs.push(p)
+    }
+    this.callTimer = 0
+    this.markTimer = 0
+    this.guided = ''
+  }
+
+  show(on) { $('hud').hidden = !on }
+
+  // ---- sheets --------------------------------------------------------------
+  // parts: {title, text, big, facts, html, small, buttons: [{text, do, plain, quiet}]}
+  sheet(parts) {
+    const s = $('sheet')
+    s.replaceChildren()
+    s.hidden = !parts
+    if (!parts) return s
+    $('call').classList.remove('on')
+    s.className = 'sheet' + (parts.solid ? ' solid' : '')
+    const add = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; s.append(e); return e }
+    if (parts.chance !== undefined) add('div', parts.chance, 'chance')
+    if (parts.title) add('h1', parts.title)
+    if (parts.big) add('p', parts.big, 'big')
+    if (parts.text) add('p', parts.text)
+    if (parts.input) { const i = add('input'); Object.assign(i, { type: 'text', maxLength: 10, value: parts.input.value, autocomplete: 'off' }); i.setAttribute('aria-label', parts.input.label); parts.input.ref(i) }
+    if (parts.facts) {
+      const d = add('dl', undefined, 'facts')
+      for (const [k, v] of parts.facts) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
+    }
+    for (const b of parts.buttons || []) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); e.onclick = () => b.do(e); if (b.id) e.id = b.id }
+    if (parts.small) add('small', parts.small)
+    return s
+  }
+
+  // ---- words on the screen -------------------------------------------------
+  call(text, sub = '', tone = '', seconds = 1.1) {
+    const c = $('call')
+    c.className = 'on ' + tone
+    c.firstElementChild.textContent = text
+    c.lastElementChild.textContent = sub
+    this.callTimer = seconds
+  }
+  mark(text, colour = '#fff') { const m = $('mark'); m.textContent = text; m.style.color = colour; m.classList.add('on'); this.markTimer = 0.5 }
+  guide(title, text = '') {
+    if (this.guided === title + text) return
+    this.guided = title + text
+    const g = $('guide')
+    g.classList.toggle('on', !!title)
+    if (title) { g.firstElementChild.textContent = title; g.lastElementChild.textContent = text }
+  }
+  update(dt) {
+    if (this.callTimer > 0 && (this.callTimer -= dt) <= 0) $('call').classList.remove('on')
+    if (this.markTimer > 0 && (this.markTimer -= dt) <= 0) $('mark').classList.remove('on')
+  }
+
+  // ---- fight ---------------------------------------------------------------
+  fight(on, { name = '', pet = false } = {}) {
+    for (const id of ['foe', 'hearts']) $(id).hidden = !on
+    for (const id of ['taunt', 'slam']) $(id).hidden = !(on && pet)
+    $('foeName').textContent = name
+    $('hud').classList.remove('slow')
+    this.crosshair(on ? 'fight' : 'off')
+    if (!on) { this.arrow(null); this.guide(''); this.duck(null) }
+  }
+  crosshair(kind) { $('aim').style.display = kind === 'off' ? 'none' : ''; $('aim').classList.toggle('quiet', kind !== 'fight') }
+  hold(k) { $('hold').style.strokeDasharray = `${Math.round(k * 100)} 100`; $('hold').style.opacity = k > 0 ? 1 : 0 }
+  state(f) {
+    const left = f.foe.hp / f.foe.hpMax
+    $('foeFill').style.transform = $('foeTrail').style.transform = `scaleX(${left})`
+    for (const e of $('plates').children) e.style.setProperty('--left', Math.max(0, f.foe.plates[e.dataset.plate] / f.plateMax))
+    this.energyArcs.forEach((p, i) => p.classList.toggle('full', i < f.energy))
+    $('aim').classList.toggle('strong', f.focus > 0)
+    $('hud').classList.toggle('slow', f.slow > 0)
+    const h = $('hearts')
+    if (h.children.length !== f.heartsMax) h.replaceChildren(...Array.from({ length: f.heartsMax }, () => document.createElement('i')))
+    ;[...h.children].forEach((e, i) => e.classList.toggle('gone', i >= f.hearts))
+    if (f.pet) for (const [id, wait, every] of [['taunt', f.pet.tauntWait, f.pet.tauntEvery || 13], ['slam', f.pet.slamWait, f.pet.slamEvery || 11]]) {
+      $(id).style.setProperty('--wait', Math.min(1, wait / every)); $(id).classList.toggle('wait', wait > 0 || f.pet.act !== 'follow')
+    }
+  }
+  // k: how much of the needed crouch is done; null hides it
+  duck(k) {
+    const d = $('duck')
+    d.hidden = k === null
+    if (k === null) return
+    d.style.setProperty('--y', `${Math.min(1.55, k) * 110}px`)
+    d.classList.toggle('safe', k >= 1)
+  }
+  hurt() { const v = $('veil'); v.classList.add('now'); requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove('now'))) }
+
+  // Points towards something out of view. at: result of Stage.onScreen
+  arrow(at, danger = false) {
+    const a = $('arrow')
+    a.hidden = !at || at.inside
+    if (a.hidden) return
+    let x = at.x, y = at.y
+    if (at.behind) { x = -x; y = -Math.abs(y) - 0.2 }
+    const n = Math.max(Math.abs(x), Math.abs(y)) || 1
+    x /= n; y /= n
+    const w = innerWidth / 2 - 46, h = innerHeight / 2 - 150
+    a.classList.toggle('danger', danger)
+    a.style.transform = `translate(${x * w}px, ${-y * h}px) rotate(${Math.atan2(x * w, y * h)}rad)`
+  }
+
+  buttons(list) {
+    $('bar').replaceChildren(...(list || []).map((b) => { const e = document.createElement('button'); e.textContent = b.text; e.onclick = () => b.do(e); if (b.main) e.className = 'main'; if (b.off) e.disabled = true; if (b.id) e.id = b.id; return e }))
+  }
+  lost(on) { $('lostPlace').hidden = !on }
+}

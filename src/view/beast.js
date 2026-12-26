@@ -1,0 +1,215 @@
+// A monster on the screen: its body (a model, or a stand-in made of simple shapes),
+// the glowing weak spot and the stone plates that crack and fly off.
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { Motion } from './motion.js'
+import { JOINTS, Rig } from './rig.js'
+import { SPECIES } from '../game/species.js'
+import { random } from '../game/math.js'
+
+const models = new Map()
+
+export function loadModel(species) {
+  const url = SPECIES[species].model
+  if (!url) return Promise.resolve(null)
+  if (!models.has(species)) {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    models.set(species, loader.loadAsync(url).then((g) => g.scene).catch((err) => { console.warn('model', species, err); return null }))
+  }
+  return models.get(species)
+}
+
+const floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) // hides what is still under the floor
+
+function rock(radius, seed, squash = 1) {
+  const rand = random(seed)
+  const g = new THREE.IcosahedronGeometry(radius, 2)
+  const p = g.attributes.position, v = new THREE.Vector3()
+  const cuts = Array.from({ length: 9 }, () => new THREE.Vector4().set(rand() - 0.5, rand() - 0.5, rand() - 0.5, 0)).map((c) => {
+    const n = new THREE.Vector3(c.x, c.y, c.z).normalize()
+    return { n, d: radius * (0.62 + rand() * 0.25) }
+  })
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i)
+    for (const { n, d } of cuts) { const over = v.dot(n) - d; if (over > 0) v.addScaledVector(n, -over) } // chip flat faces off a ball
+    v.y *= squash
+    p.setXYZ(i, v.x, v.y, v.z)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+export function stoneMaterial(tone = 0x85807a) {
+  return new THREE.MeshStandardMaterial({ color: tone, roughness: 0.92, metalness: 0, flatShading: true })
+}
+export const rockShape = rock
+
+// Stand-in body, used until (or if) the model does not load.
+function simpleBody(kind) {
+  const root = new THREE.Group()
+  const fur = new THREE.MeshStandardMaterial({ color: kind.tone || 0x4a372a, roughness: 0.95 })
+  const part = (name, parent, x, y, z) => { const j = new THREE.Group(); j.name = name; j.position.set(x, y, z); parent.add(j); return j }
+  const ball = (j, rx, ry, rz, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), fur); m.scale.set(rx, ry, rz); m.position.set(x, y, z); j.add(m) }
+  const hips = part('hips', root, 0, 0.42, -0.25); ball(hips, 0.17, 0.18, 0.22)
+  const spine = part('spine', hips, 0, 0.02, 0.2); ball(spine, 0.18, 0.2, 0.24)
+  const chest = part('chest', spine, 0, 0.02, 0.2); ball(chest, 0.19, 0.21, 0.2)
+  const neck = part('neck', chest, 0, 0.03, 0.14); ball(neck, 0.12, 0.13, 0.13, 0, 0, 0.05)
+  const head = part('head', neck, 0, 0.01, 0.13); ball(head, 0.12, 0.11, 0.17, 0, 0, 0.08)
+  part('jaw', head, 0, -0.06, 0.05)
+  const t1 = part('tail1', hips, 0, 0.02, -0.18), t2 = part('tail2', t1, 0, 0, -0.14), t3 = part('tail3', t2, 0, 0, -0.13)
+  ball(t1, 0.07, 0.07, 0.1, 0, 0, -0.05); ball(t2, 0.055, 0.055, 0.09, 0, 0, -0.05); ball(t3, 0.04, 0.04, 0.09, 0, 0, -0.05)
+  for (const [n, body, x, z] of [['FL', chest, 0.13, 0.04], ['FR', chest, -0.13, 0.04], ['BL', hips, 0.12, -0.04], ['BR', hips, -0.12, -0.04]]) {
+    const a = part(n + '1', body, x, -0.12, z), b = part(n + '2', a, 0, -0.15, 0), c = part(n + '3', b, 0, -0.13, 0)
+    ball(a, 0.065, 0.1, 0.07, 0, -0.06); ball(b, 0.05, 0.09, 0.05, 0, -0.06); ball(c, 0.055, 0.03, 0.075, 0, -0.01, 0.02)
+  }
+  return root
+}
+
+export class Beast {
+  constructor(species, model, { variant = 0, scale = 1 } = {}) {
+    const kind = SPECIES[species]
+    this.kind = kind
+    this.root = new THREE.Group()
+    this.body = model ? clone(model) : simpleBody(kind)
+    this.root.add(this.body)
+    this.root.scale.setScalar(scale)
+    this.skins = []
+    this.body.traverse((o) => {
+      if (!o.isMesh) return
+      o.castShadow = true
+      o.receiveShadow = false
+      o.frustumCulled = false
+      o.material = o.material.clone()
+      if (kind.variants?.[variant]) o.material.color.multiply(new THREE.Color(kind.variants[variant].tint))
+      this.skins.push(o.material)
+    })
+    const byName = {}
+    this.body.traverse((o) => { if (JOINTS.includes(o.name)) byName[o.name] = o })
+    this.root.updateMatrixWorld(true)
+    this.rig = new Rig(this.body, (n) => byName[n])
+    this.motion = new Motion(this.rig, { leg: kind.leg })
+    this.joints = byName
+    this.glowColour = new THREE.Color(kind.variants?.[variant]?.glow ?? kind.glow ?? 0xff8a1e)
+    this.makeCore()
+    this.plates = {}
+    this.flash = 0
+    this.coreFlash = 0
+    this.time = 0
+  }
+
+  // Fix something made in the creature's own space onto a joint, so it follows the movement.
+  pin(object, joint, x, y, z) {
+    const node = this.joints[joint] || this.body
+    const holder = new THREE.Group()
+    holder.position.set(x, y, z)
+    this.root.add(holder)
+    this.root.updateMatrixWorld(true)
+    node.attach(holder)
+    holder.add(object)
+    return holder
+  }
+
+  makeCore() {
+    const c = this.kind.shape.find((s) => s.part === 'core')
+    this.coreMaterial = new THREE.MeshStandardMaterial({ color: this.glowColour, emissive: this.glowColour, emissiveIntensity: 1.6, roughness: 0.25, flatShading: true })
+    const group = new THREE.Group()
+    const rand = random(5)
+    for (let i = 0; i < 7; i++) {
+      const h = c.r * (0.9 + rand() * 0.9), shard = new THREE.Mesh(new THREE.ConeGeometry(c.r * 0.26, h, 5), this.coreMaterial)
+      const a = (i / 7) * 6.283
+      shard.position.set(Math.cos(a) * c.r * 0.42, 0, Math.sin(a) * c.r * 0.42)
+      if (i === 6) shard.position.set(0, h * 0.2, 0)
+      shard.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5)
+      group.add(shard)
+    }
+    group.rotation.x = -(this.kind.coreTilt ?? 1.1) // points back and up
+    this.core = group
+    this.pin(group, this.kind.coreJoint || 'hips', c.x, c.y, c.z)
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: this.glowColour, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }))
+    halo.scale.setScalar(c.r * 5)
+    group.add(halo)
+    this.halo = halo
+  }
+
+  wearPlates(left) {
+    const spots = this.kind.plates
+    for (const [name, spot] of Object.entries(spots)) {
+      if (!(left[name] > 0)) continue
+      const material = stoneMaterial(this.kind.stone)
+      material.emissive = this.glowColour.clone()
+      material.emissiveIntensity = 0
+      const group = new THREE.Group()
+      spot.slabs.forEach((s, i) => {
+        const slab = new THREE.Mesh(rock(s.r, i * 31 + name.length, s.flat ?? 0.45), material)
+        slab.position.set(s.x, s.y, s.z)
+        slab.rotation.set(s.rx || 0, s.ry || 0, s.rz || 0)
+        slab.castShadow = true
+        group.add(slab)
+      })
+      this.plates[name] = { holder: this.pin(group, spot.joint, 0, 0, 0), group, material, full: left[name] }
+    }
+  }
+
+  crack(plates) {
+    for (const [name, p] of Object.entries(this.plates)) {
+      const left = plates[name] / p.full
+      p.material.emissiveIntensity = left < 1 ? (1 - left) * 0.5 : 0
+      p.material.color.setHex(this.kind.stone).multiplyScalar(0.75 + left * 0.25)
+    }
+  }
+
+  // Returns the pieces so the effects can throw them about.
+  breakPlate(name) {
+    const p = this.plates[name]
+    if (!p) return []
+    delete this.plates[name]
+    const pieces = p.group.children.map((m) => ({ at: m.getWorldPosition(new THREE.Vector3()), geometry: m.geometry }))
+    p.holder.removeFromParent()
+    return pieces
+  }
+
+  hit(part, strong) {
+    this.motion.hit(part === 'core' ? 1 : 0.35)
+    if (part === 'core') this.coreFlash = 1
+    this.flash = part === 'plate' ? 0.25 : strong ? 1 : 0.6
+  }
+
+  update(dt, state, look) {
+    this.time += dt
+    this.root.position.set(state.x, 0, state.z)
+    this.root.rotation.y = state.yaw
+    this.motion.update(dt, state, look)
+    this.flash = Math.max(0, this.flash - dt * 6)
+    this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
+    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep'
+    const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))
+    this.coreMaterial.emissiveIntensity = (state.calm ? 0.5 : 1.1) + beat * (open ? 1.6 : 0.5) + this.coreFlash * 5
+    this.halo.material.opacity = (state.calm ? 0.12 : 0.3) + beat * (open ? 0.45 : 0.12) + this.coreFlash * 0.4
+    this.core.scale.setScalar(1 + this.coreFlash * 0.35)
+    for (const m of this.skins) { m.emissive?.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3); if (m.emissiveMap) m.emissiveIntensity = this.flash }
+    const under = this.motion.now.lift < -0.02
+    if (under !== this.cut) {
+      this.cut = under
+      this.root.traverse((o) => { if (o.material) { o.material.clippingPlanes = under ? [floorCut] : null; o.material.needsUpdate = true } })
+    }
+  }
+
+  dispose() {
+    this.root.removeFromParent()
+    this.root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) o.geometry.dispose?.(); o.material?.dispose?.() })
+  }
+}
+
+let glow = null
+export function glowTexture() {
+  if (glow) return glow
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.3, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = r
+  g.fillRect(0, 0, 64, 64)
+  return (glow = new THREE.CanvasTexture(c))
+}

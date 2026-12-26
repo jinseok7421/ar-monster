@@ -1,0 +1,153 @@
+// Shows a fight: turns what the rules report into movement, light and sound.
+import * as THREE from 'three'
+import { Fight, RULES } from '../game/fight.js'
+import { angleTo, dist } from '../game/math.js'
+import { SPECIES } from '../game/species.js'
+import { Beast } from '../view/beast.js'
+import { play, dullness } from '../view/sound.js'
+
+const WARN = {
+  charge: ['돌진!', '옆으로 비켜요'],
+  sweep: ['꼬리!', '몸을 낮춰요'],
+  rocks: ['돌!', '쏘거나 피해요'],
+}
+const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
+
+export class FightMode {
+  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, seed = (Math.random() * 1e9) | 0 }) {
+    this.game = game
+    this.over = 0
+    this.steps = 0
+    this.warned = new Set()
+    this.plans = [] // things to do a little later, in fight time
+    this.fight = new Fight({ species, level, anchor, seed, pet: pet && { nip: pet.nip, slam: pet.slam }, power: 1 })
+    this.name = SPECIES[species].variants[variant].name
+    this.beast = new Beast(species, game.models[species], { variant })
+    this.beast.wearPlates(this.fight.foe.plates)
+    game.stage.world.add(this.beast.root)
+    if (pet) {
+      this.petInfo = pet
+      this.petBeast = new Beast(pet.species, game.models[pet.species], { variant: pet.variant, scale: 0.62 })
+      game.stage.world.add(this.petBeast.root)
+    }
+    game.effects.openHole(anchor)
+    game.hud.fight(true, { name: `${this.name} ${level > 1 ? `· ${level}단계` : ''}`.trim(), pet: !!pet })
+    this.show()
+  }
+
+  later(seconds, run) { this.plans.push({ at: this.fight.time + seconds, run }) }
+  get body() { return this.game.body }
+
+  update(dt) {
+    const { fight, game, body } = this
+    if (body.steady) fight.update(dt, body)
+    for (const e of fight.drain()) this.react(e)
+    this.plans = this.plans.filter((p) => { if (p.at > fight.time) return true; p.run(); return false })
+    // A close dodge slows the monster, not the player.
+    const pace = body.steady ? (fight.slow > 0 ? RULES.focusSlow : 1) : 0
+    this.beast.update(dt * pace, fight.foe, body)
+    if (this.petBeast) this.showPet(dt * pace)
+    this.footsteps(dt * pace)
+    game.effects.update(dt * (body.steady ? 1 : 0), fight, body)
+    dullness(fight.slow > 0 ? 1 : 0)
+    game.stage.lightAt(fight.foe)
+    this.show()
+    if (fight.result && (this.over += dt) > (fight.result === 'won' ? 1.8 : 1.4) && !this.told) { this.told = true; game.fightOver(this) }
+  }
+
+  show() {
+    const { fight, game } = this
+    game.hud.state(fight)
+    const danger = ['charge', 'sweep', 'rocks'].includes(fight.foe.act) && fight.foe.phase !== 'open'
+    game.hud.duck(!fight.result && fight.foe.act === 'sweep' && fight.foe.phase === 'warn' ? this.body.duck / RULES.duck : null)
+    game.hud.arrow(fight.result ? null : game.stage.onScreen(fight.foe), danger)
+  }
+
+  showPet(dt) {
+    const p = this.fight.pet, won = this.fight.result === 'won'
+    const act = won ? 'happy' : { follow: 'idle', taunt: 'taunt', slam: 'slam' }[p.act]
+    this.petBeast.update(dt, { x: p.x, z: p.z, yaw: p.yaw, speed: p.speed || 0, act, phase: '', t: p.t, length: 1, calm: true }, this.fight.foe)
+  }
+
+  footsteps(dt) {
+    const f = this.fight.foe
+    this.steps += f.speed * dt
+    if (this.steps > 0.24) { this.steps = 0; play('step', { x: f.x, y: 0, z: f.z }) }
+  }
+
+  tap() {
+    const { fight, game, body } = this
+    if (!body.steady) return
+    const d = game.stage.look()
+    const hit = fight.shoot({ x: body.x, y: body.y, z: body.z }, d)
+    if (!hit) return
+    // Starts low on the right, like something held in the hand.
+    const from = new THREE.Vector3(body.x + d.x * 0.45 - d.z * 0.09, body.y + d.y * 0.45 - 0.17, body.z + d.z * 0.45 + d.x * 0.09)
+    game.effects.shot(from, hit.at, hit.strong)
+    play(hit.strong ? 'strong' : 'shoot')
+  }
+
+  react(e) {
+    const { fight, game, body } = this
+    const { hud, effects } = game
+    const foe = fight.foe
+    const here = { x: foe.x, y: 0.45, z: foe.z }
+    switch (e.type) {
+      case 'act': return this.actStarted(e, here)
+      case 'lane': effects.showLane(e); play('locked', here); break
+      case 'rock': play('throw', here); break
+      case 'rockLand': play('rockLand', e); effects.dust(e, 8, 0.14); break
+      case 'rockBreak': play('rockBreak', e.at); effects.burst(e.at, { count: 22, colour: 0xa79c8e, speed: 1.5, size: 0.06 }); hud.mark(...PARTS.rock); break
+      case 'shot': if (e.hit.part === 'miss') break; if (e.hit.part !== 'rock') { const [word, colour] = PARTS[e.hit.part]; if (word) hud.mark(word, colour) } break
+      case 'wound':
+        this.beast.hit(e.part, e.strong)
+        if (e.part === 'core') effects.burst(e.at, { count: 24, colour: 0xffa63d, speed: 2.1, size: 0.055 })
+        else effects.burst(e.at, e.part === 'plate' ? { count: 9, colour: 0xd6cdbd, speed: 1.3, size: 0.03, life: 0.3 } : { count: 10, colour: 0xffe0b0, speed: 1.1, size: 0.035, life: 0.35 })
+        play(e.part, e.at)
+        if (e.part === 'plate') this.beast.crack(foe.plates)
+        break
+      case 'break': {
+        const pieces = this.beast.breakPlate(e.plate)
+        effects.throwPieces(pieces, foe)
+        effects.burst(e.at, { count: 40, colour: 0xb8ab99, speed: 2.4, size: 0.07, life: 0.7 })
+        play('crack', here)
+        hud.call('갑옷이 깨졌다', '지금 쏴요', 'good')
+        break
+      }
+      case 'stagger': play('pain', here); if (e.length >= RULES.stagger) hud.call('비틀거린다', '뒤쪽 약점을 노려요', 'good'); break
+      case 'hurt': hud.hurt(); play('hurt'); navigator.vibrate?.(120); if (e.hearts === 1) hud.call('조심해요', '하트가 하나 남았어요', 'warn'); break
+      case 'dodge':
+        if (e.perfect) { play('perfect'); hud.call('아슬아슬!', '다음 세 발이 강해요', 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
+        break
+      case 'empty': play('empty'); break
+      case 'petNip': play('body', here); effects.burst(here, { count: 8, colour: 0xffe0b0, speed: 1 }); break
+      case 'petTaunt': play('snarl', { ...fight.pet, y: 0.3 }); hud.call(this.petInfo.name, '시선을 끌고 있어요', 'good'); break
+      case 'petCharge': play('charge', { ...fight.pet, y: 0.3 }); break
+      case 'petSlam': play('thud', here); effects.dust(here, 22); effects.ring(here, 0xffc070); if (e.broke) hud.call('끊었다!', '공격이 멈췄어요', 'good'); break
+      case 'won':
+        play('roar', here); play('whimper', here); effects.dust(here, 26); hud.guide(''); hud.call('이겼다', '', 'good', 1.8); break
+      case 'lost': play('lost'); hud.guide(''); hud.call('쓰러졌다', '', 'warn', 1.4); break
+    }
+  }
+
+  actStarted({ act, phase }, here) {
+    const { hud, effects, save } = this.game
+    if (act === 'appear') { play('dig', here); effects.dust(here, 30); this.later(1.3, () => { play('roar', here); effects.closeHole() }); return }
+    const first = !save.seen[act] && WARN[act]
+    if (WARN[act] && (phase === 'warn' || (act === 'charge' && phase === 'aim'))) {
+      if (phase === 'warn' || act !== 'charge') hud.call(WARN[act][0], WARN[act][1], 'warn', 1.2)
+      if (first) this.warned.add(act)
+      play(act === 'rocks' ? 'growl' : 'snarl', here)
+    } else if (act === 'charge' && phase === 'run') { play('charge', here); effects.dust(here, 18) }
+    else if (act === 'charge' && phase === 'open') { play('skid', here); effects.dust(here, 14); hud.mark('지금!', '#ffb04d') }
+    else if (act === 'sweep' && phase === 'open') play('whoosh', here)
+    if (phase === 'open' && this.warned.delete(act)) save.seen[act] = true
+  }
+
+  dispose() {
+    this.beast.dispose()
+    this.petBeast?.dispose()
+    this.game.hud.fight(false)
+    dullness(0)
+  }
+}

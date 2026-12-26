@@ -1,0 +1,446 @@
+// The rules of a fight. No drawing, no sound: it reports what happened through `events`,
+// so the same code runs on the phone and against simulated players in the tests.
+import { angleTo, clamp, dist, random, rayBall, toRoom, turn, wrap } from './math.js'
+import { SPECIES } from './species.js'
+
+export const RULES = {
+  hearts: 5,
+  mercy: 1.4, // seconds without damage after a hit
+  energy: 6, energyEvery: 0.42, energyRest: 0.45, shotGap: 0.16,
+  damage: { core: 8, body: 3, plate: 1 },
+  plateDamage: 6,
+  poise: 100, poiseCore: 9, stagger: 2.6,
+  lane: 0.33, // half width of a charge
+  duck: 0.2, // how far the phone must drop
+  rockReach: 0.3,
+  focusShots: 3, focusPower: 2, focusSlow: 0.35, focusTime: 0.7,
+  charge: { aim: 0.55, warn: 1.15, speed: 5, past: 0.35, open: 2.3 },
+  sweep: { warn: 1.55, reach: 2.6, open: 1.1 },
+  rocks: { warn: 0.8, gap: 0.62, fly: 1.35, open: 0.9 },
+}
+
+const ORDER = ['head', 'left', 'right']
+
+export class Fight {
+  constructor({ species = 'bau', level = 1, seed = 1, anchor, pet = null, power = 1 }) {
+    this.kind = SPECIES[species]
+    this.species = species
+    this.level = level
+    this.rand = random(seed)
+    this.anchor = { x: anchor.x, z: anchor.z }
+    this.power = power
+    this.time = 0
+    this.events = []
+    this.result = null // 'won' | 'lost'
+    this.hearts = RULES.hearts
+    this.mercy = 0
+    this.energy = RULES.energy
+    this.energyWait = 0
+    this.shotWait = 0
+    this.focus = 0
+    this.slow = 0
+    this.stats = { shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
+    const toughness = 1 + (level - 1) * 0.35
+    this.haste = Math.max(0.72, 1 - (level - 1) * 0.08) // warning times shrink with level
+    this.foe = {
+      x: anchor.x, z: anchor.z, yaw: 0, speed: 0,
+      hp: this.kind.hp * toughness, hpMax: this.kind.hp * toughness,
+      plates: Object.fromEntries(ORDER.map((p) => [p, this.kind.armour * toughness])),
+      poise: 0,
+      act: 'appear', phase: '', t: 0, length: 1.6,
+      data: {},
+    }
+    this.plateMax = this.kind.armour * toughness
+    this.heartsMax = this.hearts
+    this.rocks = []
+    this.queue = [...this.kind.opening]
+    this.last = ''
+    this.spot = null
+    this.near = 0
+    this.pet = pet && {
+      ...pet, x: anchor.x + 1, z: anchor.z + 1.2, yaw: 0, act: 'follow', t: 0,
+      tauntWait: 3, slamWait: 3, nipWait: 2,
+    }
+    this.started = false
+  }
+
+  emit(type, data = {}) { this.events.push({ type, ...data }) }
+  drain() { const e = this.events; this.events = []; return e }
+
+  go(act, length, phase = '', data = {}) {
+    Object.assign(this.foe, { act, length, phase, t: 0, data })
+    this.emit('act', { act, phase, length })
+  }
+
+  get angry() { return this.foe.hp < this.foe.hpMax * 0.5 }
+  warnScale() { return this.haste * (this.angry ? 0.88 : 1) }
+  // What the monster is paying attention to.
+  target(me) { return this.pet && this.pet.act === 'taunt' ? this.pet : me }
+
+  update(dt, me) {
+    if (this.result) return
+    dt = Math.min(dt, 0.1)
+    if (!this.started) {
+      this.started = true
+      this.foe.yaw = angleTo(this.foe, me)
+      this.emit('act', { act: 'appear', phase: '', length: this.foe.length })
+    }
+    // Player time always runs at full speed; the monster's slows after a close dodge.
+    this.mercy = Math.max(0, this.mercy - dt)
+    this.shotWait = Math.max(0, this.shotWait - dt)
+    this.energyWait -= dt
+    if (this.energyWait <= 0 && this.energy < RULES.energy) {
+      this.energy++
+      this.energyWait = RULES.energyEvery
+    }
+    this.slow = Math.max(0, this.slow - dt)
+    const step = this.slow > 0 ? dt * RULES.focusSlow : dt
+    this.time += step
+    this.updateRocks(step, me)
+    this.updatePet(step, me)
+    this.updateFoe(step, me)
+  }
+
+  // ---- monster ------------------------------------------------------------
+
+  updateFoe(dt, me) {
+    const f = this.foe
+    f.t += dt
+    f.speed = 0
+    if (f.act !== 'stagger') f.poise = Math.max(0, f.poise - dt * 2.5)
+    const done = f.t >= f.length
+    const target = this.target(me)
+    switch (f.act) {
+      case 'appear':
+        f.yaw = turn(f.yaw, angleTo(f, me), dt * 3)
+        if (done) this.go('circle', 1.2)
+        break
+      case 'circle': this.circle(dt, me, target, done); break
+      case 'charge': this.charge(dt, me, target, done); break
+      case 'sweep': this.sweep(dt, me, target, done); break
+      case 'rocks': this.throwRocks(dt, me, target, done); break
+      case 'hop':
+        this.walk(dt, f.data.to, 2.6)
+        if (done) this.go('circle', 0.7)
+        break
+      case 'stagger':
+        if (done) { f.poise = 0; this.go('circle', 0.9) }
+        break
+    }
+  }
+
+  walk(dt, to, speed) {
+    const f = this.foe, d = dist(f, to)
+    if (d < 0.02) return true
+    const s = Math.min(d, speed * dt)
+    f.x += ((to.x - f.x) / d) * s
+    f.z += ((to.z - f.z) / d) * s
+    f.speed = s / Math.max(dt, 1e-4)
+    return false
+  }
+
+  // Walk along an arc on the anchor's side of the player, so nobody has to search the room.
+  chooseSpot(me) {
+    const home = dist(me, this.anchor) > 0.4 ? angleTo(me, this.anchor) : angleTo(me, this.foe)
+    const a = home + (this.rand() - 0.5) * 1.3
+    const r = this.kind.distance + (this.rand() - 0.5) * 0.3
+    return { x: me.x + Math.sin(a) * r, z: me.z + Math.cos(a) * r }
+  }
+
+  circle(dt, me, target, done) {
+    const f = this.foe
+    if (!this.spot) this.spot = this.chooseSpot(me)
+    const far = dist(f, this.spot)
+    this.walk(dt, this.spot, far > 1 ? 1.5 : 0.65)
+    f.yaw = turn(f.yaw, angleTo(f, target), dt * (target === me ? 2 : 3.2))
+    // Standing on top of it is no answer: it hops away.
+    this.near = dist(f, me) < 0.75 ? this.near + dt : 0
+    if (this.near > 0.7) {
+      this.near = 0
+      this.spot = this.chooseSpot(me)
+      return this.go('hop', 0.6, '', { to: this.spot })
+    }
+    const facing = Math.abs(wrap(angleTo(f, target) - f.yaw)) < 0.5
+    if (done && facing && far < 0.5) this.attack(me)
+    else if (f.t > f.length + 2.5) { this.spot = this.chooseSpot(me); f.t = 0 }
+  }
+
+  attack(me) {
+    this.spot = null
+    let next = this.queue.shift()
+    if (!next) {
+      const options = this.kind.attacks.filter((a) => a !== this.last)
+      next = options[Math.floor(this.rand() * options.length)]
+      if (this.angry && this.rand() < 0.45) this.queue.push(next === 'charge' ? 'sweep' : 'charge')
+    }
+    this.last = next
+    const w = this.warnScale()
+    if (next === 'charge') this.go('charge', RULES.charge.aim * w, 'aim')
+    if (next === 'sweep') this.go('sweep', RULES.sweep.warn * w, 'warn')
+    if (next === 'rocks') this.go('rocks', RULES.rocks.warn * w, 'warn', { left: this.angry ? 4 : 3 })
+  }
+
+  charge(dt, me, target, done) {
+    const f = this.foe, C = RULES.charge
+    if (f.phase === 'aim') {
+      f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
+      if (!done) return
+      // From here on the path is fixed: this is the moment to step aside.
+      const d = dist(f, target)
+      const yaw = angleTo(f, target)
+      f.yaw = yaw
+      this.go('charge', C.warn * this.warnScale(), 'warn', {
+        from: { x: f.x, z: f.z }, yaw, run: d + C.past, atPet: target !== me, passed: false, inLane: 0,
+      })
+      this.emit('lane', { from: f.data.from, yaw, run: f.data.run, length: f.length })
+    } else if (f.phase === 'warn') {
+      if (this.offLane(me) < RULES.lane) f.data.inLane = this.time
+      if (done) { f.phase = 'run'; f.t = 0; f.length = f.data.run / C.speed; this.emit('act', { act: 'charge', phase: 'run', length: f.length }) }
+    } else if (f.phase === 'run') {
+      const before = (f.t - dt) * C.speed
+      const way = Math.min(f.t * C.speed, f.data.run)
+      f.x = f.data.from.x + Math.sin(f.data.yaw) * way
+      f.z = f.data.from.z + Math.cos(f.data.yaw) * way
+      f.speed = C.speed
+      const off = this.offLane(me)
+      const along = this.alongLane(me)
+      if (off < RULES.lane) f.data.inLane = this.time
+      if (!f.data.passed && along > before - 0.35 && along < way + 0.45) {
+        f.data.passed = true
+        if (off < RULES.lane) this.hurt('charge')
+        else this.dodged(this.time - f.data.inLane < 0.45 && f.data.inLane > 0)
+      }
+      if (done) this.go('charge', C.open * this.haste, 'open')
+    } else if (done) this.go('circle', 0.9)
+  }
+
+  offLane(me) {
+    const { from, yaw } = this.foe.data
+    return Math.abs((me.x - from.x) * Math.cos(yaw) - (me.z - from.z) * Math.sin(yaw))
+  }
+
+  alongLane(me) {
+    const { from, yaw } = this.foe.data
+    return (me.x - from.x) * Math.sin(yaw) + (me.z - from.z) * Math.cos(yaw)
+  }
+
+  // Turns its tail to the player: the weak spot is open, but only for the brave.
+  sweep(dt, me, target, done) {
+    const f = this.foe, S = RULES.sweep
+    if (f.phase === 'warn') {
+      const away = angleTo(f, target) + Math.PI
+      f.yaw = turn(f.yaw, away, dt * 5)
+      if (me.duck < RULES.duck) f.data.up = this.time
+      if (!done) return
+      const inReach = dist(f, me) < S.reach && target === me
+      if (inReach && me.duck < RULES.duck) this.hurt('sweep')
+      else if (inReach) this.dodged(this.time - (f.data.up || -9) < 0.4)
+      this.go('sweep', S.open * this.haste, 'open')
+    } else if (done) this.go('circle', 0.8)
+  }
+
+  throwRocks(dt, me, target, done) {
+    const f = this.foe, R = RULES.rocks
+    f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
+    if (!done) return
+    if (f.phase === 'open') return this.go('circle', 0.8)
+    if (f.data.left <= 0) return this.go('rocks', R.open * this.haste, 'open')
+    const mouth = toRoom(f, { x: 0, y: 0.5, z: 0.5 })
+    this.rocks.push({
+      id: this.time + f.data.left, from: mouth,
+      to: { x: target.x, y: target === me ? me.y - 0.12 : 0.4, z: target.z },
+      x: mouth.x, y: mouth.y, z: mouth.z, t: 0, length: R.fly * this.warnScale(), atPet: target !== me, near: 0,
+    })
+    this.emit('rock', { rock: this.rocks.at(-1) })
+    this.go('rocks', R.gap * this.warnScale(), 'throw', { left: f.data.left - 1 })
+  }
+
+  updateRocks(dt, me) {
+    for (const r of this.rocks) {
+      r.t += dt
+      const k = Math.min(1, r.t / r.length)
+      r.x = r.from.x + (r.to.x - r.from.x) * k
+      r.z = r.from.z + (r.to.z - r.from.z) * k
+      r.y = r.from.y + (r.to.y - r.from.y) * k + Math.sin(k * Math.PI) * 0.55
+      const off = Math.hypot(me.x - r.to.x, me.z - r.to.z)
+      if (off < RULES.rockReach) r.near = this.time
+      if (k < 1) continue
+      r.gone = true
+      if (r.atPet) this.emit('rockLand', { x: r.x, y: 0, z: r.z })
+      else if (off < RULES.rockReach && me.duck < RULES.duck + 0.12) this.hurt('rock')
+      else { this.emit('rockLand', { x: r.x, y: r.y, z: r.z }); this.dodged(this.time - r.near < 0.3) }
+    }
+    this.rocks = this.rocks.filter((r) => !r.gone)
+  }
+
+  // ---- player -------------------------------------------------------------
+
+  hurt(by) {
+    if (this.mercy > 0) return
+    this.hearts--
+    this.mercy = RULES.mercy
+    this.focus = 0
+    this.stats.hurt++
+    this.emit('hurt', { by, hearts: this.hearts })
+    if (this.hearts <= 0) { this.result = 'lost'; this.emit('lost') }
+  }
+
+  dodged(perfect) {
+    this.stats.dodged++
+    if (perfect) {
+      this.stats.perfect++
+      this.focus = RULES.focusShots
+      this.slow = RULES.focusTime
+      this.energy = RULES.energy
+    }
+    this.emit('dodge', { perfect })
+  }
+
+  // origin and direction (unit length) in the room. Returns what was hit, for the tracer.
+  shoot(origin, dir) {
+    if (this.result || this.shotWait > 0 || this.foe.act === 'appear') return null
+    if (this.energy < 1) { this.emit('empty'); return null }
+    this.energy--
+    this.energyWait = RULES.energyRest
+    this.shotWait = RULES.shotGap
+    this.stats.shots++
+    const strong = this.focus > 0
+    if (strong) this.focus--
+    const at = (t) => ({ x: origin.x + dir.x * t, y: origin.y + dir.y * t, z: origin.z + dir.z * t })
+
+    let best = { t: 7, part: 'miss' }
+    for (const r of this.rocks) {
+      const t = rayBall(origin, dir, r, 0.2)
+      if (t < best.t) best = { t, part: 'rock', rock: r }
+    }
+    for (const s of this.kind.shape) {
+      const t = rayBall(origin, dir, toRoom(this.foe, s), s.r * (s.part === 'core' ? 1.2 : 1))
+      if (t < best.t) best = { t, part: s.part, plate: s.plate }
+    }
+    const hit = { ...best, at: at(best.t), strong }
+    if (hit.part === 'rock') {
+      hit.rock.gone = true
+      this.rocks = this.rocks.filter((r) => r !== hit.rock)
+      this.stats.rocksShot++
+      this.energy = Math.min(RULES.energy, this.energy + 2)
+      this.emit('rockBreak', { at: hit.at })
+    } else if (hit.part !== 'miss') this.wound(hit)
+    this.emit('shot', { hit })
+    return hit
+  }
+
+  wound(hit) {
+    const f = this.foe
+    const power = (hit.strong ? RULES.focusPower : 1) * this.power
+    if (hit.part === 'plate' && f.plates[hit.plate] > 0) {
+      this.stats.plate++
+      f.plates[hit.plate] -= RULES.plateDamage * power
+      this.damage(RULES.damage.plate * power, hit)
+      if (f.plates[hit.plate] <= 0) {
+        f.plates[hit.plate] = 0
+        this.stats.broken++
+        this.emit('break', { plate: hit.plate, at: hit.at })
+        this.stagger(1.8)
+      }
+      return
+    }
+    if (hit.part === 'plate') hit.part = 'body' // bare skin where the plate used to be
+    this.stats[hit.part]++
+    this.damage(RULES.damage[hit.part] * power, hit)
+    if (hit.part === 'core') {
+      f.poise += RULES.poiseCore * power
+      if (f.poise >= RULES.poise) this.stagger(RULES.stagger)
+    }
+  }
+
+  damage(amount, hit) {
+    const f = this.foe
+    if (this.result) return
+    f.hp = Math.max(0, f.hp - amount)
+    this.emit('wound', { part: hit.part, amount, at: hit.at, strong: hit.strong })
+    if (f.hp <= 0) {
+      this.result = 'won'
+      this.rocks = []
+      this.go('down', 1e9)
+      this.emit('won')
+    }
+  }
+
+  stagger(length) {
+    const f = this.foe
+    if (this.result || f.act === 'stagger') return
+    // A blow while it is still running would leave it in the middle of the lane; let it finish.
+    if (f.act === 'charge' && f.phase === 'run') return
+    this.queue.length = 0
+    this.spot = null
+    f.poise = 0
+    this.go('stagger', length)
+    this.emit('stagger', { length })
+  }
+
+  // ---- pet ----------------------------------------------------------------
+
+  updatePet(dt, me) {
+    const p = this.pet, f = this.foe
+    if (!p) return
+    p.t += dt
+    p.tauntWait = Math.max(0, p.tauntWait - dt)
+    p.slamWait = Math.max(0, p.slamWait - dt)
+    const run = (to, speed) => {
+      const d = dist(p, to)
+      p.speed = 0
+      if (d < 0.05) return true
+      const s = Math.min(d, speed * dt)
+      p.x += ((to.x - p.x) / d) * s; p.z += ((to.z - p.z) / d) * s
+      p.speed = s / Math.max(dt, 1e-4)
+      return d - s < 0.05
+    }
+    const side = (a, r) => { const y = angleTo(f, me) + a; return { x: f.x + Math.sin(y) * r, z: f.z + Math.cos(y) * r } }
+    if (p.act === 'follow') {
+      run(side(0.75, 1.15), 1.6)
+      p.yaw = turn(p.yaw, angleTo(p, f), dt * 5)
+      p.nipWait -= dt
+      if (p.nipWait <= 0 && f.act !== 'charge' && f.act !== 'appear' && f.act !== 'down') {
+        p.nipWait = 3.2
+        this.emit('petNip')
+        this.damage(p.nip || 2, { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: false })
+      }
+    } else if (p.act === 'taunt') {
+      run(side(1.9, 1.35), 3.2)
+      p.yaw = turn(p.yaw, angleTo(p, f), dt * 7)
+      if (p.t > (p.tauntTime || 4.2)) { p.act = 'follow'; p.t = 0 }
+    } else if (p.act === 'slam') {
+      p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
+      const d = dist(p, f)
+      run(f, 4.5)
+      if (d < 0.75) {
+        const winding = (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'sweep' && f.phase === 'warn') || (f.act === 'rocks' && f.phase !== 'open')
+        this.emit('petSlam', { broke: winding, at: toRoom(f, { x: 0, y: 0.45, z: 0 }) })
+        this.damage(p.slam || 8, { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: winding })
+        if (winding) this.stagger(RULES.stagger)
+        else { f.poise += 35; if (f.poise >= RULES.poise) this.stagger(RULES.stagger) }
+        p.act = 'follow'; p.t = 0
+      }
+    }
+  }
+
+  petTaunt() {
+    const p = this.pet
+    if (!p || p.act !== 'follow' || p.tauntWait > 0 || this.result) return false
+    p.act = 'taunt'; p.t = 0; p.tauntWait = p.tauntEvery || 13
+    this.emit('petTaunt'); return true
+  }
+
+  petSlam() {
+    const p = this.pet
+    if (!p || p.act !== 'follow' || p.slamWait > 0 || this.result) return false
+    p.act = 'slam'; p.t = 0; p.slamWait = p.slamEvery || 11
+    this.emit('petCharge'); return true
+  }
+
+  // Chance that the beaten monster comes along. Shown to the player before they try.
+  bondChance(failedBefore = 0) {
+    const s = this.stats
+    return clamp(0.4 + s.perfect * 0.03 + s.broken * 0.03 + (s.hurt === 0 ? 0.12 : 0) + failedBefore * 0.2, 0, 0.95)
+  }
+}

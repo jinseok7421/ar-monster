@@ -1,0 +1,64 @@
+// The room: everything of the game hangs under `world`, never on the camera, so that a jump of
+// the tracking can be cancelled by moving one group.
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+
+export class Stage {
+  constructor({ scene, camera, renderer }) {
+    Object.assign(this, { scene, camera, renderer })
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    renderer.localClippingEnabled = true
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+
+    const maker = new THREE.PMREMGenerator(renderer)
+    scene.environment = maker.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environmentIntensity = 0.55
+    maker.dispose()
+
+    this.world = new THREE.Group()
+    scene.add(this.world)
+    this.world.add(new THREE.HemisphereLight(0xffffff, 0x8a7a68, 0.9))
+    this.sun = new THREE.DirectionalLight(0xfff4e2, 2.4)
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(1024, 1024)
+    this.sun.shadow.bias = -0.0008
+    this.sun.shadow.normalBias = 0.02
+    Object.assign(this.sun.shadow.camera, { left: -1.8, right: 1.8, top: 1.8, bottom: -1.8, near: 0.5, far: 8 })
+    this.world.add(this.sun, this.sun.target)
+
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.42 }))
+    this.floor.rotation.x = -Math.PI / 2
+    this.floor.receiveShadow = true
+    this.world.add(this.floor)
+
+    this.aim = new THREE.Vector3()
+    this.ray = new THREE.Raycaster()
+    this.shake = 0
+  }
+
+  // Keep the game's room under the player however the tracking jumps.
+  follow(body) { this.world.position.set(body.shift.x, 0, body.shift.z) }
+
+  lightAt(p) {
+    this.sun.target.position.set(p.x, 0.3, p.z)
+    this.sun.position.set(p.x + 0.9, 4, p.z + 1.3)
+  }
+
+  // Direction the player looks in; same in the room, as the room is only shifted.
+  look() { return this.camera.getWorldDirection(this.aim) }
+
+  // Where the middle of the screen meets the floor, in the room.
+  floorAhead(body) {
+    const d = this.look()
+    if (d.y > -0.12) return null
+    const t = body.y / -d.y
+    return { x: body.x + d.x * t, z: body.z + d.z * t, distance: Math.hypot(d.x, d.z) * t }
+  }
+
+  // Screen position of a point in the room: -1..1, and whether it is in view.
+  onScreen(p, y = 0.4) {
+    const v = new THREE.Vector3(p.x + this.world.position.x, y, p.z + this.world.position.z).project(this.camera)
+    return { x: v.x, y: v.y, behind: v.z > 1, inside: v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.1 }
+  }
+}

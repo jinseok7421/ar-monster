@@ -1,0 +1,148 @@
+// Every sound is made on the spot. Sounds with a place come from that direction,
+// which is how the player notices a monster that is out of view.
+let ctx = null, out = null, muffle = null, noiseBuffer = null
+const ears = { x: 0, y: 1.4, z: 0 }
+
+export function unlockSound() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)()
+    muffle = ctx.createBiquadFilter()
+    muffle.type = 'lowpass'
+    muffle.frequency.value = 18000
+    const press = ctx.createDynamicsCompressor()
+    out = ctx.createGain()
+    out.gain.value = 0.9
+    out.connect(muffle).connect(press).connect(ctx.destination)
+    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const d = noiseBuffer.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+  }
+  return ctx.resume()
+}
+
+// The phone may silence the page (a call, the camera opening). Any touch brings it back.
+export function wakeSound() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}) }
+
+export function listen(body, dir) {
+  if (!ctx) return
+  Object.assign(ears, { x: body.x, y: body.y, z: body.z })
+  const l = ctx.listener
+  if (l.forwardX) {
+    const t = ctx.currentTime
+    l.positionX.setTargetAtTime(body.x, t, 0.02); l.positionY.setTargetAtTime(body.y, t, 0.02); l.positionZ.setTargetAtTime(body.z, t, 0.02)
+    l.forwardX.setTargetAtTime(dir.x, t, 0.02); l.forwardY.setTargetAtTime(dir.y, t, 0.02); l.forwardZ.setTargetAtTime(dir.z, t, 0.02)
+  } else { l.setPosition(body.x, body.y, body.z); l.setOrientation(dir.x, dir.y, dir.z, 0, 1, 0) }
+}
+
+export function dullness(k) { if (ctx) muffle.frequency.setTargetAtTime(k > 0 ? 700 : 18000, ctx.currentTime, 0.06) }
+
+function place(at) {
+  if (!at) return out
+  const p = ctx.createPanner()
+  p.panningModel = 'HRTF'
+  p.refDistance = 1.2
+  p.rolloffFactor = 0.8
+  if (p.positionX) { p.positionX.value = at.x; p.positionY.value = at.y ?? 0.4; p.positionZ.value = at.z } else p.setPosition(at.x, at.y ?? 0.4, at.z)
+  p.connect(out)
+  setTimeout(() => p.disconnect(), 4000)
+  return p
+}
+
+function shape(gain, t, volume, rise, length) {
+  gain.gain.setValueAtTime(0.0001, t)
+  gain.gain.exponentialRampToValueAtTime(volume, t + rise)
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
+}
+
+function tone(to, { type = 'sine', from, end = from, length, volume, rise = 0.004, wait = 0, wobble = 0, rate = 30 }) {
+  const t = ctx.currentTime + wait, o = ctx.createOscillator(), g = ctx.createGain()
+  o.type = type
+  o.frequency.setValueAtTime(from, t)
+  o.frequency.exponentialRampToValueAtTime(Math.max(end, 1), t + length)
+  if (wobble) { const w = ctx.createOscillator(), a = ctx.createGain(); w.frequency.value = rate; a.gain.value = wobble; w.connect(a).connect(o.frequency); w.start(t); w.stop(t + length) }
+  shape(g, t, volume, rise, length)
+  o.connect(g).connect(to); o.start(t); o.stop(t + length + 0.02)
+}
+
+function hiss(to, { type = 'lowpass', from, end = from, q = 1, length, volume, rise = 0.004, wait = 0 }) {
+  const t = ctx.currentTime + wait, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
+  s.buffer = noiseBuffer; s.loop = true
+  f.type = type; f.Q.value = q
+  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(end, t + length)
+  shape(g, t, volume, rise, length)
+  s.connect(f).connect(g).connect(to); s.start(t, Math.random()); s.stop(t + length + 0.02)
+}
+
+// A throat: a rough low voice through two narrow bands, like the resonances of a mouth.
+function voice(to, { pitch, end = pitch, length, volume, rough = 26, mouth = [420, 950], open = 1, rise = 0.05, wait = 0 }) {
+  const t = ctx.currentTime + wait, mix = ctx.createGain()
+  shape(mix, t, volume, rise, length)
+  const growl = ctx.createOscillator(), depth = ctx.createGain(), am = ctx.createGain()
+  growl.frequency.setValueAtTime(rough, t); growl.frequency.linearRampToValueAtTime(rough * 0.7, t + length)
+  depth.gain.value = 0.45; am.gain.value = 0.55
+  growl.connect(depth).connect(am.gain); growl.start(t); growl.stop(t + length)
+  for (const [mult, level] of [[1, 0.6], [1.013, 0.5], [0.5, 0.6]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain()
+    o.type = 'sawtooth'; g.gain.value = level
+    o.frequency.setValueAtTime(pitch * mult, t); o.frequency.exponentialRampToValueAtTime(end * mult, t + length)
+    o.connect(g).connect(am); o.start(t); o.stop(t + length)
+  }
+  const air = ctx.createBufferSource(), ag = ctx.createGain()
+  air.buffer = noiseBuffer; air.loop = true; ag.gain.value = 0.35
+  air.connect(ag).connect(am); air.start(t, Math.random()); air.stop(t + length)
+  for (const [i, hz] of mouth.entries()) {
+    const f = ctx.createBiquadFilter()
+    f.type = 'bandpass'; f.Q.value = 3.5
+    f.frequency.setValueAtTime(hz * 0.75, t); f.frequency.linearRampToValueAtTime(hz * open, t + length * 0.4); f.frequency.linearRampToValueAtTime(hz * 0.7, t + length)
+    const g = ctx.createGain(); g.gain.value = i ? 0.8 : 1.6
+    am.connect(f).connect(g).connect(mix)
+  }
+  mix.connect(to)
+}
+
+const recipes = {
+  shoot: (o) => { hiss(o, { type: 'bandpass', from: 2400, end: 500, q: 0.8, length: 0.13, volume: 0.32 }); tone(o, { type: 'triangle', from: 520, end: 120, length: 0.12, volume: 0.22 }) },
+  strong: (o) => { hiss(o, { type: 'bandpass', from: 3600, end: 400, q: 0.7, length: 0.2, volume: 0.4 }); tone(o, { type: 'sawtooth', from: 760, end: 90, length: 0.2, volume: 0.22 }) },
+  empty: (o) => tone(o, { type: 'square', from: 150, end: 110, length: 0.07, volume: 0.08 }),
+  ready: (o) => tone(o, { from: 900, end: 1300, length: 0.08, volume: 0.07 }),
+  plate: (o) => { hiss(o, { type: 'bandpass', from: 1500, end: 900, q: 3, length: 0.09, volume: 0.9 }); tone(o, { type: 'triangle', from: 340, end: 170, length: 0.08, volume: 0.5 }) },
+  body: (o) => { hiss(o, { from: 700, end: 180, length: 0.14, volume: 1 }); tone(o, { from: 160, end: 70, length: 0.12, volume: 0.6 }) },
+  core: (o) => { tone(o, { type: 'triangle', from: 1250, end: 1900, length: 0.28, volume: 0.45 }); tone(o, { from: 2510, end: 3700, length: 0.2, volume: 0.2 }); hiss(o, { from: 900, end: 200, length: 0.12, volume: 0.7 }) },
+  crack: (o) => { for (let i = 0; i < 6; i++) hiss(o, { type: 'bandpass', from: 700 + Math.random() * 1700, q: 2.5, length: 0.12 + Math.random() * 0.15, volume: 1.1, wait: i * 0.035 }); tone(o, { from: 120, end: 45, length: 0.5, volume: 0.9 }) },
+  rockBreak: (o) => { for (let i = 0; i < 4; i++) hiss(o, { type: 'bandpass', from: 900 + Math.random() * 1500, q: 2, length: 0.12, volume: 0.9, wait: i * 0.03 }) },
+  rockLand: (o) => { hiss(o, { from: 500, end: 120, length: 0.22, volume: 1 }); tone(o, { from: 95, end: 45, length: 0.2, volume: 0.8 }) },
+  throw: (o) => { voice(o, { pitch: 130, end: 80, length: 0.3, volume: 0.8, mouth: [600, 1200] }); hiss(o, { type: 'bandpass', from: 500, end: 1400, length: 0.35, volume: 0.35 }) },
+  growl: (o) => voice(o, { pitch: 62, end: 50, length: 1.1, volume: 1, rough: 24, mouth: [320, 760] }),
+  snarl: (o) => voice(o, { pitch: 92, end: 120, length: 0.8, volume: 1.1, rough: 33, mouth: [480, 1150], open: 1.3 }),
+  roar: (o) => { voice(o, { pitch: 105, end: 58, length: 1.6, volume: 1.7, rough: 29, mouth: [620, 1250], open: 1.5, rise: 0.12 }); hiss(o, { type: 'bandpass', from: 900, end: 300, length: 1.4, volume: 0.35, rise: 0.15 }) },
+  pain: (o) => voice(o, { pitch: 210, end: 110, length: 0.35, volume: 1, rough: 41, mouth: [780, 1500], rise: 0.01 }),
+  whimper: (o) => { voice(o, { pitch: 260, end: 190, length: 0.45, volume: 0.45, rough: 9, mouth: [700, 1600] }); voice(o, { pitch: 230, end: 150, length: 0.6, volume: 0.4, rough: 9, mouth: [650, 1500], wait: 0.55 }) },
+  purr: (o) => voice(o, { pitch: 52, end: 48, length: 1.6, volume: 0.6, rough: 22, mouth: [240, 520], rise: 0.3 }),
+  chirp: (o) => { voice(o, { pitch: 240, end: 360, length: 0.2, volume: 0.6, rough: 12, mouth: [900, 1900], rise: 0.02 }); voice(o, { pitch: 300, end: 420, length: 0.22, volume: 0.6, rough: 12, mouth: [1000, 2100], rise: 0.02, wait: 0.22 }) },
+  munch: (o) => { for (let i = 0; i < 4; i++) hiss(o, { type: 'bandpass', from: 1700, end: 700, q: 1.5, length: 0.09, volume: 0.45, wait: i * 0.19 }) },
+  locked: (o) => { tone(o, { type: 'square', from: 330, length: 0.09, volume: 0.16 }); tone(o, { type: 'square', from: 440, length: 0.12, volume: 0.18, wait: 0.11 }) },
+  charge: (o) => { for (let i = 0; i < 5; i++) hiss(o, { from: 260, end: 70, length: 0.12, volume: 1.4, wait: i * 0.085 }); voice(o, { pitch: 120, end: 95, length: 0.55, volume: 1.1, rough: 36 }) },
+  skid: (o) => hiss(o, { type: 'bandpass', from: 1200, end: 300, q: 0.8, length: 0.45, volume: 0.6 }),
+  whoosh: (o) => hiss(o, { type: 'bandpass', from: 300, end: 1900, q: 1.2, length: 0.32, volume: 1.2, rise: 0.12 }),
+  step: (o) => hiss(o, { from: 210, end: 80, length: 0.07, volume: 0.35 }),
+  dig: (o) => { for (let i = 0; i < 9; i++) hiss(o, { from: 300 + Math.random() * 500, end: 110, length: 0.2, volume: 0.9, wait: i * 0.11 }); tone(o, { from: 55, end: 38, length: 1.1, volume: 0.9, rise: 0.2 }) },
+  hurt: (o) => { hiss(o, { from: 900, end: 90, length: 0.3, volume: 0.9 }); tone(o, { type: 'sawtooth', from: 170, end: 48, length: 0.34, volume: 0.5 }) },
+  dodge: (o) => hiss(o, { type: 'bandpass', from: 700, end: 2200, length: 0.18, volume: 0.35, rise: 0.05 }),
+  perfect: (o) => { tone(o, { from: 620, end: 1240, length: 0.5, volume: 0.25 }); tone(o, { from: 930, end: 1860, length: 0.6, volume: 0.18, wait: 0.05 }) },
+  thud: (o) => { tone(o, { from: 90, end: 36, length: 0.4, volume: 1.2 }); hiss(o, { from: 380, end: 80, length: 0.25, volume: 1 }) },
+  beat: (o) => { tone(o, { from: 72, end: 42, length: 0.2, volume: 1.1 }); tone(o, { from: 62, end: 38, length: 0.22, volume: 0.8, wait: 0.2 }) },
+  bond: (o) => [392, 494, 587, 784].forEach((f, i) => tone(o, { type: 'triangle', from: f, length: 0.9, volume: 0.2, wait: i * 0.12, rise: 0.02 })),
+  lost: (o) => [330, 277, 220].forEach((f, i) => tone(o, { type: 'triangle', from: f, end: f * 0.97, length: 0.7, volume: 0.2, wait: i * 0.2, rise: 0.02 })),
+  tap: (o) => tone(o, { from: 520, end: 700, length: 0.06, volume: 0.12 }),
+}
+
+const lastAt = {}
+export function play(name, at) {
+  if (!ctx || ctx.state !== 'running' || !recipes[name]) return
+  const t = ctx.currentTime
+  if (t - (lastAt[name] ?? -1) < 0.03) return
+  lastAt[name] = t
+  recipes[name](place(at))
+}
+export const soundNames = Object.keys(recipes)
+export const soundState = () => (ctx ? ctx.state : 'none')

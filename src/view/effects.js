@@ -1,0 +1,250 @@
+// Things that appear and vanish: warnings on the floor, shots, sparks, flying stones.
+import * as THREE from 'three'
+import { RULES } from '../game/fight.js'
+import { angleTo } from '../game/math.js'
+import { glowTexture, rockShape, stoneMaterial } from './beast.js'
+
+const MAX = 500
+
+export class Effects {
+  constructor(world) {
+    this.world = world
+    this.group = new THREE.Group()
+    world.add(this.group)
+    this.time = 0
+    this.makeSparks()
+    this.makeLane()
+    this.makeTracers()
+    this.rocks = new Map()
+    this.debris = []
+    this.rings = []
+    this.rockMaterial = stoneMaterial(0x77706a)
+    this.rockGeometry = rockShape(0.1, 3, 0.9)
+    this.spotGeometry = new THREE.RingGeometry(RULES.rockReach - 0.035, RULES.rockReach, 48)
+    this.hole = new THREE.Mesh(new THREE.CircleGeometry(0.62, 40), new THREE.MeshBasicMaterial({ map: holeTexture(), transparent: true, opacity: 0, depthWrite: false }))
+    this.hole.rotation.x = -Math.PI / 2
+    this.hole.position.y = 0.004
+    this.group.add(this.hole)
+    this.holeTarget = 0
+  }
+
+  // ---- sparks and dust: one cloud of points ---------------------------------
+
+  makeSparks() {
+    const g = new THREE.BufferGeometry()
+    this.dots = Array.from({ length: MAX }, () => ({ life: 0 }))
+    for (const [name, n] of [['position', 3], ['colour', 3], ['look', 2]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(MAX * n), n).setUsage(THREE.DynamicDrawUsage))
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { map: { value: glowTexture() }, high: { value: 800 } },
+      vertexShader: `attribute vec3 colour; attribute vec2 look; varying vec3 c; varying float a; uniform float high;
+        void main(){ c = colour; a = look.y; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = look.x * high / max(.1, -p.z); }`,
+      fragmentShader: `uniform sampler2D map; varying vec3 c; varying float a;
+        void main(){ float k = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(c, a * k); if (gl_FragColor.a < .01) discard; }`,
+    })
+    this.cloud = new THREE.Points(g, m)
+    this.cloud.frustumCulled = false
+    this.cloud.renderOrder = 5
+    this.group.add(this.cloud)
+    this.next = 0
+  }
+
+  burst(at, { count = 14, colour = 0xffc070, speed = 1.6, size = 0.05, life = 0.5, fall = 3, up = 0.6, spread = 0.03 } = {}) {
+    const c = new THREE.Color(colour)
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * 6.283, h = Math.random() * 2 - 1, s = speed * (0.35 + Math.random() * 0.8), r = Math.sqrt(1 - h * h)
+      this.dots[this.next] = {
+        x: at.x + (Math.random() - 0.5) * spread, y: at.y + (Math.random() - 0.5) * spread, z: at.z + (Math.random() - 0.5) * spread,
+        vx: Math.cos(a) * r * s, vy: h * s + up, vz: Math.sin(a) * r * s, fall, size: size * (0.6 + Math.random() * 0.8),
+        life: life * (0.6 + Math.random() * 0.6), age: 0, r: c.r, g: c.g, b: c.b,
+      }
+      this.next = (this.next + 1) % MAX
+    }
+  }
+
+  dust(at, count = 16, size = 0.22) { this.burst({ x: at.x, y: 0.06, z: at.z }, { count, colour: 0x9a8a76, speed: 0.9, size, life: 0.9, fall: 0.3, up: 0.35, spread: 0.4 }) }
+
+  updateSparks(dt) {
+    const g = this.cloud.geometry, p = g.attributes.position.array, c = g.attributes.colour.array, l = g.attributes.look.array
+    for (let i = 0; i < MAX; i++) {
+      const d = this.dots[i]
+      if (d.life > 0 && (d.age += dt) < d.life) {
+        d.vy -= d.fall * dt
+        d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt
+        if (d.y < 0.01) { d.y = 0.01; d.vy *= -0.3; d.vx *= 0.6; d.vz *= 0.6 }
+        const k = 1 - d.age / d.life
+        p[i * 3] = d.x; p[i * 3 + 1] = d.y; p[i * 3 + 2] = d.z
+        c[i * 3] = d.r; c[i * 3 + 1] = d.g; c[i * 3 + 2] = d.b
+        l[i * 2] = d.size * (1.3 - k * 0.3); l[i * 2 + 1] = Math.min(1, k * 1.6)
+      } else { d.life = 0; l[i * 2 + 1] = 0; l[i * 2] = 0 }
+    }
+    for (const a of Object.values(g.attributes)) a.needsUpdate = true
+  }
+
+  // ---- charge: the path on the floor ----------------------------------------
+
+  makeLane() {
+    this.laneMaterial = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { t: { value: 0 }, span: { value: 1 }, show: { value: 0 }, near: { value: 0 }, safe: { value: 0 } },
+      vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec2 u; uniform float t, span, show, near, safe;
+        void main(){ float side = abs(u.x - .5) * 2.; float edge = smoothstep(.86, .93, side) * step(side, .99);
+          float arrow = fract(u.y * span * 2.6 - side * .42 - t * 1.6); float mark = smoothstep(.5, .56, arrow) * smoothstep(.98, .9, arrow);
+          float fill = smoothstep(near + .02, near, u.y);
+          vec3 c = mix(vec3(1., .2, .08), vec3(.35, .95, .6), safe);
+          float a = edge * .95 + mark * .55 + .16 + fill * .28; a *= smoothstep(0., .05, u.y) * smoothstep(1., .93, u.y);
+          gl_FragColor = vec4(c, a * show); }`,
+    })
+    this.lane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, 0.5), this.laneMaterial)
+    this.lane.position.y = 0.012
+    this.lane.visible = false
+    this.group.add(this.lane)
+  }
+
+  showLane({ from, yaw, run }) {
+    this.lane.position.set(from.x, 0.012, from.z)
+    this.lane.rotation.y = yaw
+    this.lane.scale.set(RULES.lane * 2, 1, run + 0.35)
+    this.laneMaterial.uniforms.span.value = run + 0.35
+    this.lane.visible = true
+  }
+
+  // ---- shots -----------------------------------------------------------------
+
+  makeTracers() {
+    this.tracers = Array.from({ length: 5 }, () => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.003, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }))
+      m.frustumCulled = false
+      this.group.add(m)
+      return m
+    })
+    this.tracer = 0
+  }
+
+  shot(from, to, strong) {
+    const m = this.tracers[this.tracer = (this.tracer + 1) % this.tracers.length]
+    m.position.copy(from)
+    m.lookAt(this.world.localToWorld(new THREE.Vector3(to.x, to.y, to.z)))
+    const d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)
+    m.scale.set(strong ? 2.4 : 1, strong ? 2.4 : 1, d)
+    m.material.color.setHex(strong ? 0x7fe9ff : 0xfff1c4)
+    m.material.opacity = 1
+  }
+
+  // ---- stones ----------------------------------------------------------------
+
+  updateRocks(list, dt) {
+    const alive = new Set()
+    for (const r of list) {
+      alive.add(r.id)
+      let v = this.rocks.get(r.id)
+      if (!v) {
+        const mesh = new THREE.Mesh(this.rockGeometry, this.rockMaterial)
+        mesh.castShadow = true
+        const aim = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: 0xffd36b, transparent: true, depthTest: false, depthWrite: false }))
+        const spot = new THREE.Mesh(this.spotGeometry, new THREE.MeshBasicMaterial({ color: 0xff4a22, transparent: true, side: THREE.DoubleSide, depthWrite: false }))
+        spot.rotation.x = -Math.PI / 2
+        spot.position.set(r.to.x, 0.014, r.to.z)
+        this.group.add(mesh, aim, spot)
+        v = { mesh, aim, spot }
+        this.rocks.set(r.id, v)
+      }
+      const k = Math.min(1, r.t / r.length)
+      v.mesh.position.set(r.x, r.y, r.z)
+      v.mesh.rotation.x += dt * 6; v.mesh.rotation.z += dt * 4
+      v.aim.position.copy(v.mesh.position)
+      v.aim.scale.setScalar(0.5 - k * 0.24)
+      v.spot.material.opacity = 0.35 + k * 0.6
+    }
+    for (const [id, v] of this.rocks) if (!alive.has(id)) { this.group.remove(v.mesh, v.aim, v.spot); v.aim.material.dispose(); v.spot.material.dispose(); this.rocks.delete(id) }
+  }
+
+  throwPieces(pieces, from) {
+    for (const { at, geometry } of pieces) {
+      const p = this.world.worldToLocal(at.clone())
+      for (let i = 0; i < 3; i++) {
+        const m = new THREE.Mesh(geometry.clone(), this.rockMaterial)
+        m.scale.setScalar(0.35 + Math.random() * 0.35)
+        m.position.copy(p)
+        m.castShadow = true
+        this.group.add(m)
+        const a = angleTo(from, p) + (Math.random() - 0.5) * 2.2, s = 0.6 + Math.random() * 1.2
+        this.debris.push({ m, vx: Math.sin(a) * s, vy: 1.2 + Math.random() * 1.6, vz: Math.cos(a) * s, spin: 4 + Math.random() * 9, age: 0 })
+      }
+    }
+  }
+
+  // A widening ring on the floor.
+  ring(at, colour = 0xffffff, size = 1.2, length = 0.6) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56), new THREE.MeshBasicMaterial({ color: colour, transparent: true, side: THREE.DoubleSide, depthWrite: false }))
+    m.rotation.x = -Math.PI / 2
+    m.position.set(at.x, 0.016, at.z)
+    this.group.add(m)
+    this.rings.push({ m, size, length, age: 0 })
+  }
+
+  // ---- every frame -----------------------------------------------------------
+
+  update(dt, fight, me) {
+    this.time += dt
+    this.updateSparks(dt)
+    for (const t of this.tracers) t.material.opacity = Math.max(0, t.material.opacity - dt * 9)
+
+    const foe = fight?.foe
+    const u = this.laneMaterial.uniforms
+    const charging = foe?.act === 'charge' && (foe.phase === 'warn' || foe.phase === 'run') && !fight.result
+    u.t.value = this.time
+    u.show.value += ((charging ? 1 : 0) - u.show.value) * Math.min(1, dt * 12)
+    if (charging) {
+      u.near.value = foe.phase === 'warn' ? foe.t / foe.length : 1
+      u.safe.value += ((fight.offLane(me) > RULES.lane ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
+    } else { u.safe.value = 0; if (u.show.value < 0.02) this.lane.visible = false }
+
+    this.updateRocks(fight?.rocks || [], dt)
+    this.debris = this.debris.filter((d) => {
+      d.age += dt
+      d.vy -= 7 * dt
+      d.m.position.x += d.vx * dt; d.m.position.y += d.vy * dt; d.m.position.z += d.vz * dt
+      if (d.m.position.y < 0.02) { d.m.position.y = 0.02; d.vy *= -0.32; d.vx *= 0.6; d.vz *= 0.6; d.spin *= 0.5 }
+      d.m.rotation.x += d.spin * dt; d.m.rotation.y += d.spin * 0.7 * dt
+      if (d.age > 2.2) d.m.scale.multiplyScalar(Math.max(0, 1 - dt * 5))
+      if (d.age < 3) return true
+      this.group.remove(d.m); d.m.geometry.dispose(); return false
+    })
+    this.rings = this.rings.filter((r) => {
+      r.age += dt
+      const k = r.age / r.length
+      r.m.scale.setScalar(0.15 + r.size * (1 - (1 - k) ** 2)); r.m.material.opacity = Math.max(0, 1 - k)
+      if (k < 1) return true
+      this.group.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); return false
+    })
+    this.hole.material.opacity += (this.holeTarget - this.hole.material.opacity) * Math.min(1, dt * 5)
+  }
+
+  openHole(at) { this.hole.position.set(at.x, 0.004, at.z); this.holeTarget = 0.92 }
+  closeHole() { this.holeTarget = 0 }
+}
+
+const canvas = (size, draw) => { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t }
+
+let ringMap = null
+function ringTexture() {
+  return (ringMap ||= canvas(128, (g) => {
+    g.strokeStyle = '#fff'; g.lineWidth = 7
+    for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(64, 64, 54, i * Math.PI / 2 + 0.3, i * Math.PI / 2 + Math.PI / 2 - 0.3); g.stroke() }
+  }))
+}
+
+// Broken ground the monster climbs out of.
+let holeMap = null
+function holeTexture() {
+  return (holeMap ||= canvas(256, (g) => {
+    const edge = (r, rough, seed) => { g.beginPath(); for (let i = 0; i <= 48; i++) { const a = (i / 48) * 6.283, k = r * (1 + rough * (Math.sin(i * 2.7 + seed) + Math.sin(i * 5.3 + seed * 2)) * 0.5); g.lineTo(128 + Math.cos(a) * k, 128 + Math.sin(a) * k) } g.closePath() }
+    g.fillStyle = 'rgba(96,80,64,.55)'; edge(118, 0.14, 1); g.fill()
+    g.fillStyle = 'rgba(58,46,36,.9)'; edge(98, 0.12, 4); g.fill()
+    const r = g.createRadialGradient(128, 128, 10, 128, 128, 88)
+    r.addColorStop(0, '#050403'); r.addColorStop(0.8, '#120d09'); r.addColorStop(1, '#2b2018')
+    g.fillStyle = r; edge(82, 0.1, 9); g.fill()
+  }))
+}
