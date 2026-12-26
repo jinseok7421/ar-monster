@@ -25,7 +25,12 @@ export class Body {
     this.raw = null
     this.badFor = 0
     this.goodFor = 0
+    this.resting = false
   }
+
+  // The player left the page and is back: hold everything until they say so.
+  rest() { this.resting = true; this.steady = false; this.goodFor = 0; this.trail.length = 0 }
+  wake() { this.resting = false }
 
   update(dt, raw, tracked) {
     const now = { x: raw.x, y: raw.y, z: raw.z }
@@ -38,7 +43,7 @@ export class Body {
     } else {
       this.goodFor += dt
       this.badFor = 0
-      if (this.goodFor > (this.away ? 0.4 : 0.1)) { this.steady = true; this.away = false }
+      if (!this.resting && this.goodFor > (this.away ? 0.4 : 0.1)) { this.steady = true; this.away = false }
     }
     if (this.raw) {
       const dx = now.x - this.raw.x, dy = now.y - this.raw.y, dz = now.z - this.raw.z

@@ -57,7 +57,7 @@ const game = {
   },
 
   about(pet) {
-    return [['함께 이긴 싸움', `${pet.wins}번`], ['기분', pet.mood >= 3 ? '최고' : `${pet.mood} / 3`],
+    return [['이긴 싸움', `${pet.wins}번`], ['기분', pet.mood >= 3 ? '최고' : `${pet.mood} / 3`],
       ['기술', SPECIES[pet.species].skills.map((s) => s[1]).join(', ')],
       ['배운 것', pet.tricks.map((t) => TRICKS[t].name).join(', ') || '아직 없음']]
   },
@@ -66,7 +66,7 @@ const game = {
     const { save, hud } = this
     hud.sheet({ solid: true, title: '누구와 갈까요?', cards: save.pets.map((p, i) => ({
       id: `pet${i}`, title: p.name + (i === save.active ? ' · 지금 함께' : ''),
-      text: `${SPECIES[p.species].skills.map((s) => s[1]).join(', ')} · 이긴 싸움 ${p.wins}번 · ${p.tricks.map((t) => TRICKS[t].name).join(', ') || '배운 것 없음'}`,
+      text: `${SPECIES[p.species].role} · 이긴 싸움 ${p.wins}번\n${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
       do: () => { save.active = i; this.keep(); back() },
     })), buttons: [{ text: '그대로 가기', plain: true, do: back }] })
   },
@@ -122,11 +122,12 @@ const game = {
       'motion-denied': '움직임 센서를 허용해야 몬스터가 방 안에 서 있을 수 있어요. 다시 시도를 누르고 허용해 주세요.',
       'camera-failed': '카메라를 켜지 못했어요. 사파리에서 열었는지, 카메라를 허용했는지 살펴봐 주세요.',
       'session-ended': 'AR 화면이 닫혔어요.',
+      'camera-stopped': '다른 곳에 다녀온 사이에 카메라가 멈췄어요. 펫과 단계는 그대로 남아 있어요.',
       'engine-timeout': '필요한 파일을 받지 못했어요. 인터넷 연결을 살펴봐 주세요.',
     }
     this.state = 'failed'
     this.hud.show(false)
-    this.hud.sheet({ solid: true, title: '시작하지 못했어요', big: known[message] || message, buttons: [{ text: '다시 시도', do: () => location.reload() }] })
+    this.hud.sheet({ solid: true, title: this.stage ? '멈췄어요' : '시작하지 못했어요', big: known[message] || message, buttons: [{ text: '다시 시도', do: () => location.reload() }] })
   },
 
   // ---- finding a place on the floor ---------------------------------------------
@@ -302,7 +303,7 @@ const game = {
     Object.assign(body.look, { x: d.x, y: d.y, z: d.z })
     listen(body, d)
     hud.update(dt)
-    hud.lost(body.away && ['fight', 'bond', 'care'].includes(this.state))
+    hud.lost((body.away || body.resting) && ['fight', 'bond', 'care'].includes(this.state), body.resting && !body.away)
     if (this.state === 'find') this.updateFind(dt)
     else if (this.mode) this.mode.update(dt)
     else this.effects.update(dt, null, body)
@@ -310,6 +311,7 @@ const game = {
 
   tap(e) {
     wakeSound()
+    if (this.body.resting) { this.body.wake(); if (this.state !== 'find') return }
     if (this.state === 'find') this.summon()
     else if (this.state === 'fight' || this.state === 'care') this.mode?.tap(e)
   },
@@ -322,5 +324,13 @@ game.loading = Promise.all(Object.keys(SPECIES).map(async (s) => { game.models[s
 document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) game.tap(e) })
 document.getElementById('taunt').addEventListener('pointerdown', () => { if (!game.mode?.fight?.petTaunt()) play('empty') })
 document.getElementById('slam').addEventListener('pointerdown', () => { if (!game.mode?.fight?.petSlam()) play('empty') })
-document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeSound() })
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !game.stage || game.state === 'failed') { if (!document.hidden) wakeSound(); return }
+  wakeSound()
+  if (['fight', 'bond', 'care'].includes(game.state)) game.body.rest()
+  // A phone may take the camera away for good while the page is out of sight.
+  const { frames } = game.stats
+  clearTimeout(game.waking)
+  game.waking = setTimeout(() => { if (!document.hidden && game.stats.frames === frames) game.fail(new Error('camera-stopped')) }, 6000)
+})
 game.home()

@@ -119,7 +119,7 @@ export class Hud {
     if (at.behind) { x = -x; y = -Math.abs(y) - 0.2 }
     const n = Math.max(Math.abs(x), Math.abs(y)) || 1
     x /= n; y /= n
-    const w = innerWidth / 2 - 46, h = innerHeight / 2 - 150
+    const w = innerWidth / 2 - 46, h = Math.max(44, innerHeight / 2 - 150)
     a.classList.toggle('danger', danger)
     a.style.transform = `translate(${x * w}px, ${-y * h}px) rotate(${Math.atan2(x * w, y * h)}rad)`
   }
@@ -127,5 +127,8 @@ export class Hud {
   buttons(list) {
     $('bar').replaceChildren(...(list || []).map((b) => { const e = document.createElement('button'); e.textContent = b.text; e.onclick = () => b.do(e); if (b.main) e.className = 'main'; if (b.off) e.disabled = true; if (b.id) e.id = b.id; return e }))
   }
-  lost(on) { $('lostPlace').hidden = !on }
+  lost(on, resting = false) {
+    $('lostPlace').hidden = !on
+    if (on) $('lostPlace').lastElementChild.textContent = resting ? '다시 설 자리에 서서 화면을 누르면 이어져요' : '바닥을 비추고 천천히 움직이면 이어져요'
+  }
 }
