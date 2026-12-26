@@ -1,7 +1,8 @@
 // The course of a visit: permission, finding the floor, a fight, winning the monster over.
 import { askMotionPermission, hasWebXR, setFineness, startAR, startDesktop, startXR } from './ar-camera.js'
 import { Body } from './game/body.js'
-import { calledIn, nature, ROUTE, SPECIES, WILD } from './game/species.js'
+import { calledIn, nature, ROUTE, SPECIES } from './game/species.js'
+import { collection, drawNext } from './game/collection.js'
 import { load, pack, store, unpack } from './save.js'
 import { Stage } from './view/stage.js'
 import { Effects } from './view/effects.js'
@@ -14,6 +15,7 @@ import { CareMode } from './modes/care.js'
 import { about, bodySize, formOf, learn, lessonsFor, normal, ripe, SKILLS, winsToGrow, offer, SLOTS, TRICKS } from './game/tricks.js'
 import { advice, withEnd } from './words.js'
 import { RoomLight } from './view/light.js'
+import { paint, putAway } from './view/portrait.js'
 
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
 
@@ -22,7 +24,7 @@ let webxr = false
 if (!DESKTOP) hasWebXR().then((yes) => { webxr = yes })
 
 const game = {
-  save: load(), body: new Body(), hud: new Hud(), models: {}, roomLight: new RoomLight(),
+  save: load(), body: new Body(), hud: new Hud(), models: {}, roomLight: new RoomLight(), wanted: [],
   stage: null, effects: null, mode: null, tracking: 'NONE', state: 'home',
   stats: { frames: 0, time: 0, slow: 0 },
 
@@ -36,19 +38,23 @@ const game = {
     const { hud, save, pet } = this
     const waiting = save.pets.filter((p) => p.offered?.length || ripe(p))
     if (waiting.length) return this.lessons(waiting) // left before choosing
+    const gathered = collection(save.pets, save.level)
     hud.sheet(pet ? {
+      picture: this.portrait({ view: 'wide', pet, foe: this.nextOne() }, pet.name),
       title: `${withEnd(pet.name, '이', '가')} 기다려요`,
       big: this.nextFoe(),
-      facts: this.about(pet),
       buttons: [
         { text: '싸우러 가기', id: 'go', do: (b) => this.begin(b, 'fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: (b) => this.begin(b, 'care') },
-        ...(save.pets.length > 1 ? [{ text: '함께 갈 펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.home()) }] : []),
-        { text: '펫 보관하기 · 불러오기', id: 'keep', quiet: true, do: () => this.keeping() },
+        { text: `살펴보기${pet.form ? '' : ` · ${winsToGrow(pet)}번 더 이기면 자라요`}`, id: 'about', quiet: true, do: () => this.profile() },
+        ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.home()) }] : []),
+        { text: `모은 몬스터 ${gathered.count} / ${gathered.all}`, id: 'book', quiet: true, do: () => this.book() },
+        { text: '보관 · 불러오기', id: 'keep', quiet: true, do: () => this.keeping() },
       ],
-      extra: save.last && { text: '지난번 기록 보기', quiet: true, do: () => this.info() },
+      extra: save.last && { text: '지난번 기록', quiet: true, do: () => this.info() },
       small: '일어서서 시작해야 크기가 맞아요. 바닥을 치우고, 뛰지 말고, 발밑을 살피면서 하세요. 카메라 영상은 폰 밖으로 나가지 않아요.',
     } : {
+      picture: this.portrait({ view: 'wide', foe: this.nextOne() }, ''),
       title: '내 방 바닥에서 무언가 올라옵니다',
       big: '폰을 들고 직접 피하면서 싸우세요. 이기면 내 편이 될 수도 있어요.',
       text: '일어서서 시작하세요. 두세 걸음 움직일 수 있게 바닥을 치워 주세요. 뛰지 말고, 발밑을 살피면서 하세요.',
@@ -56,6 +62,42 @@ const game = {
       extra: save.last && { text: '지난번 기록 보기', quiet: true, do: () => this.info() },
       small: '카메라 영상은 폰 밖으로 나가지 않아요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
     })
+  },
+
+  // Pictures are drawn after the page is there, and never while the camera starts or runs.
+  portrait(job, alt) {
+    return { alt, into: (show) => {
+      this.wanted.push({ ...job, show })
+      clearTimeout(this.painting)
+      this.painting = setTimeout(async () => { await this.loading; const jobs = this.wanted.splice(0); if (!this.stage) await paint(this.models, jobs, () => this.starting) }, 60)
+    } }
+  },
+
+  profile() {
+    const { pet } = this, kind = SPECIES[pet.species], form = formOf(pet)
+    this.hud.sheet({ solid: true, picture: this.portrait({ view: 'wide', pet }, pet.name), title: pet.name,
+      facts: [['종류', calledIn(pet)], ...this.about(pet).slice(0, 3)],
+      long: [...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)])],
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
+  },
+
+  // Everything there is to gather. What was met but not won over is a dark shape, the rest a question.
+  book() {
+    const { kinds, count, all } = collection(this.save.pets, this.save.level)
+    this.hud.sheet({ solid: true, title: `모은 몬스터 ${count} / ${all}`,
+      text: count === all ? '모두 모았어요.' : '아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, 8단계부터 나오는 자란 몬스터를 데려오면 모여요.',
+      grid: kinds.map((k, i) => ({ id: `kind${i}`, title: k.met ? nature(k).name : '?', marks: k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]),
+        dim: !k.owned, picture: k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, form: k.shape } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
+        do: k.met && (() => this.page(k)) })),
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
+  },
+
+  page(k) {
+    const one = { species: k.species, variant: k.variant }, mine = this.save.pets.filter((p) => p.species === k.species && p.variant === k.variant)
+    this.hud.sheet({ solid: true, picture: this.portrait(k.owned ? { view: 'wide', pet: { ...one, form: k.shape } } : { view: 'wide', foe: one }, ''), title: nature(k).name, big: nature(k).hint,
+      facts: [['함께하는 펫', mine.map((p) => p.name).join(', ') || '아직 없음'], ...k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, f.owned ? '모았어요' : '아직'])],
+      long: k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, SPECIES[k.species].forms[f.form].text]),
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.book() }] })
   },
 
   about(pet) {
@@ -68,7 +110,7 @@ const game = {
   choose(back) {
     const { save, hud } = this
     hud.sheet({ solid: true, title: '누구와 갈까요?', cards: save.pets.map((p, i) => ({
-      id: `pet${i}`, title: p.name + (i === save.active ? ' · 지금 함께' : ''),
+      id: `pet${i}`, picture: this.stage ? null : this.portrait({ view: 'face', pet: p }, ''), title: p.name + (i === save.active ? ' · 지금 함께' : ''),
       text: `${formOf(p)?.name || SPECIES[p.species].role} · 이긴 싸움 ${p.wins}번\n${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
       do: () => { save.active = i; this.keep(); back() },
     })), buttons: [{ text: '그대로 가기', plain: true, do: back }] })
@@ -151,6 +193,7 @@ const game = {
       let sound = Promise.resolve()
       try { sound = unlockSound() } catch (error) { console.warn('sound', error) }
       const motion = DESKTOP || webxr ? null : askMotionPermission()
+      putAway()
       this.lighten()
       await motion
       sound.catch(() => {})
@@ -195,9 +238,9 @@ const game = {
     const { save } = this, step = save.level - 1
     if (step < ROUTE.length) return { species: ROUTE[step][0], variant: ROUTE[step][1], form: null }
     if (!(save.next < ROUTE.length)) {
-      save.next = Math.floor(Math.random() * ROUTE.length)
-      const forms = Object.keys(SPECIES[ROUTE[save.next][0]].forms)
-      save.wild = save.level === WILD.from || Math.random() < WILD.share ? forms[Math.floor(Math.random() * forms.length)] : null
+      const one = drawNext(save.pets, save.level)
+      save.next = one.at
+      save.wild = one.form
       store(save)
     }
     const [species, variant] = ROUTE[save.next]

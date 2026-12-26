@@ -20,7 +20,7 @@ export class Hud {
   show(on) { $('hud').hidden = !on }
 
   // ---- sheets --------------------------------------------------------------
-  // parts: {title, text, big, facts, html, small, buttons: [{text, do, plain, quiet}]}
+  // parts: {picture, title, text, big, facts, html, small, buttons: [{text, do, plain, quiet}]}
   sheet(parts) {
     const s = $('sheet')
     s.replaceChildren()
@@ -29,6 +29,9 @@ export class Hud {
     $('call').classList.remove('on')
     s.className = 'sheet' + (parts.solid ? ' solid' : '')
     const add = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; s.append(e); return e }
+    // A picture that comes when it is drawn; its place is kept, so nothing jumps.
+    const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls; i.alt = one.alt || ''; parent.append(i); one.into((url) => { i.src = url; i.classList.add('on') }) }
+    if (parts.picture) picture(s, parts.picture, 'portrait')
     if (parts.chance !== undefined) add('div', parts.chance, 'chance')
     if (parts.title) add('h1', parts.title)
     if (parts.big) add('p', parts.big, 'big')
@@ -39,11 +42,27 @@ export class Hud {
       const d = add('dl', undefined, 'facts')
       for (const [k, v] of parts.facts) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
     }
+    if (parts.long) {
+      const d = add('dl', undefined, 'long')
+      for (const [k, v] of parts.long) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
+    }
+    if (parts.grid) {
+      const g = add('div', undefined, 'grid')
+      for (const c of parts.grid) {
+        const e = document.createElement('button'), b = document.createElement('b'), m = document.createElement('span')
+        e.className = c.dim ? 'cell dim' : 'cell'; e.id = c.id; e.disabled = !c.do; e.onclick = c.do || null
+        if (c.picture) picture(e, c.picture, 'shot'); else { const q = document.createElement('i'); q.className = 'shot on'; q.textContent = '?'; e.append(q) }
+        b.textContent = c.title
+        for (const [name, on] of c.marks) { const t = document.createElement('em'); t.textContent = name; if (on) t.className = 'on'; m.append(t) }
+        e.append(b, m); g.append(e)
+      }
+    }
     for (const c of parts.cards || []) {
       const e = add('button', undefined, 'card'), b = document.createElement('b'), t = document.createElement('span')
-      b.textContent = c.title; t.textContent = c.text; e.append(b, t); e.onclick = () => c.do(e); if (c.id) e.id = c.id
+      b.textContent = c.title; t.textContent = c.text; if (c.picture) { e.classList.add('faced'); picture(e, c.picture, 'face') } e.append(b, t); e.onclick = () => c.do(e); if (c.id) e.id = c.id
     }
-    for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); e.onclick = () => b.do(e); if (b.id) e.id = b.id }
+    let links = null // small ones stand side by side
+    for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); if (b.quiet) (links ||= add('div', undefined, 'links')).append(e); else links = null; e.onclick = () => b.do(e); if (b.id) e.id = b.id }
     if (parts.small) add('small', parts.small)
     s.scrollTop = 0
     // The second half of a double tap must not choose something on a page nobody has read yet.

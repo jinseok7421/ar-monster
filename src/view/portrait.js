@@ -1,0 +1,110 @@
+// Pictures of the monsters for the pages before the camera: a pet in the light and, dark behind it, the one it
+// will meet next. They have a small painter of their own. It keeps its things as long as these pages are open,
+// as making them ready is the slow part, and is thrown away before the camera needs the room.
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { Beast } from './beast.js'
+
+const SIZES = { wide: [1080, 800], face: [240, 240] }
+const urls = new Map()
+const keyOf = (job) => JSON.stringify([job.view, ...[job.pet, job.foe].map((o) => o && [o.species, o.variant, o.form || null])])
+
+function pose(scene, models, one, { x, z, yaw, act }, eye, wild) {
+  const beast = new Beast(one.species, models[one.species], { variant: one.variant, form: one.form, wild })
+  if (wild) beast.wearPlates(Object.fromEntries(Object.keys(beast.kind.plates).map((name) => [name, 1])))
+  scene.add(beast.root)
+  const state = { x, z, yaw, speed: 0, act, phase: '', t: 1.5, length: 9, calm: !wild }
+  for (let i = 0; i < 45; i++) beast.update(1 / 30, state, eye)
+  beast.shade.visible = false
+  return beast
+}
+
+// Moves the frame to where the bodies are, so that a low bear fills the picture as well as a tall wolf.
+function fit(camera, beasts, w, h) {
+  const box = new THREE.Box2(), v = new THREE.Vector3()
+  camera.updateMatrixWorld(true)
+  for (const { joints, core } of beasts) for (const o of [...Object.values(joints), core]) {
+    o.getWorldPosition(v).project(camera)
+    box.expandByPoint(new THREE.Vector2(v.x, v.y))
+  }
+  box.min.x -= 0.13; box.max.x += 0.13; box.min.y -= 0.1; box.max.y += 0.36 // the skin around the joints, and the ears
+  const middle = box.getCenter(new THREE.Vector2()), size = box.getSize(new THREE.Vector2()), k = Math.max(size.x, size.y) / 2, fw = w / k, fh = h / k
+  camera.setViewOffset(fw, fh, ((middle.x + 1) / 2) * fw - w / 2, ((1 - middle.y) / 2) * fh - h / 2, w, h)
+}
+
+// Using what the graphics part has not finished yet would stop the whole page until it has, seconds on a slow phone.
+async function finished(gl) {
+  const sign = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  gl.flush()
+  for (let i = 0; i < 600 && sign && gl.getSyncParameter(sign, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await new Promise((ok) => setTimeout(ok, 16))
+  gl.deleteSync(sign)
+}
+
+async function draw({ renderer, environment, beasts }, models, { view, pet, foe }, busy) {
+  const [w, h] = SIZES[view]
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(view === 'face' ? 10.5 : 22, w / h, 0.1, 20), made = []
+  scene.environment = environment
+  scene.environmentIntensity = 0.22
+  const key = new THREE.DirectionalLight(0xffe9cf, 2.5), rim = new THREE.DirectionalLight(0xbfd2ff, 6)
+  key.position.set(1.6, 2, 2.6); rim.position.set(-1.5, 2.2, -2.6)
+  scene.add(key, rim)
+  camera.position.set(0, 0.62, 3.1)
+  const eye = { x: 0, y: 0.6, z: 3 }
+  if (pet) made.push(pose(scene, models, pet, { x: view === 'face' ? 0 : -0.24, z: 0, yaw: view === 'face' ? 0.45 : 0.42, act: 'stand' }, eye, false))
+  if (foe) {
+    const beast = pose(scene, models, foe, pet ? { x: 0.62, z: -1.25, yaw: -0.4, act: 'stand' } : { x: 0, z: 0, yaw: -0.35, act: 'stand' }, eye, true)
+    // Only its edges and its fire are seen.
+    beast.root.traverse((o) => { if (o.material?.isMeshStandardMaterial && o.material !== beast.coreMaterial) o.material.color.multiplyScalar(0.16) })
+    made.push(beast)
+  }
+  scene.updateMatrixWorld(true)
+  if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
+  else { camera.lookAt(pet ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h) }
+  beasts.push(...made)
+  renderer.compile(scene, camera)
+  await finished(renderer.getContext())
+  if (busy()) return null
+  renderer.setSize(w, h, false)
+  renderer.render(scene, camera)
+  await finished(renderer.getContext())
+  if (busy()) return null
+  return new Promise((ok) => renderer.domElement.toBlob((b) => ok(b && URL.createObjectURL(b))))
+}
+
+let painter = null, turn = Promise.resolve()
+
+function open() {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
+  const maker = new THREE.PMREMGenerator(renderer), environment = maker.fromScene(new RoomEnvironment(), 0.04).texture
+  maker.dispose()
+  return { renderer, environment, beasts: [] }
+}
+
+// Must be called before the camera starts: a phone gives a page only little memory for pictures.
+export function putAway() {
+  if (!painter) return
+  const { renderer, environment, beasts } = painter
+  painter = null
+  turn = turn.then(() => { // the picture on the easel is given up first
+    for (const beast of beasts) beast.dispose()
+    environment.dispose()
+    renderer.dispose()
+    renderer.forceContextLoss()
+  })
+}
+
+// jobs: [{view, pet, foe, show(url)}]. Draws what is not known yet, one after another, letting the page breathe.
+export function paint(models, jobs, busy) {
+  const missing = jobs.filter((job) => { const url = urls.get(keyOf(job)); if (url) job.show(url); return !url })
+  turn = turn.then(async () => {
+    try {
+      for (const job of missing) {
+        if (busy()) return
+        const url = urls.get(keyOf(job)) || await draw(painter ||= open(), models, job, busy)
+        if (url) { urls.set(keyOf(job), url); job.show(url) }
+        await new Promise((ok) => setTimeout(ok))
+      }
+    } catch (err) { if (!busy()) console.warn('portrait', err) } // the page does without
+  })
+  return turn
+}
