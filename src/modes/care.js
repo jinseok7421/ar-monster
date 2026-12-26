@@ -1,7 +1,7 @@
 // Time with the pet between fights. It lives on the real floor: a touch on the floor calls it there,
 // rubbing it on the screen strokes it, and things thrown to it really land in the room.
 import { angleTo, clamp, dist, turn, wrap } from '../game/math.js'
-import { play } from '../view/sound.js'
+import { play, setThroat } from '../view/sound.js'
 
 const REACH = 0.3 // distance at which it can pick something up with its mouth
 const JOYS = ['stroke', 'food', 'ball']
@@ -18,6 +18,8 @@ export class CareMode {
     this.time = 0
     this.steps = 0
     beast.root.visible = true
+    setThroat(beast.kind.throat)
+    this.middle = beast.kind.shape.find((s) => s.joint === 'spine').y * 0.85 * beast.root.scale.x // height of its back
     game.stage.world.add(beast.root)
     game.hud.crosshair('off')
     play('chirp', { ...this.at, y: 0.3 })
@@ -42,8 +44,8 @@ export class CareMode {
 
   // How far the finger is from the pet, in metres, at the pet's distance.
   gap(e) {
-    const { from, dir } = this.line(e), size = this.beast.root.scale.x
-    const to = { x: this.at.x - from.x, y: 0.36 * size - from.y, z: this.at.z - from.z }
+    const { from, dir } = this.line(e)
+    const to = { x: this.at.x - from.x, y: this.middle - from.y, z: this.at.z - from.z }
     const along = to.x * dir.x + to.y * dir.y + to.z * dir.z
     return along < 0 ? 9 : Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along)
   }
@@ -95,7 +97,7 @@ export class CareMode {
     const a = this.at, d = dist(a, to)
     a.yaw = turn(a.yaw, angleTo(a, to), dt * 6)
     const facing = Math.abs(wrap(angleTo(a, to) - a.yaw)) < 0.9
-    if (d <= stop) { a.speed = 0; return true }
+    if (d <= stop + 0.004) { a.speed = 0; return true } // rounding may leave a hair of the way
     const s = facing ? Math.min(d - stop, speed * dt) : 0
     a.x += Math.sin(angleTo(a, to)) * s; a.z += Math.cos(angleTo(a, to)) * s
     a.speed = s / Math.max(dt, 1e-4)

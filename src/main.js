@@ -1,7 +1,7 @@
 // The course of a visit: permission, finding the floor, a fight, winning the monster over.
 import { askMotionPermission, hasWebXR, startAR, startDesktop, startXR } from './ar-camera.js'
 import { Body } from './game/body.js'
-import { SPECIES } from './game/species.js'
+import { nature, ROUTE, SPECIES } from './game/species.js'
 import { load, store } from './save.js'
 import { Stage } from './view/stage.js'
 import { Effects } from './view/effects.js'
@@ -12,7 +12,7 @@ import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
 import { CareMode } from './modes/care.js'
 import { bodySize, learn, normal, offer, SLOTS, TRICKS } from './game/tricks.js'
-import { withEnd } from './words.js'
+import { advice, withEnd } from './words.js'
 
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
 
@@ -129,20 +129,21 @@ const game = {
   },
 
   // ---- finding a place on the floor ---------------------------------------------
-  // The first four are met in order, after that anyone may come. One that got away comes back.
-  nextVariant() {
-    const { save } = this, kinds = SPECIES.bau.variants.length
-    if (save.level <= kinds) return save.level - 1
-    if (!(save.next < kinds)) { save.next = Math.floor(Math.random() * kinds); store(save) }
-    return save.next
+  // Known ones come in order, after that anyone may. One that got away comes back.
+  nextOne() {
+    const { save } = this, step = save.level - 1
+    if (step >= ROUTE.length && !(save.next < ROUTE.length)) { save.next = Math.floor(Math.random() * ROUTE.length); store(save) }
+    const [species, variant] = ROUTE[step] || ROUTE[save.next]
+    return { species, variant }
   },
-  nextFoe() { const v = SPECIES.bau.variants[this.nextVariant()]; return `다음 상대는 ${v.name}, ${this.save.level}단계예요. ${v.hint}` },
+  nextFoe() { const v = nature(this.nextOne()); return `다음 상대는 ${v.name}, ${this.save.level}단계예요. ${v.hint}` },
 
   // Builds and draws the monster out of sight while the player looks for a place. Doing it at the
   // moment it appears would freeze the picture, and a freeze can cost the phone its place.
   prepare(purpose) {
     const { stage, pet } = this
-    const beast = purpose === 'fight' ? new Beast('bau', this.models.bau, { variant: this.nextVariant() }) : null
+    const { species, variant } = this.nextOne()
+    const beast = purpose === 'fight' ? new Beast(species, this.models[species], { variant }) : null
     const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet) })
     for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
     beast?.wearPlates({ head: 1, left: 1, right: 1 })
@@ -192,7 +193,7 @@ const game = {
     this.state = 'fight'
     save.fights++
     store(save)
-    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet, variant: this.nextVariant(), ready }))
+    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet, ...this.nextOne(), ready }))
     if (pet) { pet.mood = 0; store(save) } // the good mood goes into this fight
   },
 
@@ -207,7 +208,7 @@ const game = {
       this.state = 'sheet'
       hud.fight(false)
       const s = fight.stats
-      const tip = s.core < 5 ? '돌진을 피한 뒤 뒤쪽의 빛나는 약점을 쏘면 훨씬 빨리 끝나요.' : s.dodged < 3 ? '바닥에 붉은 길이 보이면 그 길에서 한 걸음만 벗어나세요.' : '아슬아슬하게 피하면 다음 세 발이 두 배로 강해져요.'
+      const tip = advice(fight)
       hud.sheet({ title: '이번에는 졌어요', big: tip, facts: [['남은 상대 체력', `${Math.ceil((fight.foe.hp / fight.foe.hpMax) * 100)}%`], ['피한 공격', `${s.dodged}번`]],
         buttons: [{ text: '다시 싸우기', id: 'again', do: () => this.find() }] })
       return
@@ -236,7 +237,7 @@ const game = {
     save.failed = 0
     save.level = Math.max(save.level, last.level + 1)
     delete save.next
-    const pet = { species: last.species, variant: last.variant, name: SPECIES[last.species].variants[last.variant].name, met: Date.now(), tricks: [SPECIES[last.species].variants[last.variant].native], wins: 0, mood: 0 }
+    const pet = { species: last.species, variant: last.variant, name: nature(last).name, met: Date.now(), tricks: [nature(last).native], wins: 0, mood: 0 }
     this.teach(pet, 0)
     save.pets.push(pet) // whoever came along so far stays at the player's side
     store(save)
@@ -311,7 +312,7 @@ const game = {
 window.__game = game
 game.save.pets.forEach(normal)
 // Fetched while the first page is read, so that the tap leads straight into the room.
-game.loading = Promise.all(['bau'].map(async (s) => { game.models[s] = await loadModel(s) }))
+game.loading = Promise.all(Object.keys(SPECIES).map(async (s) => { game.models[s] = await loadModel(s) }))
 document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) game.tap(e) })
 document.getElementById('taunt').addEventListener('pointerdown', () => { if (!game.mode?.fight?.petTaunt()) play('empty') })
 document.getElementById('slam').addEventListener('pointerdown', () => { if (!game.mode?.fight?.petSlam()) play('empty') })

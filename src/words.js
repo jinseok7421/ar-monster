@@ -4,3 +4,18 @@ export function withEnd(name, closed, open) {
   const shut = c >= 0 && c < 11172 ? c % 28 > 0 : /[1368lmnr]$/i.test(name)
   return name + (shut ? closed : open)
 }
+
+// What to do about whatever hurt most; whoever dodged well but was too slow hears about the weak spot.
+const AGAINST = {
+  charge: '바닥에 붉은 길이 보이면 그 길에서 옆으로 한 걸음만 벗어나세요.',
+  sweep: '휘두르기 전에 몸을 낮게 웅크려요. 그때 쪼그려 앉으면 머리 위로 지나가요.',
+  rock: '날아오는 돌은 쏘면 부서지고, 총알도 두 발 돌아와요.',
+  flash: '가슴이 환해지면 몇 발 쏘고, 터지기 직전에 폰을 옆으로 돌리세요.',
+  wave: '앞발을 들면 준비했다가, 초록 고리가 올 때 폰을 머리 위로 드세요.',
+  hush: '숨으면 숨을 멈추듯 가만히 있으세요. 움직이거나 쏘면 들켜요.',
+}
+export function advice(fight) {
+  const [worst] = Object.entries(fight.stats.by).sort((a, b) => b[1] - a[1])[0] || []
+  if (fight.stats.core < 5) return fight.kind.hidesCore ? '가슴의 결정은 공격할 때만 드러나요. 그때를 노려 쏘면 훨씬 빨리 끝나요.' : '돌진을 피한 뒤 꼬리 쪽의 빛나는 약점을 쏘면 훨씬 빨리 끝나요.'
+  return AGAINST[worst] || '아슬아슬하게 피하면 다음 세 발이 두 배로 강해져요.'
+}

@@ -78,8 +78,12 @@ function hiss(to, { type = 'lowpass', from, end = from, q = 1, length, volume, r
 }
 
 // A throat: a rough low voice through two narrow bands, like the resonances of a mouth.
+let throat = 1 // smaller creatures sound higher
+export const setThroat = (k) => { throat = k || 1 }
+
 function voice(to, { pitch, end = pitch, length, volume, rough = 26, mouth = [420, 950], open = 1, rise = 0.05, wait = 0 }) {
   const t = ctx.currentTime + wait, mix = ctx.createGain()
+  pitch *= throat; end *= throat; mouth = mouth.map((hz) => hz * Math.sqrt(throat))
   shape(mix, t, volume, rise, length)
   const growl = ctx.createOscillator(), depth = ctx.createGain(), am = ctx.createGain()
   growl.frequency.setValueAtTime(rough, t); growl.frequency.linearRampToValueAtTime(rough * 0.7, t + length)
@@ -130,6 +134,11 @@ const recipes = {
   whoosh: (o) => hiss(o, { type: 'bandpass', from: 300, end: 1900, q: 1.2, length: 0.32, volume: 1.2, rise: 0.12 }),
   step: (o) => hiss(o, { from: 210, end: 80, length: 0.07, volume: 0.35 }),
   dig: (o) => { for (let i = 0; i < 9; i++) hiss(o, { from: 300 + Math.random() * 500, end: 110, length: 0.2, volume: 0.9, wait: i * 0.11 }); tone(o, { from: 55, end: 38, length: 1.1, volume: 0.9, rise: 0.2 }) },
+  glare: (o) => { tone(o, { from: 300, end: 1900, length: 1.5, volume: 0.3, rise: 0.9 }); tone(o, { type: 'triangle', from: 452, end: 2850, length: 1.5, volume: 0.14, rise: 1.1, wobble: 30, rate: 17 }) },
+  burst: (o) => { hiss(o, { type: 'highpass', from: 900, end: 5000, length: 0.6, volume: 0.6 }); tone(o, { from: 1900, end: 240, length: 0.5, volume: 0.4 }) },
+  stomp: (o) => { tone(o, { from: 82, end: 30, length: 0.7, volume: 1.4 }); hiss(o, { from: 420, end: 60, length: 0.6, volume: 1.1 }) },
+  fade: (o) => hiss(o, { type: 'bandpass', from: 1500, end: 260, q: 2, length: 0.9, volume: 0.5, rise: 0.2 }),
+  rustle: (o) => { for (let i = 0; i < 3; i++) hiss(o, { type: 'bandpass', from: 2100 + Math.random() * 900, q: 1.6, length: 0.07, volume: 0.4, wait: i * 0.09 + Math.random() * 0.05 }) },
   hurt: (o) => { hiss(o, { from: 900, end: 90, length: 0.3, volume: 0.9 }); tone(o, { type: 'sawtooth', from: 170, end: 48, length: 0.34, volume: 0.5 }) },
   dodge: (o) => hiss(o, { type: 'bandpass', from: 700, end: 2200, length: 0.18, volume: 0.35, rise: 0.05 }),
   perfect: (o) => { tone(o, { from: 620, end: 1240, length: 0.5, volume: 0.25 }); tone(o, { from: 930, end: 1860, length: 0.6, volume: 0.18, wait: 0.05 }) },

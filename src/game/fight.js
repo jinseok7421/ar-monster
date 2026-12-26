@@ -41,7 +41,7 @@ export class Fight {
     this.shotWait = 0
     this.focus = 0
     this.slow = 0
-    this.stats = { shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
+    this.stats = { by: {}, shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
     // Later monsters are not much bigger, they are fiercer: long fights only tire the arm.
     const toughness = level === 1 ? 0.86 : 1 + 1.3 * (1 - Math.exp(-(level - 1) / 5))
     this.temper = Math.min(0.92, 0.5 + (level - 1) * 0.06) // share of health below which it is angry
@@ -304,6 +304,7 @@ export class Fight {
     this.mercy = RULES.mercy
     this.focus = 0
     this.stats.hurt++
+    this.stats.by[by] = (this.stats.by[by] || 0) + 1
     this.emit('hurt', { by, hearts: this.hearts })
     if (this.hearts <= 0) { this.result = 'lost'; this.emit('lost') }
   }
@@ -338,9 +339,11 @@ export class Fight {
       const t = rayBall(origin, dir, r, 0.2)
       if (t < best.t) best = { t, part: 'rock', rock: r }
     }
+    // A bared chest hangs right below the head: whoever aims at the light they see must not be stopped by the snout.
+    const bare = this.kind.hidesCore && this.coreOpen
     for (const s of this.kind.shape) {
       const t = rayBall(origin, dir, this.where?.(s) || toRoom(this.foe, s), s.r * (s.part === 'core' ? 1.2 : 1))
-      if (t < best.t) best = { t, part: s.part, plate: s.plate }
+      if (t < 7 && t - (bare && s.part === 'core' ? 0.7 : 0) < (best.key ?? best.t)) best = { t, key: t - (bare && s.part === 'core' ? 0.7 : 0), part: s.part, plate: s.plate }
     }
     const hit = { ...best, at: at(best.t), strong }
     if (hit.part === 'rock') {

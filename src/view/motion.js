@@ -63,6 +63,18 @@ export class Motion {
         break
       }
       case 'rocks:open': p.drop = 0.04; p.headX = 0.35; p.jaw = 0.3; this.breath = 3; break
+      case 'flash:warn': p.pitch = -0.12 * smooth(k * 2); p.drop = 0.03; p.headX = -0.45; p.headY = 0; p.shiver = k; p.tailX = 0.6; this.breath = 2 + k * 3; break
+      case 'flash:open': p.pitch = -0.12; p.headX = -0.4; p.headY = 0.7 * (1 - k); p.headZ = Math.sin(time * 5) * 0.25 * (1 - k); this.breath = 3; break // dazzled by itself, chest still bare
+      case 'wave:warn': p.pitch = -0.6 * smooth(k * 1.5); p.lift = -0.2 * smooth(k * 1.5); p.curl = 0.3; p.headX = -0.3; p.tailX = 0.8; quick = 12; break
+      case 'wave:run': { // comes down with all its weight
+        const hit = s.t < 0.3
+        p.pitch = hit ? 0.2 : 0; p.drop = hit ? 0.12 : 0.04; p.headX = hit ? 0.5 : 0.2; quick = hit ? 34 : 6
+        break
+      }
+      case 'wave:open': p.pitch = -0.1; p.headX = -0.45; p.headY = -0.6 * (1 - k); p.jaw = 0.3; this.breath = 3; break
+      case 'hush:warn': p.drop = 0.11; p.headX = 0.3; p.tailX = -0.4; quick = 5; break
+      case 'hush:listen': p.drop = 0.12; p.headX = 0.1 + Math.sin(time * 1.6) * 0.12; p.headZ = Math.sin(time * 1.1) * 0.3; p.tailX = -0.3; quick = 5; break
+      case 'hush:open': p.pitch = -0.16; p.headX = -0.35; p.headY = Math.sin(time * 2.2) * 0.8; p.headZ = 0.15; quick = 7; break // stretches up and looks for the player
       case 'hop': p.lift = Math.sin(k * Math.PI) * 0.22; p.pitch = -0.2 * Math.cos(k * Math.PI); quick = 20; break
       case 'stagger': p.front = 0.13; p.pitch = 0.2; p.headX = 0.6; p.headY = Math.sin(time * 5) * 0.35; p.headZ = Math.cos(time * 5) * 0.3; p.tailX = -0.5; p.roll = Math.sin(time * 3.3) * 0.07; p.jaw = 0.25; this.breath = 3; break
       case 'down': p.drop = 0.19; p.roll = 0.1; p.headX = 0.55; p.tailX = -0.6; p.headY *= 0.4; p.limp = 1; this.breath = 1.6; quick = 4; break

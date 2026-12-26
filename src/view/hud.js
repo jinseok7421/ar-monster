@@ -75,6 +75,7 @@ export class Hud {
     for (const id of ['taunt', 'slam']) $(id).hidden = !(on && pet)
     $('foeName').textContent = name
     $('hud').classList.remove('slow')
+    $('guide').classList.toggle('above', on) // clear of the two round buttons
     this.crosshair(on ? 'fight' : 'off')
     if (!on) { this.arrow(null); this.guide(''); this.duck(null) }
   }
@@ -95,14 +96,17 @@ export class Hud {
       $(id).style.setProperty('--wait', Math.min(1, wait / every)); $(id).classList.toggle('wait', wait > 0 || f.pet.act !== 'follow')
     }
   }
-  // k: how much of the needed crouch is done; null hides it
-  duck(k) {
+  // k: how much of the needed crouch is done; null hides it. up: lift the phone instead
+  duck(k, up = false) {
     const d = $('duck')
     d.hidden = k === null
     if (k === null) return
+    d.classList.toggle('up', up)
     d.style.setProperty('--y', `${Math.min(1.55, k) * 110}px`)
     d.classList.toggle('safe', k >= 1)
   }
+  // The burst of light: blinding to whoever looked, a glint to the others.
+  white(strength) { const w = $('white'); w.style.transition = 'none'; w.style.opacity = strength; requestAnimationFrame(() => requestAnimationFrame(() => { w.style.transition = `opacity ${0.4 + strength}s`; w.style.opacity = 0 })) }
   hurt() { const v = $('veil'); v.classList.add('now'); requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove('now'))) }
 
   // Points towards something out of view. at: result of Stage.onScreen

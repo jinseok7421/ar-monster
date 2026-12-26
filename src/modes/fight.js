@@ -2,16 +2,20 @@
 import * as THREE from 'three'
 import { Fight, RULES } from '../game/fight.js'
 import { bodySize, strength } from '../game/tricks.js'
-import { toRoom } from '../game/math.js'
+import { dist, toRoom } from '../game/math.js'
 import { SPECIES } from '../game/species.js'
 import { Beast } from '../view/beast.js'
-import { play, dullness } from '../view/sound.js'
+import { aside, WAYS } from '../game/attacks.js'
+import { play, dullness, setThroat } from '../view/sound.js'
 import { withEnd } from '../words.js'
 
 const WARN = {
   charge: ['돌진!', '옆으로 비켜요'],
   sweep: ['꼬리!', '몸을 낮춰요'],
   rocks: ['돌!', '쏘거나 피해요'],
+  flash: ['빛!', '폰을 옆으로 돌려요'],
+  wave: ['땅울림!', '폰을 높이 들어요'],
+  hush: ['숨었다', '움직이지도 쏘지도 마요'],
 }
 const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
@@ -24,6 +28,7 @@ export class FightMode {
     this.warned = new Set()
     this.plans = [] // things to do a little later, in fight time
     this.fight = new Fight({ species, variant, level, anchor, seed, pet: pet && strength(pet) })
+    setThroat(this.fight.kind.throat)
     this.name = SPECIES[species].variants[variant].name
     this.beast = ready?.beast || new Beast(species, game.models[species], { variant })
     if (!ready) this.beast.wearPlates(this.fight.foe.plates)
@@ -64,12 +69,19 @@ export class FightMode {
   show() {
     const { fight, game } = this
     game.hud.state(fight)
-    const danger = ['charge', 'sweep', 'rocks'].includes(fight.foe.act) && fight.foe.phase !== 'open'
-    game.hud.duck(!fight.result && fight.foe.act === 'sweep' && fight.foe.phase === 'warn' ? this.body.duck / RULES.duck : null)
+    const danger = !!WARN[fight.foe.act] && fight.foe.phase !== 'open'
+    const doing = fight.result ? '' : `${fight.foe.act}:${fight.foe.phase}`, me = this.body
+    if (doing === 'sweep:warn') game.hud.duck(me.duck / RULES.duck)
+    else if (doing === 'wave:warn' || (doing === 'wave:run' && fight.foe.data.reach < dist(me, fight.foe))) game.hud.duck(Math.max(0, me.y - (fight.foe.data.base ?? me.usual)) / WAYS.wave.lift, true)
+    else game.hud.duck(null)
+    if (doing === 'flash:warn' && fight.target(me) === me) { if (aside(fight.foe, me) > WAYS.flash.angle) game.hud.guide('그대로!', '빛이 지나갈 때까지'); else game.hud.guide('폰을 옆으로 돌려요', '보고 있으면 눈이 부셔요') }
+    else if (doing === 'hush:listen' && fight.target(me) === me) game.hud.guide('가만히…', '그림자가 보여도 쏘지 마요')
+    else if (!fight.result) game.hud.guide('')
     const f = fight.foe, sees = (z) => game.stage.onScreen(toRoom(f, { x: 0, y: 0, z }), 0.4)
     const at = sees(0)
     if (sees(0.45).inside || sees(-0.4).inside) at.inside = true // some of it is still in view
-    game.hud.arrow(fight.result ? null : at, danger)
+    // While hiding from the light or listening, nothing should call the player to turn.
+    game.hud.arrow(fight.result || doing === 'flash:warn' || doing === 'hush:listen' ? null : at, danger)
   }
 
   showPet(dt) {
@@ -82,7 +94,7 @@ export class FightMode {
   footsteps(dt) {
     const f = this.fight.foe
     this.steps += f.speed * dt
-    if (this.steps > 0.24) { this.steps = 0; play('step', { x: f.x, y: 0, z: f.z }) }
+    if (this.steps > 0.24) { this.steps = 0; play(f.act === 'hush' ? 'rustle' : 'step', { x: f.x, y: 0, z: f.z }) }
   }
 
   tap() {
@@ -133,6 +145,9 @@ export class FightMode {
       case 'petNip': play(e.force > 1 ? 'thud' : 'body', here); effects.burst(here, { count: 8 * e.force, colour: fight.heat > 0 ? 0xff7a2a : 0xffe0b0, speed: 1 + e.force * 0.2 }); break
       case 'petTear': { const p = this.beast.plates[e.plate]; this.beast.crack(foe.plates); if (p) effects.burst({ ...here, y: 0.55 }, { count: 12, colour: 0xb8ab99, speed: 1.6, size: 0.04 }); play('plate', here); break }
       case 'petGuard': play('thud', { ...fight.pet, y: 0.3 }); navigator.vibrate?.(60); effects.ring(body, 0x58e0a0, 0.9); hud.call(`${withEnd(this.petInfo.name, '이', '가')} 막았다`, '', 'good'); break
+      case 'flash': play('burst', here); hud.white(aside(foe, body) < WAYS.flash.angle && fight.target(body) === body ? 1 : 0.3); break
+      case 'wave': effects.wave(e, this.beast.glowColour); effects.dust(here, 24); play('stomp', here); break
+      case 'pounce': play('roar', here); effects.dust(here, 14); break
       case 'spark': play('ready'); hud.mark('불똥!', '#ffb04d'); break
       case 'turn': hud.call('또 돌진!', '한 번 더 비켜요', 'warn', 1.2); play('skid', here); effects.dust(here, 14); break
       case 'petTaunt': play('snarl', { ...fight.pet, y: 0.3 }); hud.call(this.petInfo.name, '시선을 끌고 있어요', 'good'); break
@@ -152,10 +167,12 @@ export class FightMode {
     if (WARN[act] && (phase === 'warn' || (act === 'charge' && phase === 'aim'))) {
       if (phase === 'warn' || act !== 'charge') hud.call(WARN[act][0], WARN[act][1], 'warn', 1.2)
       if (first) this.warned.add(act)
-      play(act === 'rocks' ? 'growl' : 'snarl', here)
+      play({ rocks: 'growl', flash: 'glare', hush: 'fade' }[act] || 'snarl', here)
     } else if (act === 'charge' && phase === 'run') { play('charge', here); effects.dust(here, 18) }
     else if (act === 'charge' && phase === 'open') { play('skid', here); effects.dust(here, 14); hud.mark('지금!', '#ffb04d') }
     else if (act === 'sweep' && phase === 'open') play('whoosh', here)
+    else if (act === 'hush' && phase === 'open') { hud.call('찾았다!', '지금 가슴을 쏴요', 'good'); play('growl', here) }
+    else if (act === 'flash' && phase === 'open') hud.mark('지금!', '#ffb04d')
     if (phase === 'open' && this.warned.delete(act)) save.seen[act] = true
   }
 

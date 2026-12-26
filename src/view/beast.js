@@ -95,14 +95,16 @@ export class Beast {
       o.material = o.material.clone()
       if (kind.variants?.[variant]) o.material.color.multiply(new THREE.Color(kind.variants[variant].tint))
       // A blow lights up the whole skin, on top of whatever glows by itself.
-      const flash = { value: new THREE.Color(0, 0, 0) }
-      // Another fire: whatever is orange in the picture of the skin takes the variant's colour.
-      const other = kind.variants?.[variant]?.fire, fire = { value: new THREE.Color(other ?? 0xffffff) }, turned = { value: other === undefined ? 0 : 1 }
+      const flash = { value: new THREE.Color(0, 0, 0) }, gone = this.gone ||= { value: 0 }
+      // Another fire: whatever is orange (or mossy, see `pick`) in the picture of the skin takes the variant's colour.
+      const other = kind.variants?.[variant]?.fire, fire = { value: new THREE.Color(other ?? 0xffffff) }, turned = { value: other === undefined ? 0 : 1 }, pick = { value: new THREE.Vector3(...(kind.pick || [1, 0, -1.15])) }
       o.material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, { flash, fire, turned })
-        shader.fragmentShader = 'uniform vec3 flash, fire; uniform float turned;\n' + shader.fragmentShader
+        Object.assign(shader.uniforms, { flash, fire, turned, gone, pick })
+        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone;\n' + shader.fragmentShader
+          // Fading by leaving out dots needs no second way of drawing, so nothing stutters.
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (gone > 0. && fract(sin(dot(floor(gl_FragCoord.xy / 2.), vec2(12.9898, 78.233))) * 43758.5453) < gone) discard;')
           .replace('#include <map_fragment>', `#include <map_fragment>
-            { float hot = clamp((diffuseColor.r - diffuseColor.b * 1.15) * 14., 0., 1.) * turned;
+            { float hot = clamp(dot(diffuseColor.rgb, pick) * 14., 0., 1.) * turned;
               float light = dot(diffuseColor.rgb, vec3(.35, .5, .15));
               diffuseColor.rgb = mix(diffuseColor.rgb, light * (fire * 2.1 + .1), hot); }`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -124,7 +126,9 @@ export class Beast {
     // rebuild the materials and freeze the picture just as the monster climbs out.
     this.floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 10)
     this.makeCore()
-    this.lips = this.pin(new THREE.Object3D(), 'head', 0, 0.27, 0.57)
+    const m = kind.mouth || { x: 0, y: 0.27, z: 0.57 }
+    this.lips = this.pin(new THREE.Object3D(), 'head', m.x, m.y, m.z)
+    this.bare = kind.hidesCore ? 0.3 : 1
     this.anchors = new Map(kind.shape.map((s) => [s, this.pin(new THREE.Object3D(), s.joint, s.x, s.y, s.z)]))
     this.cutAtFloor(this.root)
     this.plates = {}
@@ -228,11 +232,19 @@ export class Beast {
     this.motion.update(dt, state, look)
     this.flash = Math.max(0, this.flash - dt * 6)
     this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
-    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep'
+    const flare = state.act === 'flash' && state.phase === 'warn' ? state.t / state.length : 0
+    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || flare > 0
+    // A hidden weak spot folds away until it is bared.
+    this.bare += ((this.kind.hidesCore && !open && !state.calm ? 0.3 : 1) - this.bare) * Math.min(1, dt * 9)
+    this.gone.value += ((state.act === 'hush' && state.phase !== 'open' ? 0.94 : 0) - this.gone.value) * Math.min(1, dt * (state.phase === 'open' ? 9 : 4))
+    if (this.gone.value < 0.02) this.gone.value = 0 // or a few dots stay open for ever
+    const seen = this.gone.value < 0.5
+    this.core.visible = seen
+    for (const p of Object.values(this.plates)) p.group.visible = seen
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))
-    this.coreMaterial.emissiveIntensity = (state.calm ? 0.25 : 0.45) + beat * (open ? 0.75 : 0.3) + this.coreFlash * 4
-    this.halo.material.opacity = (state.calm ? 0.12 : 0.3) + beat * (open ? 0.45 : 0.12) + this.coreFlash * 0.4
-    this.core.scale.setScalar(1 + this.coreFlash * 0.35)
+    this.coreMaterial.emissiveIntensity = (state.calm ? 0.25 : 0.45) + beat * (open ? 0.75 : 0.3) + this.coreFlash * 4 + flare * flare * 5
+    this.halo.material.opacity = (state.calm ? 0.12 : 0.3) + beat * (open ? 0.45 : 0.12) + this.coreFlash * 0.4 + flare * 0.5
+    this.core.scale.setScalar(this.bare * (1 + this.coreFlash * 0.35 + flare * flare * 0.9))
 for (const { material, flash } of this.skins) {
       flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
       if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)

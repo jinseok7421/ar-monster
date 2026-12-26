@@ -212,6 +212,15 @@ export class Effects {
     this.rings.push({ m, size, length, age: 0 })
   }
 
+  // A low wall of light running outwards along the floor.
+  wave({ x, z, speed }, colour) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.14, 72, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(1.15), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }))
+    m.position.set(x, 0.07, z)
+    this.group.add(m)
+    this.rings.push({ m, speed, length: 1.7, age: 0 })
+    this.ring({ x, z }, colour, 0.9, 0.5)
+  }
+
   // ---- every frame -----------------------------------------------------------
 
   update(dt, fight, me) {
@@ -243,7 +252,8 @@ export class Effects {
     this.rings = this.rings.filter((r) => {
       r.age += dt
       const k = r.age / r.length
-      r.m.scale.setScalar(0.15 + r.size * (1 - (1 - k) ** 2)); r.m.material.opacity = Math.max(0, 1 - k)
+      if (r.speed) { const far = 0.05 + r.age * r.speed; r.m.scale.set(far, 1, far); r.m.material.opacity = 0.85 * Math.max(0, 1 - k ** 3) }
+      else { r.m.scale.setScalar(0.15 + r.size * (1 - (1 - k) ** 2)); r.m.material.opacity = Math.max(0, 1 - k) }
       if (k < 1) return true
       this.group.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); return false
     })
