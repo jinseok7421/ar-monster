@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { Motion } from './motion.js'
 import { JOINTS, Rig } from './rig.js'
@@ -19,6 +20,12 @@ export function loadModel(species) {
     models.set(species, loader.loadAsync(url).then((g) => g.scene).catch((err) => { console.warn('model', species, err); return null }))
   }
   return models.get(species)
+}
+
+function crystal(r, h) {
+  const g = new THREE.CylinderGeometry(r * 0.85, r * 0.7, h * 0.68, 6), tip = new THREE.ConeGeometry(r * 0.85, h * 0.32, 6)
+  tip.translate(0, h * 0.5, 0)
+  return mergeGeometries([g, tip])
 }
 
 const floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) // hides what is still under the floor
@@ -83,7 +90,14 @@ export class Beast {
       o.frustumCulled = false
       o.material = o.material.clone()
       if (kind.variants?.[variant]) o.material.color.multiply(new THREE.Color(kind.variants[variant].tint))
-      this.skins.push(o.material)
+      // A blow lights up the whole skin, on top of whatever glows by itself.
+      const flash = { value: new THREE.Color(0, 0, 0) }
+      o.material.onBeforeCompile = (shader) => {
+        shader.uniforms.flash = flash
+        shader.fragmentShader = 'uniform vec3 flash;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += flash;')
+      }
+      if (o.material.emissiveMap) o.material.emissive.set(kind.variants?.[variant]?.ember ?? 0xffffff)
+      this.skins.push({ material: o.material, flash: flash.value })
     })
     const byName = {}
     this.body.traverse((o) => { if (JOINTS.includes(o.name)) byName[o.name] = o })
@@ -113,11 +127,11 @@ export class Beast {
 
   makeCore() {
     const c = this.kind.shape.find((s) => s.part === 'core')
-    this.coreMaterial = new THREE.MeshStandardMaterial({ color: this.glowColour, emissive: this.glowColour, emissiveIntensity: 1.6, roughness: 0.25, flatShading: true })
+    this.coreMaterial = new THREE.MeshStandardMaterial({ color: this.glowColour.clone().multiplyScalar(0.55), emissive: this.glowColour.clone().lerp(new THREE.Color(0xff2a00), this.glowColour.r > this.glowColour.b ? 0.45 : 0), emissiveIntensity: 0.8, roughness: 0.18, metalness: 0.1, flatShading: true })
     const group = new THREE.Group()
     const rand = random(5)
     for (let i = 0; i < 7; i++) {
-      const h = c.r * (0.9 + rand() * 0.9), shard = new THREE.Mesh(new THREE.ConeGeometry(c.r * 0.26, h, 5), this.coreMaterial)
+      const h = c.r * (0.9 + rand() * 0.9), shard = new THREE.Mesh(crystal(c.r * (0.2 + rand() * 0.1), h), this.coreMaterial)
       const a = (i / 7) * 6.283
       shard.position.set(Math.cos(a) * c.r * 0.42, 0, Math.sin(a) * c.r * 0.42)
       if (i === 6) shard.position.set(0, h * 0.2, 0)
@@ -185,10 +199,13 @@ export class Beast {
     this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
     const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep'
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))
-    this.coreMaterial.emissiveIntensity = (state.calm ? 0.5 : 1.1) + beat * (open ? 1.6 : 0.5) + this.coreFlash * 5
+    this.coreMaterial.emissiveIntensity = (state.calm ? 0.25 : 0.45) + beat * (open ? 0.75 : 0.3) + this.coreFlash * 4
     this.halo.material.opacity = (state.calm ? 0.12 : 0.3) + beat * (open ? 0.45 : 0.12) + this.coreFlash * 0.4
     this.core.scale.setScalar(1 + this.coreFlash * 0.35)
-    for (const m of this.skins) { m.emissive?.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3); if (m.emissiveMap) m.emissiveIntensity = this.flash }
+for (const { material, flash } of this.skins) {
+      flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
+      if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)
+    }
     const under = this.motion.now.lift < -0.02
     if (under !== this.cut) {
       this.cut = under

@@ -1,7 +1,7 @@
 // Shows a fight: turns what the rules report into movement, light and sound.
 import * as THREE from 'three'
 import { Fight, RULES } from '../game/fight.js'
-import { angleTo, dist } from '../game/math.js'
+import { toRoom } from '../game/math.js'
 import { SPECIES } from '../game/species.js'
 import { Beast } from '../view/beast.js'
 import { play, dullness } from '../view/sound.js'
@@ -60,7 +60,10 @@ export class FightMode {
     game.hud.state(fight)
     const danger = ['charge', 'sweep', 'rocks'].includes(fight.foe.act) && fight.foe.phase !== 'open'
     game.hud.duck(!fight.result && fight.foe.act === 'sweep' && fight.foe.phase === 'warn' ? this.body.duck / RULES.duck : null)
-    game.hud.arrow(fight.result ? null : game.stage.onScreen(fight.foe), danger)
+    const f = fight.foe, sees = (z) => game.stage.onScreen(toRoom(f, { x: 0, y: 0, z }), 0.4)
+    const at = sees(0)
+    if (sees(0.45).inside || sees(-0.4).inside) at.inside = true // some of it is still in view
+    game.hud.arrow(fight.result ? null : at, danger)
   }
 
   showPet(dt) {
@@ -125,7 +128,8 @@ export class FightMode {
       case 'petCharge': play('charge', { ...fight.pet, y: 0.3 }); break
       case 'petSlam': play('thud', here); effects.dust(here, 22); effects.ring(here, 0xffc070); if (e.broke) hud.call('끊었다!', '공격이 멈췄어요', 'good'); break
       case 'won':
-        play('roar', here); play('whimper', here); effects.dust(here, 26); hud.guide(''); hud.call('이겼다', '', 'good', 1.8); break
+        for (const p of Object.keys(this.beast.plates)) effects.throwPieces(this.beast.breakPlate(p), foe) // the rest of the armour crumbles
+        play('crack', here); play('roar', here); play('whimper', here); effects.dust(here, 26); hud.guide(''); hud.call('이겼다', '', 'good', 1.8); break
       case 'lost': play('lost'); hud.guide(''); hud.call('쓰러졌다', '', 'warn', 1.4); break
     }
   }

@@ -39,7 +39,9 @@ export class Effects {
       vertexShader: `attribute vec3 colour; attribute vec2 look; varying vec3 c; varying float a; uniform float high;
         void main(){ c = colour; a = look.y; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = look.x * high / max(.1, -p.z); }`,
       fragmentShader: `uniform sampler2D map; varying vec3 c; varying float a;
-        void main(){ float k = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(c, a * k); if (gl_FragColor.a < .01) discard; }`,
+        void main(){ float k = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(c, a * k); if (gl_FragColor.a < .01) discard;
+        #include <colorspace_fragment>
+        }`,
     })
     this.cloud = new THREE.Points(g, m)
     this.cloud.frustumCulled = false
@@ -61,7 +63,7 @@ export class Effects {
     }
   }
 
-  dust(at, count = 16, size = 0.22) { this.burst({ x: at.x, y: 0.06, z: at.z }, { count, colour: 0x9a8a76, speed: 0.9, size, life: 0.9, fall: 0.3, up: 0.35, spread: 0.4 }) }
+  dust(at, count = 16, size = 0.22) { this.burst({ x: at.x, y: 0.06, z: at.z }, { count, colour: 0xb3a48f, speed: 0.9, size, life: 0.9, fall: 0.3, up: 0.35, spread: 0.4 }) }
 
   updateSparks(dt) {
     const g = this.cloud.geometry, p = g.attributes.position.array, c = g.attributes.colour.array, l = g.attributes.look.array

@@ -66,7 +66,7 @@ export class Motion {
       case 'hop': p.lift = Math.sin(k * Math.PI) * 0.22; p.pitch = -0.2 * Math.cos(k * Math.PI); quick = 20; break
       case 'stagger': p.front = 0.13; p.pitch = 0.2; p.headX = 0.6; p.headY = Math.sin(time * 5) * 0.35; p.headZ = Math.cos(time * 5) * 0.3; p.tailX = -0.5; p.roll = Math.sin(time * 3.3) * 0.07; p.jaw = 0.25; this.breath = 3; break
       case 'down': p.drop = 0.19; p.roll = 0.1; p.headX = 0.55; p.tailX = -0.6; p.headY *= 0.4; p.limp = 1; this.breath = 1.6; quick = 4; break
-      case 'sit': p.pitch = -0.38; p.curl = 1; p.headX = 0.25; p.tailY = Math.sin(time * 6) * 0.35; quick = 6; break
+      case 'sit': p.pitch = -0.38; p.drop = 0.13; p.curl = 1; p.headX = 0.25; p.tailY = Math.sin(time * 6) * 0.35; quick = 6; break
       case 'happy': p.headX = -0.25; p.headZ = Math.sin(time * 7) * 0.2; p.tailX = 0.3; p.tailY = Math.sin(time * 13) * 0.8; p.lift = Math.abs(Math.sin(time * 6.5)) * 0.05; p.jaw = 0.25; this.breath = 2; break
       case 'stroked': p.headX = -0.3 + Math.sin(time * 2) * 0.05; p.headZ = 0.35; p.drop = 0.03; p.tailY = Math.sin(time * 5) * 0.4; p.headY *= 0.3; quick = 5; break
       case 'eat': p.front = 0.12; p.pitch = 0.18; p.headX = 0.75; p.headY = 0; p.jaw = 0.25 + Math.sin(time * 17) * 0.25; break
