@@ -1,7 +1,7 @@
 // The course of a visit: permission, finding the floor, a fight, winning the monster over.
 import { askMotionPermission, hasWebXR, setFineness, startAR, startDesktop, startXR } from './ar-camera.js'
 import { Body } from './game/body.js'
-import { nature, ROUTE, SPECIES } from './game/species.js'
+import { calledIn, nature, ROUTE, SPECIES, WILD } from './game/species.js'
 import { load, pack, store, unpack } from './save.js'
 import { Stage } from './view/stage.js'
 import { Effects } from './view/effects.js'
@@ -141,7 +141,7 @@ const game = {
     // Says what it is waiting for: a page that only says "wait" looks broken on a slow line.
     const STEPS = { motion: '움직임 센서를 허용해 주세요', engine: 'AR 준비물을 받는 중', camera: '카메라를 허용해 주세요', monster: '몬스터를 깨우는 중' }
     const step = (name) => { button.textContent = STEPS[name]; clearTimeout(this.slowly); this.slowly = setTimeout(() => { if (button.isConnected && (name === 'engine' || name === 'monster')) button.textContent = `${STEPS[name]} · 조금만 더요` }, 9000) }
-    step('motion')
+    step(DESKTOP || webxr ? 'camera' : 'motion')
     try { navigator.storage?.persist?.().catch(() => {}) } catch { /* only a wish */ }
     try {
       // Both must be asked for inside the tap, before anything is awaited.
@@ -188,11 +188,17 @@ const game = {
   // Known ones come in order, after that anyone may. One that got away comes back.
   nextOne() {
     const { save } = this, step = save.level - 1
-    if (step >= ROUTE.length && !(save.next < ROUTE.length)) { save.next = Math.floor(Math.random() * ROUTE.length); store(save) }
-    const [species, variant] = ROUTE[step] || ROUTE[save.next]
-    return { species, variant }
+    if (step < ROUTE.length) return { species: ROUTE[step][0], variant: ROUTE[step][1], form: null }
+    if (!(save.next < ROUTE.length)) {
+      save.next = Math.floor(Math.random() * ROUTE.length)
+      const forms = Object.keys(SPECIES[ROUTE[save.next][0]].forms)
+      save.wild = save.level === WILD.from || Math.random() < WILD.share ? forms[Math.floor(Math.random() * forms.length)] : null
+      store(save)
+    }
+    const [species, variant] = ROUTE[save.next]
+    return { species, variant, form: SPECIES[species].forms[save.wild] ? save.wild : null }
   },
-  nextFoe() { const v = nature(this.nextOne()); return `다음 상대는 ${v.name}, ${this.save.level}단계예요. ${this.save.tries ? '지난 싸움으로 지쳐 있어요. ' : ''}${v.hint}` },
+  nextFoe() { const one = this.nextOne(), v = one.form ? { hint: SPECIES[one.species].forms[one.form].wild } : nature(one); return `다음 상대는 ${calledIn(one)}, ${this.save.level}단계예요. ${this.save.tries ? '지난 싸움으로 지쳐 있어요. ' : ''}${v.hint}` },
   // A kind never beaten before gives more time, one that won last time comes back tired.
   mercy() { return { fresh: !this.save.met[this.nextOne().species], tries: this.save.tries } },
 
@@ -200,8 +206,8 @@ const game = {
   // moment it appears would freeze the picture, and a freeze can cost the phone its place.
   prepare(purpose) {
     const { stage, pet } = this
-    const { species, variant } = this.nextOne()
-    const beast = purpose === 'fight' ? new Beast(species, this.models[species], { variant }) : null
+    const { species, variant, form } = this.nextOne()
+    const beast = purpose === 'fight' ? new Beast(species, this.models[species], { variant, form, wild: true }) : null
     const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet), form: pet.form })
     for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
     beast?.wearPlates({ head: 1, left: 1, right: 1 })
@@ -260,7 +266,7 @@ const game = {
     this.note()
     const { fight } = mode
     const { save, hud } = this
-    this.last = { stats: { ...fight.stats }, time: fight.time, parts: fight.bondParts(save.failed), chance: fight.bondChance(save.failed), level: fight.level, variant: mode.variant, species: fight.species }
+    this.last = { stats: { ...fight.stats }, time: fight.time, parts: fight.bondParts(save.failed), chance: fight.bondChance(save.failed), level: fight.level, variant: mode.variant, species: fight.species, form: fight.form }
     if (fight.result === 'lost') {
       save.tries++
       store(save)
@@ -300,7 +306,8 @@ const game = {
     save.failed = 0
     save.level = Math.max(save.level, last.level + 1)
     delete save.next
-    const pet = { species: last.species, variant: last.variant, name: nature(last).name, met: Date.now(), tricks: [nature(last).native], wins: 0, mood: 0, born: last.level }
+    delete save.wild
+    const pet = { species: last.species, variant: last.variant, name: nature(last).name, met: Date.now(), tricks: [nature(last).native], wins: 0, mood: 0, born: last.level, ...(last.form && { form: last.form }) }
     this.teach(pet, 0, lessonsFor(last.level))
     save.pets.push(pet) // whoever came along so far stays at the player's side
     store(save)

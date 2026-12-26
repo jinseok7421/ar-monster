@@ -10,9 +10,9 @@ export const SPECIES = {
     // How a pet may grow after some fights together. Each changes what its two skills do, and how it looks.
     // slabs: stone, shards: crystal, thorns: dark spikes; each [joint, x, y, z, size, length, lean forward, lean aside].
     forms: {
-      wall: { name: '바위 자람', text: '시선을 끄는 펫에게 덤비면 상대가 부딪혀 오래 비틀거리고, 잃은 하트가 하나 돌아와요. 한 싸움에 두 번까지예요.', tint: 0xb9b6b2,
+      wall: { name: '바위 자람', text: '시선을 끄는 펫에게 덤비면 상대가 부딪혀 오래 비틀거리고, 잃은 하트가 하나 돌아와요. 한 싸움에 두 번까지예요.', wild: '웅크리면 갑옷이 돌아와요. 그 전에 약점을 몰아 쏴서 끊으세요.', tint: 0xb9b6b2,
         slabs: [['chest', 0.13, 0.57, 0.12, 0.13, 0.5, 0, -0.75], ['chest', -0.13, 0.57, 0.12, 0.13, 0.5, 0, 0.75], ['spine', 0, 0.63, 0, 0.13, 0.5, 0, 0], ['hips', 0.1, 0.55, -0.17, 0.12, 0.5, -0.2, -0.6], ['hips', -0.1, 0.55, -0.17, 0.12, 0.5, -0.2, 0.6], ['head', 0, 0.51, 0.41, 0.085, 0.5, 0.5, 0]] },
-      ember: { name: '불꽃 자람', text: '들이받으면 상대가 불타요. 불은 갑옷을 녹이고, 약점을 맞히면 더 오래 타요.', core: 1.5,
+      ember: { name: '불꽃 자람', text: '들이받으면 상대가 불타요. 불은 갑옷을 녹이고, 약점을 맞히면 더 오래 타요.', wild: '달려간 길에 불이 남아요. 불길로 돌아가지 마세요.', core: 1.5,
         shards: [['neck', 0, 0.545, 0.24, 0.022, 0.12, -0.5, 0], ['chest', 0.03, 0.575, 0.13, 0.03, 0.17, -0.55, -0.15], ['spine', -0.03, 0.58, 0.02, 0.036, 0.22, -0.6, 0.12], ['spine', 0.03, 0.57, -0.09, 0.036, 0.2, -0.7, -0.12], ['hips', -0.02, 0.535, -0.2, 0.034, 0.17, -0.8, 0.1]] },
     },
     distance: 1.9,
@@ -57,9 +57,9 @@ export const SPECIES = {
     role: '빨리 끝내는 짝', // measured: fights are over a fifth sooner, with fewer hearts left
     armour: 42,
     forms: {
-      moon: { name: '달빛 자람', text: '상대의 눈이 먼 동안에는 총알도 강한 총알도 줄지 않아요.', core: 1.35,
+      moon: { name: '달빛 자람', text: '상대의 눈이 먼 동안에는 총알도 강한 총알도 줄지 않아요.', wild: '빛이 두 번 터져요. 한 번 피했다고 바로 보지 마세요.', core: 1.35,
         shards: [['head', 0.04, 0.785, 0.43, 0.017, 0.2, -0.75, -0.42], ['head', -0.04, 0.785, 0.43, 0.017, 0.2, -0.75, 0.42], ['head', 0.018, 0.795, 0.46, 0.013, 0.13, -0.6, -0.16], ['head', -0.018, 0.795, 0.46, 0.013, 0.13, -0.6, 0.16], ['chest', 0.06, 0.665, 0.14, 0.022, 0.13, -0.6, -0.5], ['chest', -0.06, 0.665, 0.14, 0.022, 0.13, -0.6, 0.5], ['spine', 0, 0.665, 0, 0.022, 0.12, -0.8, 0]] },
-      thorn: { name: '가시 자람', text: '숨어들었다가 한 번이 아니라 세 번 물어요.', tint: 0x8c8580,
+      thorn: { name: '가시 자람', text: '숨어들었다가 한 번이 아니라 세 번 물어요.', wild: '땅울림이 두 번 와요. 폰을 조금 더 오래 들고 있으세요.', tint: 0x8c8580,
         thorns: [['neck', 0.02, 0.71, 0.32, 0.027, 0.2, -0.7, -0.15], ['neck', -0.02, 0.7, 0.24, 0.03, 0.24, -0.75, 0.15], ['chest', 0.06, 0.66, 0.16, 0.034, 0.28, -0.8, -0.45], ['chest', -0.06, 0.66, 0.16, 0.034, 0.28, -0.8, 0.45], ['spine', 0.03, 0.655, 0.03, 0.034, 0.27, -0.9, -0.2], ['spine', -0.03, 0.65, -0.08, 0.034, 0.26, -0.95, 0.2], ['hips', 0.03, 0.64, -0.2, 0.032, 0.24, -1, -0.2], ['hips', -0.03, 0.63, -0.31, 0.03, 0.22, -1.1, 0.2], ['tail1', 0, 0.56, -0.47, 0.024, 0.16, -1.5, 0]] },
     },
     distance: 2.05,
@@ -68,6 +68,7 @@ export const SPECIES = {
     glow: 0x8dff7a,
     stone: 0x4d4030,
     hidesCore: true,
+    restless: 0.75, // later ones hardly pause between attacks: they must not grow easier than the player grows better
     throat: 1.7,
     pick: [0, 1, -1.3], // its moss changes colour, not its bark
     mouth: { x: 0, y: 0.55, z: 0.72 },
@@ -101,4 +102,8 @@ export const SPECIES = {
 
 // Who comes, in this order; afterwards anyone.
 export const ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru', 1], ['bau', 3], ['gru', 2]]
+// From here on some have already grown, and fight accordingly.
+export const WILD = { from: ROUTE.length + 1, share: 0.65 }
+// '불꽃 자람' + '서리 바우' -> '불꽃 서리 바우'
+export const calledIn = ({ species, variant, form }) => (form ? `${SPECIES[species].forms[form].name.split(' ')[0]} ` : '') + SPECIES[species].variants[variant].name
 export const nature = ({ species, variant }) => SPECIES[species].variants[variant]

@@ -18,14 +18,20 @@ export const RULES = {
   charge: { aim: 0.55, warn: 1.15, speed: 5, past: 0.35, open: 2.3 },
   sweep: { warn: 1.55, reach: 2.6, open: 1.1 },
   rocks: { warn: 0.8, gap: 0.62, fly: 1.35, open: 0.9 },
+  // What the grown ones add, each to one thing they already do.
+  fire: { wait: 1.1, length: 4.5, width: 0.28 }, // a burning lane: how long until it hurts, how long it burns, half its width
+  mend: { warn: 2.2, below: 0.75, back: 1, heal: 0.12, times: 2, poise: 2.6 }, // curls up to put its armour back on
 }
 
 const ORDER = ['head', 'left', 'right']
 
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0 }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null }) {
     this.kind = SPECIES[species]
     this.species = species
+    this.form = this.kind.forms[form] ? form : null // how this monster has grown
+    this.fires = []
+    this.mended = 0
     this.habit = this.kind.variants?.[variant]?.habit || {}
     this.level = level
     this.rand = random(seed)
@@ -46,6 +52,7 @@ export class Fight {
     const toughness = level === 1 ? 0.86 : 1 + 1.3 * (1 - Math.exp(-(level - 1) / 5))
     this.temper = Math.min(0.92, 0.5 + (level - 1) * 0.06) // share of health below which it is angry
     this.rest = Math.max(0.3, 1 - (level - 1) * 0.12) // pauses between attacks
+    if (this.kind.restless) this.rest *= 1 - this.kind.restless * Math.min(1, Math.max(0, level - 4) / 5)
     this.patience = level < 4 ? Infinity : Math.max(20, 50 - level * 4) // seconds before it loses its temper anyway
     this.haste = level === 1 ? 1.15 : Math.max(0.72, 1 - (level - 1) * 0.08) // warning times shrink with level
     // Nobody knows the moves of a kind they have never beaten: it gives more time. One that has won before is tired.
@@ -95,7 +102,7 @@ export class Fight {
   // Getting ready to strike: the moment in which it can still be stopped.
   get winding() {
     const f = this.foe
-    return (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'rocks' && f.phase !== 'open') || (f.act === 'hush' && f.phase !== 'open') || (['sweep', 'flash', 'wave'].includes(f.act) && f.phase === 'warn')
+    return (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'rocks' && f.phase !== 'open') || (f.act === 'hush' && f.phase !== 'open') || (['sweep', 'flash', 'wave', 'mend'].includes(f.act) && f.phase === 'warn')
   }
   get angry() { return this.foe.hp < this.foe.hpMax * this.temper || this.time > this.patience }
   warnScale() { return this.haste * (this.angry ? 0.88 : 1) }
@@ -126,6 +133,7 @@ export class Fight {
     const step = this.slow > 0 ? dt * RULES.focusSlow : dt
     this.time += step
     this.updateRocks(step, me)
+    this.updateFires(step, me)
     this.updatePet(step, me)
     this.updateFoe(step, me)
   }
@@ -148,6 +156,16 @@ export class Fight {
       case 'charge': this.charge(dt, me, target, done); break
       case 'sweep': this.sweep(dt, me, target, done); break
       case 'rocks': this.throwRocks(dt, me, target, done); break
+      case 'mend': // whoever hits the weak spot hard enough meanwhile stops it
+        f.yaw = turn(f.yaw, angleTo(f, target) + Math.PI, dt * 5)
+        if (!done) break
+        if (f.phase === 'open') { this.go('circle', 0); break }
+        for (const p of ORDER) if (f.plates[p] <= 0) f.plates[p] = this.plateMax * RULES.mend.back
+        f.hp = Math.min(f.hpMax, f.hp + f.hpMax * RULES.mend.heal)
+        this.emit('mended')
+        this.queue = ['charge'] // and comes out of it at a run
+        this.go('mend', 0.4, 'open')
+        break
       case 'flash': case 'wave': case 'hush': ATTACKS[f.act].update(this, dt, me, target, done); break
       case 'hop':
         this.walk(dt, f.data.to, 2.6)
@@ -197,6 +215,8 @@ export class Fight {
 
   attack(me) {
     this.spot = null
+    const M = RULES.mend
+    if (this.form === 'wall' && this.mended < M.times && this.foe.hp < this.foe.hpMax * M.below && ORDER.some((p) => this.foe.plates[p] <= 0)) { this.mended++; this.foe.poise = 0; return this.go('mend', M.warn, 'warn') }
     let next = this.queue.shift()
     if (!next) {
       const options = this.kind.attacks.filter((a) => a !== this.last)
@@ -243,18 +263,30 @@ export class Fight {
         if (off < RULES.lane) this.hurt('charge')
         else this.dodged(this.time - f.data.inLane < 0.45 && f.data.inLane > 0)
       }
+      if (done && this.form === 'ember') { this.fires.push({ from: f.data.from, yaw: f.data.yaw, run: f.data.run, t: 0 }); this.emit('fire', { fire: this.fires.at(-1) }) }
       if (done && this.again) { this.again = false; this.emit('turn'); this.go('charge', C.aim, 'aim') } // whirls round for a second run
       else if (done) this.go('charge', C.open * this.haste, 'open')
     } else if (done) this.go('circle', 0.9 * this.rest)
   }
 
-  offLane(me) {
-    const { from, yaw } = this.foe.data
+  // The path of its charge goes on burning for a while: not back there.
+  updateFires(dt, me) {
+    const F = RULES.fire
+    for (const r of this.fires) {
+      r.t += dt
+      r.under = this.offLane(me, r) < F.width && this.alongLane(me, r) > 0 && this.alongLane(me, r) < r.run
+      if (r.under && !r.spent && r.t > F.wait && r.t < F.length - 0.3) { r.spent = true; this.hurt('fire') }
+    }
+    this.fires = this.fires.filter((r) => r.t < F.length)
+  }
+
+  offLane(me, lane = this.foe.data) {
+    const { from, yaw } = lane
     return Math.abs((me.x - from.x) * Math.cos(yaw) - (me.z - from.z) * Math.sin(yaw))
   }
 
-  alongLane(me) {
-    const { from, yaw } = this.foe.data
+  alongLane(me, lane = this.foe.data) {
+    const { from, yaw } = lane
     return (me.x - from.x) * Math.sin(yaw) + (me.z - from.z) * Math.cos(yaw)
   }
 
@@ -396,7 +428,7 @@ export class Fight {
     if (hit.part === 'core') {
       if (this.burn > 0) this.burn = Math.min(8, this.burn + 0.7)
       if (this.tricks.has('scent') && ++this.scent >= 3) { this.scent = 0; if (this.pet.act === 'follow') this.nip(3) }
-      f.poise += RULES.poiseCore * power
+      f.poise += RULES.poiseCore * power * (f.act === 'mend' ? RULES.mend.poise : 1)
       if (f.poise >= RULES.poise) this.stagger(RULES.stagger)
     }
   }
@@ -437,6 +469,7 @@ export class Fight {
     if (f.hp <= 0) {
       this.result = 'won'
       this.rocks = []
+      this.fires = []
       this.go('down', 1e9)
       this.emit('won')
     }
@@ -542,7 +575,7 @@ export class Fight {
   meetsWall() {
     const f = this.foe
     if (f.act === 'charge') return f.phase === 'run' && f.data.atPet && dist(this.pet, f) < 0.65
-    return f.phase === 'warn' && this.winding && f.length - f.t < 0.12
+    return f.phase === 'warn' && this.winding && f.act !== 'mend' && f.length - f.t < 0.12
   }
 
   // Fire eats at the monster and melts whatever armour is worn thinnest.

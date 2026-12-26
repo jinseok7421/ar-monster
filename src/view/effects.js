@@ -127,6 +127,55 @@ export class Effects {
     this.lane.position.y = 0.012
     this.lane.visible = false
     this.group.add(this.lane)
+    // The same strip on fire, two of them: a second charge may follow at once.
+    this.flames = [0, 1].map(() => {
+      const material = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        uniforms: { t: { value: 0 }, span: { value: 1 }, heat: { value: 0 } },
+        vertexShader: this.laneMaterial.vertexShader,
+        fragmentShader: `varying vec2 u; uniform float t, span, heat;
+          float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + vec2(1., 1.), vec2(127.1, 311.7)))) * 43758.5); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+          void main(){ // scorched floor with glowing cracks, its rim eaten into by noise
+            vec2 p = vec2(u.x * 4., u.y * span * 6.5);
+            float rim = smoothstep(1.02, .62, abs(u.x - .5) * 2. + (n(p * 1.7) - .5) * .55) * smoothstep(0., .05, u.y) * smoothstep(1., .93, u.y);
+            float c = 1. - abs(2. * n(p * 1.3 + n(p * .8) * 1.6) - 1.), fine = 1. - abs(2. * n(p * 3.1 + 7.) - 1.);
+            float vein = pow(c, 7.) + pow(fine, 9.) * .55, pulse = .65 + .35 * n(p * .9 + vec2(0., t * 1.7));
+            float g = clamp(vein * pulse * (.35 + heat * 1.25), 0., 1.);
+            vec3 colour = mix(vec3(.05, .035, .03), mix(vec3(.85, .16, .02), vec3(1., .66, .24), g * g), smoothstep(.06, .5, g));
+            gl_FragColor = vec4(colour, rim * min(1., heat * 1.8) * mix(.62, .97, g)); }`,
+      })
+      const mesh = new THREE.Mesh(this.lane.geometry, material)
+      mesh.visible = false
+      this.group.add(mesh)
+      return { mesh, material, fire: null }
+    })
+  }
+
+  light(fire) {
+    const f = this.flames.find((q) => !q.fire) || this.flames[0]
+    f.fire = fire
+    f.mesh.position.set(fire.from.x, 0.01, fire.from.z)
+    f.mesh.rotation.y = fire.yaw
+    f.mesh.scale.set(RULES.fire.width * 2.3, 1, fire.run)
+    f.material.uniforms.span.value = fire.run
+  }
+
+  updateFlames(dt) {
+    for (const f of this.flames) {
+      const r = f.fire
+      f.mesh.visible = !!r
+      if (!r) continue
+      const left = RULES.fire.length - r.t
+      if (left <= 0) { f.fire = null; f.mesh.visible = false; continue }
+      // Grows until it can hurt, so that the eye learns when to be gone.
+      const heat = Math.min(1, 0.25 + (r.t / RULES.fire.wait) * 0.75) * Math.min(1, left / 0.6)
+      f.material.uniforms.t.value = this.time
+      f.material.uniforms.heat.value = heat
+      if ((this.flick = (this.flick || 0) - dt) > 0) continue
+      this.flick = 0.03
+      const k = Math.random() * r.run, a = (Math.random() - 0.5) * RULES.fire.width * 1.6
+      this.burst({ x: r.from.x + Math.sin(r.yaw) * k + Math.cos(r.yaw) * a, y: 0.03, z: r.from.z + Math.cos(r.yaw) * k - Math.sin(r.yaw) * a }, { count: 4, colour: Math.random() < 0.6 ? 0xff5a14 : 0xffa040, speed: 0.16, size: 0.02 + Math.random() * 0.07 * heat, life: 0.5, fall: -2.2, up: 0.6, spread: 0.035 })
+    }
   }
 
   showLane({ from, yaw, run }) {
@@ -239,6 +288,8 @@ export class Effects {
     } else { u.safe.value = 0; if (u.show.value < 0.02) this.lane.visible = false }
 
     this.updateRocks(fight?.rocks || [], dt)
+    if (!fight?.fires.length) for (const f of this.flames) f.fire = null
+    this.updateFlames(dt)
     this.debris = this.debris.filter((d) => {
       d.age += dt
       d.vy -= 7 * dt

@@ -78,7 +78,7 @@ function simpleBody(kind) {
 }
 
 export class Beast {
-  constructor(species, model, { variant = 0, scale = 1, form = null } = {}) {
+  constructor(species, model, { variant = 0, scale = 1, form = null, wild = false } = {}) {
     const kind = SPECIES[species]
     this.kind = kind
     this.root = new THREE.Group()
@@ -136,7 +136,7 @@ export class Beast {
     this.time = 0
     this.coreSize = 1
     this.extras = []
-    if (form) this.grow(form, true)
+    if (form) this.grow(form, true, wild)
   }
 
   // Fix something made in the creature's own space onto a joint, so it follows the movement.
@@ -204,7 +204,8 @@ export class Beast {
   }
 
   // What a grown pet wears: stone, crystals or thorns. They come out of the body within a second unless `at once`.
-  grow(form, atOnce = false) {
+  // One that fights the player keeps its breakable armour, so nothing else may look like armour there.
+  grow(form, atOnce = false, wild = false) {
     const f = this.kind.forms?.[form]
     if (!f || this.form) return
     this.form = form
@@ -222,11 +223,19 @@ export class Beast {
       m.scale.setScalar(atOnce ? 1 : 0.001)
       this.extras.push(m)
     })
-    put(f.slabs, (r, flat, i) => new THREE.Mesh(rock(r, i * 17 + 3, flat), stone))
+    put(f.slabs?.filter(([joint]) => !wild || (joint !== 'head' && joint !== 'chest')), (r, flat, i) => new THREE.Mesh(rock(r, i * 17 + 3, flat), stone))
     put(f.shards, (r, h) => new THREE.Mesh(crystal(r, h).translate(0, h * 0.34, 0), gem))
     put(f.thorns, (r, h) => new THREE.Mesh(new THREE.ConeGeometry(r, h, 5).translate(0, h * 0.4, 0), thorn))
     for (const m of this.extras) this.cutAtFloor(m)
     if (atOnce) this.coreSize = this.coreAim
+  }
+
+  // Broken armour comes back: the stones rise from the floor.
+  mend(plates) {
+    const lost = Object.fromEntries(Object.entries(plates).filter(([name]) => !this.plates[name]))
+    const full = Object.values(this.plates)[0]?.full
+    this.wearPlates(lost)
+    for (const name of Object.keys(lost)) if (this.plates[name]) { this.plates[name].rise = 0.001; if (full) this.plates[name].full = full }
   }
 
   crack(plates) {
@@ -262,14 +271,17 @@ export class Beast {
     this.flash = Math.max(0, this.flash - dt * 6)
     this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
     const flare = state.act === 'flash' && state.phase === 'warn' ? state.t / state.length : 0
-    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || flare > 0
+    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || flare > 0
     // A hidden weak spot folds away until it is bared.
     this.bare += ((this.kind.hidesCore && !open && !state.calm ? 0.3 : 1) - this.bare) * Math.min(1, dt * 9)
     this.gone.value += ((state.act === 'hush' && state.phase !== 'open' ? 0.94 : 0) - this.gone.value) * Math.min(1, dt * (state.phase === 'open' ? 9 : 4))
     if (this.gone.value < 0.02) this.gone.value = 0 // or a few dots stay open for ever
     const seen = this.gone.value < 0.5
     this.core.visible = seen
-    for (const p of Object.values(this.plates)) p.group.visible = seen
+    for (const p of Object.values(this.plates)) {
+      p.group.visible = seen
+      if (p.rise) { p.rise = Math.min(1, p.rise + dt * 2.2); p.group.scale.setScalar(p.rise); if (p.rise === 1) p.rise = 0 }
+    }
     for (const m of this.extras) { m.visible = seen; if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 0.9)) }
     if (this.form) this.coreSize += (this.coreAim - this.coreSize) * Math.min(1, dt * 2)
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))

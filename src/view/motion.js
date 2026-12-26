@@ -48,6 +48,7 @@ export class Motion {
       case 'charge:run': p.gallop = 1; p.headX = 0.5; p.headY = 0; p.tailX = 0.6; quick = 22; break
       case 'charge:open': // digs its feet in, then shakes its head
         p.pitch = 0.25 * (1 - smooth(k / 0.25)); p.drop = 0.07 * (1 - k); p.headX = 0.3; p.headY = Math.sin(time * 9) * 0.45 * (1 - k); p.headZ = Math.cos(time * 9) * 0.25 * (1 - k); this.breath = 3; break
+      case 'mend:warn': p.drop = 0.14 * smooth(k * 3); p.front = 0.05; p.headX = 0.7; p.headY = 0.4; p.tailX = 0.9; p.shiver = k * 0.8; this.breath = 2.6; break
       case 'sweep:warn': {
         const strike = s.t > s.length - 0.26
         p.drop = 0.07; p.front = 0.1; p.twist = strike ? -0.55 : 0.5 * smooth(k * 1.4)
