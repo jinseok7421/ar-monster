@@ -25,8 +25,9 @@ function engine() {
 
 function fit(canvas) {
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
-  const w = Math.round(window.innerWidth * ratio)
-  const h = Math.round(window.innerHeight * ratio)
+  const box = canvas.getBoundingClientRect()
+  const w = Math.round(box.width * ratio)
+  const h = Math.round(box.height * ratio)
   if (canvas.width !== w) canvas.width = w
   if (canvas.height !== h) canvas.height = h
 }
