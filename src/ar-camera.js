@@ -37,8 +37,10 @@ function fit(canvas) {
   if (canvas.height !== h) canvas.height = h
 }
 
-export async function startAR(canvas, { onReady, onFrame, onTracking, onError }) {
+export async function startAR(canvas, { onReady, onFrame, onTracking, onError, onStep }) {
+  onStep('engine')
   const XR8 = await engine()
+  onStep('camera')
   // 'responsive' starts at once and takes VIEW_HEIGHT as the real height, so distances are
   // close to metres. 'absolute' measures them but needs a calibration movement first.
   const scale = new URLSearchParams(location.search).get('scale') === 'absolute' ? 'absolute' : 'responsive'

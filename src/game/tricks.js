@@ -19,6 +19,10 @@ export const SKILLS = {
   blind: '하던 공격을 끊어요. 5초 동안 상대가 엉뚱한 곳을 공격하고, 내 총알이 1.5배 아파요.',
   ambush: '사라졌다가 뒤에서 물어요. 상대가 딴 데를 보거나 틈을 보이면 세 배로 아파요.',
 }
+// After some fights together a pet may grow in one of two ways, once.
+export const winsToGrow = (pet) => pet.form ? 0 : Math.max(1 - pet.wins, Math.ceil(4 - pet.wins - (pet.born - 1) * 0.75), 0)
+export const ripe = (pet) => !pet.form && winsToGrow(pet) === 0
+export const formOf = (pet) => SPECIES[pet.species].forms[pet.form]
 export const about = (trick, species) => TRICKS[trick].text.replace(/\[(\d)\]/, (_, n) => `'${SPECIES[species].skills[n - 1][1]}'`)
 
 export const SLOTS = 4 // a pet keeps this many; learning one more means letting one go
@@ -28,6 +32,7 @@ export function normal(pet) {
   pet.wins ||= 0
   pet.mood ||= 0
   pet.born ||= 1 // the level it was won over at
+  if (!Object.hasOwn(SPECIES[pet.species]?.forms || {}, pet.form)) delete pet.form
   return pet
 }
 
@@ -37,9 +42,9 @@ const growth = (pet) => 1 - Math.exp(-((pet.wins || 0) + ((pet.born || 1) - 1) *
 export const lessonsFor = (level) => Math.min(3, 1 + Math.floor((level - 1) / 3))
 export function strength(pet) {
   const grown = growth(pet)
-  return { species: pet.species || 'bau', nip: 2 + grown * 4, slam: 8 + grown * 16, tricks: [...(pet.tricks || [])], fresh: (pet.mood || 0) >= 3 }
+  return { species: pet.species || 'bau', form: pet.form || null, nip: 2 + grown * 4, slam: 8 + grown * 16, tricks: [...(pet.tricks || [])], fresh: (pet.mood || 0) >= 3 }
 }
-export const bodySize = (pet) => 0.62 + 0.2 * growth(pet)
+export const bodySize = (pet) => 0.62 + 0.2 * growth(pet) + (pet.form ? 0.07 : 0)
 
 // Three to choose from, never one it already knows.
 export function offer(pet, rand = Math.random) {

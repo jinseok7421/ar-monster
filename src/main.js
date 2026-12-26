@@ -11,7 +11,7 @@ import { listen, play, soundState, unlockSound, wakeSound } from './view/sound.j
 import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
 import { CareMode } from './modes/care.js'
-import { about, SKILLS, bodySize, learn, normal, lessonsFor, offer, SLOTS, TRICKS } from './game/tricks.js'
+import { about, bodySize, formOf, learn, lessonsFor, normal, ripe, SKILLS, winsToGrow, offer, SLOTS, TRICKS } from './game/tricks.js'
 import { advice, withEnd } from './words.js'
 
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
@@ -33,7 +33,7 @@ const game = {
   // ---- before the room --------------------------------------------------------
   home() {
     const { hud, save, pet } = this
-    const waiting = save.pets.filter((p) => p.offered?.length)
+    const waiting = save.pets.filter((p) => p.offered?.length || ripe(p))
     if (waiting.length) return this.lessons(waiting) // left before choosing
     hud.sheet(pet ? {
       title: `${withEnd(pet.name, '이', '가')} 기다려요`,
@@ -59,6 +59,7 @@ const game = {
 
   about(pet) {
     return [['이긴 싸움', `${pet.wins}번`], ['기분', pet.mood >= 3 ? '최고' : `${pet.mood} / 3`],
+      ['자람', formOf(pet)?.name || `${winsToGrow(pet)}번 더 이기면`],
       ['기술', SPECIES[pet.species].skills.map((s) => s[1]).join(', ')],
       ['배운 것', pet.tricks.map((t) => TRICKS[t].name).join(', ') || '아직 없음']]
   },
@@ -67,7 +68,7 @@ const game = {
     const { save, hud } = this
     hud.sheet({ solid: true, title: '누구와 갈까요?', cards: save.pets.map((p, i) => ({
       id: `pet${i}`, title: p.name + (i === save.active ? ' · 지금 함께' : ''),
-      text: `${SPECIES[p.species].role} · 이긴 싸움 ${p.wins}번\n${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
+      text: `${formOf(p)?.name || SPECIES[p.species].role} · 이긴 싸움 ${p.wins}번\n${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
       do: () => { save.active = i; this.keep(); back() },
     })), buttons: [{ text: '그대로 가기', plain: true, do: back }] })
   },
@@ -137,7 +138,10 @@ const game = {
 
   async begin(button, purpose) {
     button.disabled = true
-    button.textContent = '준비하는 중'
+    // Says what it is waiting for: a page that only says "wait" looks broken on a slow line.
+    const STEPS = { motion: '움직임 센서를 허용해 주세요', engine: 'AR 준비물을 받는 중', camera: '카메라를 허용해 주세요', monster: '몬스터를 깨우는 중' }
+    const step = (name) => { button.textContent = STEPS[name]; clearTimeout(this.slowly); this.slowly = setTimeout(() => { if (button.isConnected && (name === 'engine' || name === 'monster')) button.textContent = `${STEPS[name]} · 조금만 더요` }, 9000) }
+    step('motion')
     try { navigator.storage?.persist?.().catch(() => {}) } catch { /* only a wish */ }
     try {
       // Both must be asked for inside the tap, before anything is awaited.
@@ -151,6 +155,7 @@ const game = {
         onReady: (world) => {
           this.stage = new Stage(world, this.save.light)
           this.effects = new Effects(this.stage.world)
+          step('monster')
           this.loading.then(() => {
             this.hud.sheet(null)
             this.hud.show(true)
@@ -160,6 +165,7 @@ const game = {
         onFrame: (dt) => this.frame(dt),
         onTracking: (status) => { this.tracking = status },
         onError: (error) => this.fail(error),
+        onStep: step,
       })
     } catch (error) { this.fail(error) }
   },
@@ -196,7 +202,7 @@ const game = {
     const { stage, pet } = this
     const { species, variant } = this.nextOne()
     const beast = purpose === 'fight' ? new Beast(species, this.models[species], { variant }) : null
-    const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet) })
+    const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet), form: pet.form })
     for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
     beast?.wearPlates({ head: 1, left: 1, right: 1 })
     stage.renderer.compile(stage.scene, stage.camera)
@@ -310,6 +316,7 @@ const game = {
   lessons(pets) {
     const [pet, ...others] = pets.filter(Boolean)
     if (!pet) return !this.stage ? this.home() : this.pet ? this.after() : this.find()
+    if (ripe(pet)) return this.ripen(pet, () => this.lessons(pets))
     const next = () => {
       if (pet.more > 0 && pet.tricks.length < SLOTS) { pet.more--; pet.offered = offer(pet); this.keep(); return this.lessons(pets) }
       delete pet.offered; delete pet.more; this.keep(); this.lessons(others)
@@ -319,6 +326,29 @@ const game = {
       cards: pet.offered.map((t, i) => ({ id: `trick${i}`, title: TRICKS[t].name, text: about(t, pet.species), do: () => {
         if (pet.tricks.length < SLOTS) { learn(pet, t); play('chirp'); return next() }
         this.forget(pet, t, next)
+      } })) })
+  },
+
+  // Once in its life a pet grows, in one of two ways. In the room the player sees it happen.
+  ripen(pet, next) {
+    const { hud, effects, stage } = this
+    hud.sheet({ solid: !stage, title: `${withEnd(pet.name, '이', '가')} 자랄 때가 됐어요`, big: '생김새와 기술이 달라져요. 한 번 고르면 바꿀 수 없어요.',
+      cards: Object.entries(SPECIES[pet.species].forms).map(([id, f]) => ({ id: `form-${id}`, title: f.name, text: f.text, do: () => {
+        pet.form = id
+        this.keep()
+        play('bond')
+        const body = pet === this.fighter && this.mode?.petBeast
+        if (!body) return next()
+        hud.sheet(null)
+        hud.hold(0)
+        hud.crosshair('off')
+        hud.call(f.name, '', 'good', 2.4)
+        body.grow(id)
+        body.sizeAim = bodySize(pet)
+        const at = { x: body.root.position.x, y: 0.5, z: body.root.position.z }
+        effects.ring(at, body.glowColour, 1.4)
+        effects.burst(at, { count: 60, colour: body.glowColour, speed: 1.6, size: 0.06, life: 1.1, fall: -0.2 })
+        this.scene = { left: 3, at, next }
       } })) })
   },
 
@@ -358,6 +388,11 @@ const game = {
     hud.update(dt)
     if (this.waiting && dt > 0) { this.waiting = false; hud.waiting(false) } // the camera is back
     hud.lost((body.away || body.resting) && ['fight', 'bond', 'care'].includes(this.state), body.resting && !body.away)
+    if (this.scene) {
+      const { at, next } = this.scene
+      hud.arrow(stage.onScreen(at, 0.4))
+      if ((this.scene.left -= dt) <= 0) { this.scene = null; hud.arrow(null); next() }
+    }
     if (this.state === 'find') this.updateFind(dt)
     else if (this.mode) this.mode.update(dt)
     else this.effects.update(dt, null, body)

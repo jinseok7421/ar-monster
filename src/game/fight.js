@@ -77,6 +77,8 @@ export class Fight {
     this.tricks = new Set(pet?.tricks || [])
     this.heat = 0 // seconds during which a bite makes shots hurt more
     this.scent = 0
+    this.burn = 0 // seconds the monster still burns
+    this.burnWait = 0
     this.blind = 0 // seconds during which the monster cannot see the player
     this.ghost = { x: 0, y: 1.28, z: 0 } // where it believes them to be
     this.started = false
@@ -119,6 +121,8 @@ export class Fight {
     this.slow = Math.max(0, this.slow - dt)
     this.heat = Math.max(0, this.heat - dt)
     this.blind = Math.max(0, this.blind - dt)
+    if (this.burn > 0) this.smoulder(dt)
+    if (this.result) return // the fire was the last of it
     const step = this.slow > 0 ? dt * RULES.focusSlow : dt
     this.time += step
     this.updateRocks(step, me)
@@ -339,13 +343,13 @@ export class Fight {
   shoot(origin, dir) {
     if (this.result || this.shotWait > 0 || this.foe.act === 'appear') return null
     if (this.energy < 1) { this.emit('empty'); return null }
-    this.energy--
+    if (!this.boundless) this.energy--
     this.energyWait = RULES.energyRest
     this.shotWait = RULES.shotGap
     this.noise = true
     this.stats.shots++
     const strong = this.focus > 0
-    if (strong) this.focus--
+    if (strong && !this.boundless) this.focus--
     const at = (t) => ({ x: origin.x + dir.x * t, y: origin.y + dir.y * t, z: origin.z + dir.z * t })
 
     let best = { t: 7, part: 'miss' }
@@ -375,7 +379,7 @@ export class Fight {
   wound(hit) {
     const f = this.foe
     const power = (hit.strong ? RULES.focusPower : 1) * (this.heat > 0 ? 1.4 : 1) * (this.blind > 0 ? 1.5 : 1) * this.power
-    if (hit.strong && this.tricks.has('rhythm')) { this.pet.slamWait -= 2.5; this.pet.tauntWait -= 2.5 }
+    if (hit.strong && this.tricks.has('rhythm')) { this.pet.slamWait -= 2.5; if (!this.boundless) this.pet.tauntWait -= 2.5 } // or the light would never end
     if (hit.part === 'plate' && f.plates[hit.plate] > 0) {
       this.stats.plate++
       f.plates[hit.plate] -= RULES.plateDamage * power
@@ -390,6 +394,7 @@ export class Fight {
     const worn = this.level > 1 && hit.part === 'body' ? ORDER.filter((p) => f.plates[p] > 0).length : 0
     this.damage(RULES.damage[hit.part] * power * (1 - worn * 0.2), hit)
     if (hit.part === 'core') {
+      if (this.burn > 0) this.burn = Math.min(8, this.burn + 0.7)
       if (this.tricks.has('scent') && ++this.scent >= 3) { this.scent = 0; if (this.pet.act === 'follow') this.nip(3) }
       f.poise += RULES.poiseCore * power
       if (f.poise >= RULES.poise) this.stagger(RULES.stagger)
@@ -480,6 +485,13 @@ export class Fight {
     } else if (p.act === 'taunt') {
       run(side(2.75, 1.0), 3.2)
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 7)
+      if (p.form === 'wall' && !p.parried && this.meetsWall()) {
+        p.parried = true; f.phase = 'open'
+        const healed = this.hearts < this.heartsMax && (p.healed = (p.healed || 0) + 1) <= 2
+        if (healed) this.hearts++
+        this.stagger(3.2)
+        this.emit('petWall', { healed })
+      }
       if (p.t > (p.tauntTime || 4.2)) { p.act = 'follow'; p.t = 0 }
     } else if (p.act === 'blind') { // its chest flares up right in the monster's face
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
@@ -500,9 +512,11 @@ export class Fight {
       if (p.t < 1) run(back, 3.6)
       else if (run(f, 5) || dist(p, f) < 0.6) {
         const at = toRoom(f, { x: 0, y: 0.45, z: 0 }), off = f.phase === 'open' || f.act === 'stagger' || this.target(me) !== me
-        this.emit('petBite', { off, at })
-        p.act = 'follow'; p.t = 0
-        this.nip(((p.slam || 8) * 0.7 * (off ? 3 : 1) * (p.force || 1)) / (p.nip || 2))
+        this.emit('petBite', { off, at, first: p.bites === (p.form === 'thorn' ? 3 : 1) })
+        p.bites--
+        if (p.bites > 0) p.t = 0.62 // lets go and is at it again
+        else { p.act = 'follow'; p.t = 0 }
+        this.nip(((p.slam || 8) * (p.form === 'thorn' ? 0.4 : 0.7) * (off ? 3 : 1) * (p.force || 1)) / (p.nip || 2))
       }
     } else if (p.act === 'slam') {
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
@@ -513,6 +527,7 @@ export class Fight {
         const winding = this.winding
         this.emit('petSlam', { broke: winding, at: toRoom(f, { x: 0, y: 0.45, z: 0 }) })
         this.damage((p.slam || 8) * (p.force || 1), { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: winding })
+        if (p.form === 'ember') { this.burn = 5; this.emit('burn') }
         if (winding) this.stagger(RULES.stagger)
         else { f.poise += 35; if (f.poise >= RULES.poise) this.stagger(RULES.stagger) }
         p.act = 'follow'; p.t = 0
@@ -520,11 +535,32 @@ export class Fight {
     }
   }
 
+  // While the monster is blind, a pet grown by the moon keeps the player's shots from running out.
+  get boundless() { return this.pet?.form === 'moon' && this.blind > 0 }
+
+  // Does what the monster is doing just now end at the pet that dares it?
+  meetsWall() {
+    const f = this.foe
+    if (f.act === 'charge') return f.phase === 'run' && f.data.atPet && dist(this.pet, f) < 0.65
+    return f.phase === 'warn' && this.winding && f.length - f.t < 0.12
+  }
+
+  // Fire eats at the monster and melts whatever armour is worn thinnest.
+  smoulder(dt) {
+    const f = this.foe
+    this.burn = Math.max(0, this.burn - dt)
+    if ((this.burnWait -= dt) > 0) return
+    this.burnWait = 0.5
+    const at = toRoom(f, { x: 0, y: 0.45, z: 0 }), worn = ORDER.filter((q) => f.plates[q] > 0).sort((a, b) => f.plates[a] - f.plates[b])[0]
+    if (worn && (f.plates[worn] -= this.plateMax * 0.05) <= 0.01) this.breakPlate(worn, at)
+    this.damage((this.pet?.slam || 8) * 0.11, { part: 'fire', at, strong: false })
+  }
+
   // The first skill: `taunt` or `blind`.
   petTaunt() {
     const p = this.pet
     if (!p || p.act !== 'follow' || p.tauntWait > 0 || this.result) return false
-    p.act = p.skills[0]; p.t = 0; p.tauntWait = p.tauntEvery || 13
+    p.act = p.skills[0]; p.t = 0; p.tauntWait = p.tauntEvery = 13; p.parried = false
     this.emit(p.act === 'blind' ? 'petGlow' : 'petTaunt'); return true
   }
 
@@ -532,6 +568,7 @@ export class Fight {
   petSlam(force = 1) {
     const p = this.pet
     if (!p || (p.act !== 'follow' && force === 1) || p.slamWait > 0 || this.result) return false
+    p.bites = p.form === 'thorn' ? 3 : 1
     p.act = p.skills[1]; p.t = 0; p.force = force; p.slamWait = p.slamEvery || 11
     this.emit(p.act === 'ambush' ? 'petHide' : 'petCharge'); return true
   }

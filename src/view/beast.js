@@ -33,7 +33,6 @@ function crystal(r, h) {
   return mergeGeometries([g, tip])
 }
 
-
 function rock(radius, seed, squash = 1) {
   const rand = random(seed)
   const g = new THREE.IcosahedronGeometry(radius, 2)
@@ -79,7 +78,7 @@ function simpleBody(kind) {
 }
 
 export class Beast {
-  constructor(species, model, { variant = 0, scale = 1 } = {}) {
+  constructor(species, model, { variant = 0, scale = 1, form = null } = {}) {
     const kind = SPECIES[species]
     this.kind = kind
     this.root = new THREE.Group()
@@ -135,6 +134,9 @@ export class Beast {
     this.flash = 0
     this.coreFlash = 0
     this.time = 0
+    this.coreSize = 1
+    this.extras = []
+    if (form) this.grow(form, true)
   }
 
   // Fix something made in the creature's own space onto a joint, so it follows the movement.
@@ -201,6 +203,32 @@ export class Beast {
     }
   }
 
+  // What a grown pet wears: stone, crystals or thorns. They come out of the body within a second unless `at once`.
+  grow(form, atOnce = false) {
+    const f = this.kind.forms?.[form]
+    if (!f || this.form) return
+    this.form = form
+    this.coreAim = f.core || 1
+    if (f.tint) for (const { material } of this.skins) material.color.multiply(new THREE.Color(f.tint))
+    const stone = stoneMaterial(this.stone), thorn = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.stone).multiplyScalar(0.42), roughness: 0.55, flatShading: true })
+    const gem = this.coreMaterial.clone()
+    gem.color.multiplyScalar(0.75)
+    gem.emissiveIntensity = 0.32
+    const put = (list, make) => (list || []).forEach(([joint, x, y, z, r, h, rx, rz], i) => {
+      const m = make(r, h, i)
+      m.castShadow = true
+      m.rotation.set(rx, 0, rz)
+      this.pin(m, joint, x, y, z)
+      m.scale.setScalar(atOnce ? 1 : 0.001)
+      this.extras.push(m)
+    })
+    put(f.slabs, (r, flat, i) => new THREE.Mesh(rock(r, i * 17 + 3, flat), stone))
+    put(f.shards, (r, h) => new THREE.Mesh(crystal(r, h).translate(0, h * 0.34, 0), gem))
+    put(f.thorns, (r, h) => new THREE.Mesh(new THREE.ConeGeometry(r, h, 5).translate(0, h * 0.4, 0), thorn))
+    for (const m of this.extras) this.cutAtFloor(m)
+    if (atOnce) this.coreSize = this.coreAim
+  }
+
   crack(plates) {
     for (const [name, p] of Object.entries(this.plates)) {
       const left = plates[name] / p.full
@@ -227,6 +255,7 @@ export class Beast {
 
   update(dt, state, look) {
     this.time += dt
+    if (this.sizeAim) this.root.scale.setScalar(this.root.scale.x + (this.sizeAim - this.root.scale.x) * Math.min(1, dt * 2.5))
     this.root.position.set(state.x, 0, state.z)
     this.root.rotation.y = state.yaw
     this.motion.update(dt, state, look)
@@ -241,11 +270,13 @@ export class Beast {
     const seen = this.gone.value < 0.5
     this.core.visible = seen
     for (const p of Object.values(this.plates)) p.group.visible = seen
+    for (const m of this.extras) { m.visible = seen; if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 0.9)) }
+    if (this.form) this.coreSize += (this.coreAim - this.coreSize) * Math.min(1, dt * 2)
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))
     this.coreMaterial.emissiveIntensity = (state.calm ? 0.25 : 0.45) + beat * (open ? 0.75 : 0.3) + this.coreFlash * 4 + flare * flare * 5
     this.halo.material.opacity = (state.calm ? 0.12 : 0.3) + beat * (open ? 0.45 : 0.12) + this.coreFlash * 0.4 + flare * 0.5
-    this.core.scale.setScalar(this.bare * (1 + this.coreFlash * 0.35 + flare * flare * 0.9))
-for (const { material, flash } of this.skins) {
+    this.core.scale.setScalar(this.bare * this.coreSize * (1 + this.coreFlash * 0.35 + flare * flare * 0.9))
+    for (const { material, flash } of this.skins) {
       flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
       if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)
     }

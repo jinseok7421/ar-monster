@@ -39,7 +39,7 @@ export class FightMode {
     game.stage.world.add(this.beast.root)
     if (pet) {
       this.petInfo = pet
-      this.petBeast = ready?.petBeast || new Beast(pet.species, game.models[pet.species], { variant: pet.variant, scale: bodySize(pet) })
+      this.petBeast = ready?.petBeast || new Beast(pet.species, game.models[pet.species], { variant: pet.variant, scale: bodySize(pet), form: pet.form })
       game.stage.world.add(this.petBeast.root)
     }
     game.effects.openHole(anchor)
@@ -123,6 +123,7 @@ export class FightMode {
       case 'rockBreak': play('rockBreak', e.at); effects.burst(e.at, { count: 22, colour: 0xa79c8e, speed: 1.5, size: 0.06 }); hud.mark(...PARTS.rock); break
       case 'shot': if (e.hit.part === 'miss') break; if (e.hit.part !== 'rock') { const [word, colour] = PARTS[e.hit.part]; if (word) hud.mark(word, colour) } break
       case 'wound':
+        if (e.part === 'fire') { effects.burst(e.at, { count: 12, colour: 0xff7a2a, speed: 1.2, size: 0.05, life: 0.6, fall: -0.6 }); break }
         this.beast.hit(e.part, e.strong)
         if (e.part === 'core') effects.burst(e.at, { count: 24, colour: 0xffa63d, speed: 2.1, size: 0.055 })
         else effects.burst(e.at, e.part === 'plate' ? { count: 9, colour: 0xd6cdbd, speed: 1.3, size: 0.03, life: 0.3 } : { count: 10, colour: 0xffe0b0, speed: 1.1, size: 0.035, life: 0.35 })
@@ -153,9 +154,11 @@ export class FightMode {
       case 'turn': hud.call('또 돌진!', '한 번 더 비켜요', 'warn', 1.2); play('skid', here); effects.dust(here, 14); break
       case 'petTaunt': play('snarl', { ...fight.pet, y: 0.3 }); hud.call(this.petInfo.name, '시선을 끌고 있어요', 'good'); break
       case 'petGlow': play('chirp', { ...fight.pet, y: 0.4 }); break
-      case 'petFlash': { const p = { ...fight.pet, y: 0.45 }; play('burst', p); hud.white(0.35); effects.burst(p, { count: 40, colour: this.petBeast.glowColour, speed: 2.6, size: 0.06, life: 0.6 }); effects.ring(here, this.petBeast.glowColour, 1.3); hud.call('눈이 멀었다!', '지금 마음껏 쏴요', 'good', 1.6); break }
+      case 'petFlash': { const p = { ...fight.pet, y: 0.45 }; play('burst', p); hud.white(0.35); effects.burst(p, { count: 40, colour: this.petBeast.glowColour, speed: 2.6, size: 0.06, life: 0.6 }); effects.ring(here, this.petBeast.glowColour, 1.3); hud.call('눈이 멀었다!', fight.boundless ? '총알이 줄지 않아요' : '지금 마음껏 쏴요', 'good', 1.6); break }
       case 'petHide': play('fade', { ...fight.pet, y: 0.4 }); effects.dust(fight.pet, 6, 0.1); break
-      case 'petBite': play('roar', here); play('thud', here); effects.dust(here, 16); effects.ring(here, this.petBeast.glowColour); hud.call(e.off ? '빈틈을 물었다!' : '물었다', e.off ? '세 배로 아파요' : '', 'good', 1); break
+      case 'petBite': play('roar', here); play('thud', here); effects.dust(here, 16); effects.ring(here, this.petBeast.glowColour); if (e.first) hud.call(e.off ? '빈틈을 물었다!' : '물었다', e.off ? '세 배로 아파요' : '', 'good', 1); break
+      case 'petWall': play('thud', here); play('crack', { ...fight.pet, y: 0.4 }); effects.dust(fight.pet, 24); effects.ring(fight.pet, 0xd6cdbd, 1.2); hud.call('부딪혔다!', e.healed ? '하트가 하나 돌아왔어요' : '지금 쏴요', 'good', 1.5); break
+      case 'burn': play('burst', here); effects.burst(here, { count: 46, colour: 0xff7a2a, speed: 2, size: 0.07, life: 0.8, fall: -0.4 }); break
       case 'petCharge': play('charge', { ...fight.pet, y: 0.3 }); break
       case 'petSlam': play('thud', here); effects.dust(here, 22); effects.ring(here, 0xffc070); if (e.broke) hud.call('끊었다!', '공격이 멈췄어요', 'good'); break
       case 'won':
