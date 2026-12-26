@@ -1,6 +1,5 @@
 // Time with the pet between fights. It lives on the real floor: a touch on the floor calls it there,
 // rubbing it on the screen strokes it, and things thrown to it really land in the room.
-import * as THREE from 'three'
 import { angleTo, clamp, dist, turn, wrap } from '../game/math.js'
 import { play } from '../view/sound.js'
 
@@ -39,12 +38,7 @@ export class CareMode {
 
   // ---- what the player does ---------------------------------------------------
 
-  // A point on the screen as a line into the room.
-  line(e) {
-    const { stage, body } = this.game
-    const v = new THREE.Vector3((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, 0.5).unproject(stage.camera).sub(stage.phone()).normalize()
-    return { from: body, dir: v }
-  }
+  line(e) { return { from: this.game.body, dir: this.game.stage.through(e.clientX, e.clientY) } }
 
   // How far the finger is from the pet, in metres, at the pet's distance.
   gap(e) {
@@ -55,14 +49,17 @@ export class CareMode {
   }
 
   stroke(e) {
+    const moved = this.finger ? Math.hypot(e.clientX - this.finger.x, e.clientY - this.finger.y) : 0
+    this.finger = { x: e.clientX, y: e.clientY }
     if (!this.game.body.steady || this.gap(e) > 0.42 * this.beast.root.scale.x) return
     if (this.thing && this.thing.state !== 'rest') return
-    this.rub = Math.min(1.2, this.rub + Math.hypot(e.movementX || 4, e.movementY || 0) / 130)
+    this.rub = Math.min(1.2, this.rub + Math.min(moved, 60) / 130)
     if (this.rub > 0.35 && this.at.act !== 'stroked') { this.act('stroked', 3); play('purr', { ...this.at, y: 0.3 }) }
     this.strokedAt = this.time
   }
 
   tap(e) {
+    this.finger = null
     if (!e || !this.game.body.steady || this.thing) return
     if (this.gap(e) < 0.4 * this.beast.root.scale.x) return // a touch on the pet itself: the stroking takes care of it
     const { from, dir } = this.line(e)

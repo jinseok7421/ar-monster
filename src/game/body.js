@@ -12,6 +12,11 @@ export class Body {
     this.shift = { x: 0, z: 0 } // where the room now lies in the engine's space
     this.stand = 1.4
     this.duck = 0
+    this.usual = 1.4 // height at which the phone is mostly held
+    this.pace = 0 // metres per second, without the trembling of a hand
+    this.look = { x: 0, y: 0, z: -1 } // set by the stage
+    this.trail = []
+    this.time = 0
     this.steady = false // false: hold the fight still
     this.away = true // true: long enough without a place to tell the player
     this.jumps = 0
@@ -43,6 +48,8 @@ export class Body {
         // Height is left alone (the engine keeps the floor at 0), but a jump up or down is no crouch.
         this.shift.x += dx; this.shift.z += dz
         this.stand += dy
+        this.usual += dy
+        this.trail.length = 0
         if (jump) this.jumps++
       }
     }
@@ -55,6 +62,18 @@ export class Body {
     const rate = this.y > this.stand ? 5 : 0.12
     this.stand += (this.y - this.stand) * clamp(rate * dt, 0, 1)
     this.duck = Math.max(0, this.stand - this.y)
+    this.usual += (this.y - this.usual) * clamp(0.45 * dt, 0, 1)
+    this.measurePace(dt)
   }
 
+  // Net movement of a smoothed path over the last half second: trembling cancels out, a step does not.
+  measurePace(dt) {
+    this.time += dt
+    const { trail } = this, last = trail.at(-1) || this, k = 1 - Math.exp(-dt * 9)
+    trail.push({ t: this.time, x: last.x + (this.x - last.x) * k, y: last.y + (this.y - last.y) * k, z: last.z + (this.z - last.z) * k })
+    while (this.time - trail[0].t > 0.5) trail.shift()
+    const a = trail[0], b = trail.at(-1), span = b.t - a.t
+    this.settled = span > 0.2 // enough of a path to judge by
+    this.pace = this.settled ? Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / span : 0
+  }
 }

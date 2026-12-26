@@ -58,6 +58,14 @@ export class Stage {
     return { x: body.x + d.x * t, z: body.z + d.z * t, distance: Math.hypot(d.x, d.z) * t }
   }
 
+  // The line from the eye through a point of the page, as a direction in the room.
+  through(clientX, clientY) {
+    const { camera } = this, box = this.renderer.domElement.getBoundingClientRect()
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert() // the AR engine sets only the first of the two
+    const v = new THREE.Vector3(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2, 0.5)
+    return v.unproject(camera).sub(this.phone()).normalize()
+  }
+
   // Screen position of a point in the room: -1..1, and whether it is in view.
   onScreen(p, y = 0.4) {
     const v = new THREE.Vector3(p.x + this.world.position.x, y, p.z + this.world.position.z).project(this.camera)

@@ -33,6 +33,8 @@ const game = {
   // ---- before the room --------------------------------------------------------
   home() {
     const { hud, save, pet } = this
+    const waiting = save.pets.filter((p) => p.offered?.length)
+    if (waiting.length) return this.lessons(waiting) // left before choosing
     hud.sheet(pet ? {
       title: `${withEnd(pet.name, '이', '가')} 기다려요`,
       big: this.nextFoe(),
@@ -43,11 +45,11 @@ const game = {
         ...(save.pets.length > 1 ? [{ text: '함께 갈 펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.home()) }] : []),
       ],
       extra: save.last && { text: '지난번 기록 보기', quiet: true, do: () => this.info() },
-      small: '바닥을 치우고, 뛰지 말고, 발밑을 살피면서 하세요. 카메라 영상은 폰 밖으로 나가지 않아요.',
+      small: '일어서서 시작해야 크기가 맞아요. 바닥을 치우고, 뛰지 말고, 발밑을 살피면서 하세요. 카메라 영상은 폰 밖으로 나가지 않아요.',
     } : {
       title: '내 방 바닥에서 무언가 올라옵니다',
       big: '폰을 들고 직접 피하면서 싸우세요. 이기면 내 편이 될 수도 있어요.',
-      text: '두세 걸음 움직일 수 있게 바닥을 치워 주세요. 뛰지 말고, 발밑을 살피면서 하세요.',
+      text: '일어서서 시작하세요. 두세 걸음 움직일 수 있게 바닥을 치워 주세요. 뛰지 말고, 발밑을 살피면서 하세요.',
       buttons: [{ text: '시작', id: 'go', do: (b) => this.begin(b, 'fight') }],
       extra: save.last && { text: '지난번 기록 보기', quiet: true, do: () => this.info() },
       small: '카메라 영상은 폰 밖으로 나가지 않아요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
@@ -211,8 +213,8 @@ const game = {
       return
     }
     save.wins++
-    if (this.pet) this.pet.wins++
     this.fighter = this.pet // whoever fought may learn something afterwards
+    if (this.fighter) this.teach(this.fighter, 1)
     store(save)
     this.state = 'bond'
     const { beast, petBeast } = mode, chance = fight.bondChance(save.failed)
@@ -235,6 +237,7 @@ const game = {
     save.level = Math.max(save.level, last.level + 1)
     delete save.next
     const pet = { species: last.species, variant: last.variant, name: SPECIES[last.species].variants[last.variant].name, met: Date.now(), tricks: [SPECIES[last.species].variants[last.variant].native], wins: 0, mood: 0 }
+    this.teach(pet, 0)
     save.pets.push(pet) // whoever came along so far stays at the player's side
     store(save)
     let field
@@ -242,15 +245,16 @@ const game = {
       buttons: [{ text: '이 이름으로', id: 'named', do: () => { pet.name = field.value.trim() || pet.name; store(save); this.lessons([this.fighter, pet]) } }] })
   },
 
+  // The choice is dealt at once and kept, so leaving the page neither loses it nor deals a new one.
+  teach(pet, wins) { pet.wins += wins; pet.offered = offer(pet) },
+
   // One lesson each, then on to what comes next.
   lessons(pets) {
     const [pet, ...others] = pets.filter(Boolean)
-    if (!pet) return this.pet ? this.after() : this.find()
+    if (!pet) return !this.stage ? this.home() : this.pet ? this.after() : this.find()
     const next = () => { delete pet.offered; this.keep(); this.lessons(others) }
-    pet.offered ||= offer(pet) // kept, so that leaving and coming back does not deal new ones
-    this.keep()
-    if (!pet.offered.length) return next()
-    this.hud.sheet({ title: `${withEnd(pet.name, '이', '가')} 하나를 배워요`, big: '배운 것끼리 이어지면 싸우는 법이 달라져요.',
+    if (!pet.offered?.length) return next()
+    this.hud.sheet({ solid: !this.stage, title: `${withEnd(pet.name, '이', '가')} 하나를 배워요`, big: '배운 것끼리 이어지면 싸우는 법이 달라져요.',
       cards: pet.offered.map((t, i) => ({ id: `trick${i}`, title: TRICKS[t].name, text: TRICKS[t].text, do: () => {
         if (pet.tricks.length < SLOTS) { learn(pet, t); play('chirp'); return next() }
         this.forget(pet, t, next)
@@ -258,7 +262,7 @@ const game = {
   },
 
   forget(pet, trick, next) {
-    this.hud.sheet({ title: '무엇을 잊을까요?', big: `새로 배울 것: ${TRICKS[trick].name}. ${TRICKS[trick].text}`,
+    this.hud.sheet({ solid: !this.stage, title: '무엇을 잊을까요?', big: `새로 배울 것: ${TRICKS[trick].name}. ${TRICKS[trick].text}`,
       cards: pet.tricks.map((t, i) => ({ id: `forget${i}`, title: TRICKS[t].name, text: TRICKS[t].text, do: () => { learn(pet, trick, t); play('chirp'); next() } })),
       buttons: [{ text: '배우지 않고 그대로 두기', plain: true, do: next }] })
   },
@@ -287,7 +291,9 @@ const game = {
     if (dt > 0) { this.stats.frames++; this.stats.time += dt; if (dt > 1 / 24) this.stats.slow++ }
     body.update(dt, stage.phone(), this.tracking === 'NORMAL')
     stage.follow(body)
-    listen(body, stage.look())
+    const d = stage.look()
+    Object.assign(body.look, { x: d.x, y: d.y, z: d.z })
+    listen(body, d)
     hud.update(dt)
     hud.lost(body.away && ['fight', 'bond', 'care'].includes(this.state))
     if (this.state === 'find') this.updateFind(dt)
@@ -305,7 +311,7 @@ const game = {
 window.__game = game
 game.save.pets.forEach(normal)
 // Fetched while the first page is read, so that the tap leads straight into the room.
-game.loading = Promise.all(Object.keys(SPECIES).map(async (s) => { game.models[s] = await loadModel(s) }))
+game.loading = Promise.all(['bau'].map(async (s) => { game.models[s] = await loadModel(s) }))
 document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) game.tap(e) })
 document.getElementById('taunt').addEventListener('pointerdown', () => { if (!game.mode?.fight?.petTaunt()) play('empty') })
 document.getElementById('slam').addEventListener('pointerdown', () => { if (!game.mode?.fight?.petSlam()) play('empty') })

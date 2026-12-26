@@ -12,8 +12,6 @@ export class BondMode {
     this.at = { x: foe.x, z: foe.z, yaw: foe.yaw, speed: 0, act: 'down', phase: '', t: 0, length: 3, calm: true }
     this.held = 0
     this.done = 0
-    this.trail = []
-    this.time = 0
     this.end = null
     game.hud.crosshair('hold')
   }
@@ -27,7 +25,8 @@ export class BondMode {
       at.speed = Math.abs(wrap(to - at.yaw)) > 0.15 ? 0.35 : 0
       at.yaw = turn(at.yaw, to, dt * 1.3)
     } else at.speed = 0
-    if (!body.steady) { this.trail.length = 0; hud.arrow(null) } else if (!this.end) this.reach(dt)
+    if (!body.steady) hud.arrow(null)
+    else if (!this.end) this.reach(dt)
     else this.finish(dt)
     if (this.beast) beast.update(body.steady ? dt : 0, at, this.end === 'fled' ? null : body)
     if (this.petBeast) { this.pet.t += dt; this.petBeast.update(body.steady ? dt : 0, this.pet, at) }
@@ -35,25 +34,13 @@ export class BondMode {
     stage.lightAt(at)
   }
 
-  // Metres per second over the last half second, from a smoothed path: a trembling hand and a
-  // trembling position cancel out, a real step does not.
-  pace(dt, body) {
-    this.time += dt
-    const last = this.trail.at(-1) || body, k = 1 - Math.exp(-dt * 9)
-    this.trail.push({ t: this.time, x: last.x + (body.x - last.x) * k, y: last.y + (body.y - last.y) * k, z: last.z + (body.z - last.z) * k })
-    while (this.time - this.trail[0].t > 0.5) this.trail.shift()
-    const a = this.trail[0], b = this.trail.at(-1), span = b.t - a.t
-    return span > 0.2 ? Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / span : 1
-  }
-
   reach(dt) {
     const { at, game } = this
     const { body, hud, stage, effects } = game
-    const speed = this.pace(dt, body)
     const d = stage.look()
     const near = dist(body, at) < BOND.near
     const facing = Math.abs(wrap(Math.atan2(d.x, d.z) - angleTo(body, at))) < BOND.facing && d.y < -0.15
-    const still = speed < BOND.still
+    const still = body.settled && body.pace < BOND.still
     hud.arrow(near ? null : stage.onScreen(at))
     if (!near) hud.guide('천천히 다가가세요', `한 걸음 앞까지 · 따라올 확률 ${Math.round(this.chance * 100)}%`)
     else if (!facing) hud.guide('얼굴을 비춰 주세요', '')

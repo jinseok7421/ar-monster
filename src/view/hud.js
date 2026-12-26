@@ -44,6 +44,7 @@ export class Hud {
     }
     for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); e.onclick = () => b.do(e); if (b.id) e.id = b.id }
     if (parts.small) add('small', parts.small)
+    s.scrollTop = 0
     return s
   }
 

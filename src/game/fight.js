@@ -2,6 +2,7 @@
 // so the same code runs on the phone and against simulated players in the tests.
 import { angleTo, clamp, dist, random, rayBall, toRoom, turn, wrap } from './math.js'
 import { SPECIES } from './species.js'
+import { ATTACKS } from './attacks.js'
 
 export const RULES = {
   hearts: 5,
@@ -42,8 +43,10 @@ export class Fight {
     this.slow = 0
     this.stats = { shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
     // Later monsters are not much bigger, they are fiercer: long fights only tire the arm.
-    const toughness = level === 1 ? 0.86 : 1 + 0.75 * (1 - Math.exp(-(level - 1) / 3.5))
+    const toughness = level === 1 ? 0.86 : 1 + 1.3 * (1 - Math.exp(-(level - 1) / 5))
     this.temper = Math.min(0.92, 0.5 + (level - 1) * 0.06) // share of health below which it is angry
+    this.rest = Math.max(0.3, 1 - (level - 1) * 0.12) // pauses between attacks
+    this.patience = level < 4 ? Infinity : Math.max(20, 50 - level * 4) // seconds before it loses its temper anyway
     this.haste = level === 1 ? 1.15 : Math.max(0.72, 1 - (level - 1) * 0.08) // warning times shrink with level
     const hp = this.kind.hp * toughness * (this.habit.hp || 1), armour = this.kind.armour * toughness * (this.habit.armour || 1)
     this.foe = {
@@ -79,7 +82,7 @@ export class Fight {
     this.emit('act', { act, phase, length })
   }
 
-  get angry() { return this.foe.hp < this.foe.hpMax * this.temper }
+  get angry() { return this.foe.hp < this.foe.hpMax * this.temper || this.time > this.patience }
   warnScale() { return this.haste * (this.angry ? 0.88 : 1) }
   // What the monster is paying attention to.
   target(me) { return this.pet && this.pet.act === 'taunt' ? this.pet : me }
@@ -121,18 +124,19 @@ export class Fight {
     switch (f.act) {
       case 'appear':
         f.yaw = turn(f.yaw, angleTo(f, me), dt * 3)
-        if (done) this.go('circle', 1.2)
+        if (done) this.go('circle', 1.2 * this.rest)
         break
       case 'circle': this.circle(dt, me, target, done); break
       case 'charge': this.charge(dt, me, target, done); break
       case 'sweep': this.sweep(dt, me, target, done); break
       case 'rocks': this.throwRocks(dt, me, target, done); break
+      case 'flash': case 'wave': case 'hush': ATTACKS[f.act].update(this, dt, me, target, done); break
       case 'hop':
         this.walk(dt, f.data.to, 2.6)
-        if (done) this.go('circle', 0.7)
+        if (done) this.go('circle', 0.7 * this.rest)
         break
       case 'stagger':
-        if (done) { f.poise = 0; this.go('circle', 0.9) }
+        if (done) { f.poise = 0; this.go('circle', 0.9 * this.rest) }
         break
     }
   }
@@ -159,7 +163,7 @@ export class Fight {
     const f = this.foe
     if (!this.spot) this.spot = this.chooseSpot(me)
     const far = dist(f, this.spot)
-    this.walk(dt, this.spot, far > 1 ? 1.5 : 0.65)
+    this.walk(dt, this.spot, far > 1 ? 1.5 : 0.65 + (1 - this.rest) * 0.8)
     f.yaw = turn(f.yaw, angleTo(f, target), dt * (target === me ? 2 : 3.2))
     // Standing on top of it is no answer: it hops away.
     this.near = dist(f, me) < 0.75 ? this.near + dt : 0
@@ -180,12 +184,13 @@ export class Fight {
       const options = this.kind.attacks.filter((a) => a !== this.last)
       next = options[Math.floor(this.rand() * options.length)]
       if (this.habit.likes && this.habit.likes !== this.last && this.rand() < 0.4) next = this.habit.likes
-      if (this.angry && this.rand() < 0.45) this.queue.push(next === 'charge' ? 'sweep' : 'charge')
+      if (this.angry && this.rand() < Math.min(0.85, 0.4 + this.level * 0.06)) this.queue.push(this.kind.attacks.includes('charge') ? (next === 'charge' ? 'sweep' : 'charge') : options.find((a) => a !== next))
     }
     this.last = next
     const w = this.warnScale()
     if (next === 'charge') { this.again = this.level > 1 && this.rand() < Math.min(0.7, (this.habit.again || 0) + (this.level - 2) * 0.12); this.go('charge', RULES.charge.aim * w, 'aim') }
     if (next === 'sweep') this.go('sweep', Math.max(1, RULES.sweep.warn * w * (this.habit.sweep || 1)), 'warn')
+    ATTACKS[next]?.start(this, w)
     if (next === 'rocks') this.go('rocks', RULES.rocks.warn * w, 'warn', { left: Math.min(6, (this.angry ? 4 : 3) + (this.level > 4 ? 1 : 0) + (this.habit.rocks || 0)) })
   }
 
@@ -222,7 +227,7 @@ export class Fight {
       }
       if (done && this.again) { this.again = false; this.emit('turn'); this.go('charge', C.aim, 'aim') } // whirls round for a second run
       else if (done) this.go('charge', C.open * this.haste, 'open')
-    } else if (done) this.go('circle', 0.9)
+    } else if (done) this.go('circle', 0.9 * this.rest)
   }
 
   offLane(me) {
@@ -247,14 +252,14 @@ export class Fight {
       if (inReach && me.duck < RULES.duck) this.hurt('sweep')
       else if (inReach) this.dodged(this.time - (f.data.up || -9) < 0.4)
       this.go('sweep', S.open * this.haste, 'open')
-    } else if (done) this.go('circle', 0.8)
+    } else if (done) this.go('circle', 0.8 * this.rest)
   }
 
   throwRocks(dt, me, target, done) {
     const f = this.foe, R = RULES.rocks
     f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
     if (!done) return
-    if (f.phase === 'open') return this.go('circle', 0.8)
+    if (f.phase === 'open') return this.go('circle', 0.8 * this.rest)
     if (f.data.left <= 0) return this.go('rocks', R.open * this.haste, 'open')
     const mouth = toRoom(f, { x: 0, y: 0.5, z: 0.5 })
     this.rocks.push({
@@ -322,6 +327,7 @@ export class Fight {
     this.energy--
     this.energyWait = RULES.energyRest
     this.shotWait = RULES.shotGap
+    this.noise = true
     this.stats.shots++
     const strong = this.focus > 0
     if (strong) this.focus--
@@ -361,8 +367,11 @@ export class Fight {
       return
     }
     if (hit.part === 'plate') hit.part = 'body' // bare skin where the plate used to be
+    if (hit.part === 'core' && !this.coreOpen) hit.part = 'body'
     this.stats[hit.part]++
-    this.damage(RULES.damage[hit.part] * power, hit)
+    // As long as it wears its armour it shrugs off shots at the skin; the weak spot always counts.
+    const worn = this.level > 1 && hit.part === 'body' ? ORDER.filter((p) => f.plates[p] > 0).length : 0
+    this.damage(RULES.damage[hit.part] * power * (1 - worn * 0.2), hit)
     if (hit.part === 'core') {
       if (this.tricks.has('scent') && ++this.scent >= 3) { this.scent = 0; if (this.pet.act === 'follow') this.nip(3) }
       f.poise += RULES.poiseCore * power
@@ -390,6 +399,12 @@ export class Fight {
       else if (worn) this.emit('petTear', { plate: worn })
     }
     this.damage((p.nip || 2) * force, { part: 'body', at, strong: false })
+  }
+
+  // Some hide their weak spot except while they strike or reel.
+  get coreOpen() {
+    const f = this.foe
+    return !this.kind.hidesCore || f.act === 'stagger' || f.phase === 'open' || (f.act === 'flash' && f.phase === 'warn')
   }
 
   damage(amount, hit) {
@@ -451,7 +466,7 @@ export class Fight {
       if (p.t > 0.4) run(f, 3.4) // crouches first, so the player sees it coming
       else p.speed = 0
       if (d < 0.55) {
-        const winding = (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'sweep' && f.phase === 'warn') || (f.act === 'rocks' && f.phase !== 'open')
+        const winding = (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'sweep' && f.phase === 'warn') || (f.act === 'rocks' && f.phase !== 'open') || f.act === 'hush' || (f.act === 'flash' && f.phase === 'warn')
         this.emit('petSlam', { broke: winding, at: toRoom(f, { x: 0, y: 0.45, z: 0 }) })
         this.damage((p.slam || 8) * (p.force || 1), { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: winding })
         if (winding) this.stagger(RULES.stagger)

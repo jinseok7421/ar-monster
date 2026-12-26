@@ -1,0 +1,72 @@
+// Attacks of the forest creature. Each asks the player's body for something the stone one never does:
+// look away, lift the phone, or stand perfectly still.
+import { angleTo, dist, turn, wrap } from './math.js'
+
+export const WAYS = {
+  flash: { warn: 1.7, angle: 0.72, open: 1.5 }, // angle: how far from the light the phone must point
+  wave: { warn: 1.0, speed: 2.1, lift: 0.17, open: 1.2 },
+  hush: { fade: 0.9, length: 3.2, pace: 0.42, open: 2.4 },
+}
+
+// How far the phone points away from the monster, in radians.
+export const aside = (f, me) => (me.look ? Math.abs(wrap(Math.atan2(me.look.x, me.look.z) - angleTo(me, f))) : 0)
+
+export const ATTACKS = {
+  // Its chest flares up. The weak spot lies open the whole time, but whoever still looks at it is blinded.
+  flash: {
+    start(g, w) { g.go('flash', Math.max(1.25, WAYS.flash.warn * w), 'warn') },
+    update(g, dt, me, target, done) {
+      const f = g.foe
+      if (f.phase !== 'warn') { if (done) g.go('circle', 0.6 * g.rest); return }
+      f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
+      if (aside(f, me) < WAYS.flash.angle) f.data.seen = g.time
+      if (!done) return
+      g.emit('flash')
+      if (target === me) {
+        if (aside(f, me) < WAYS.flash.angle) g.hurt('flash')
+        else g.dodged(g.time - (f.data.seen ?? -9) < 0.5)
+      }
+      g.go('flash', WAYS.flash.open * g.haste, 'open')
+    },
+  },
+  // Stamps on the ground: a ring runs outwards along the floor and must pass below the phone.
+  wave: {
+    start(g, w) { g.go('wave', Math.max(0.7, WAYS.wave.warn * w), 'warn') },
+    update(g, dt, me, target, done) {
+      const f = g.foe
+      if (f.phase === 'warn') {
+        f.yaw = turn(f.yaw, angleTo(f, me), dt * 4)
+        f.data.base = Math.min(f.data.base ?? 9, me.usual ?? me.y)
+        if (done) { g.go('wave', 1.7, 'run', { base: f.data.base, low: g.time, reach: 0 }); g.emit('wave', { x: f.x, z: f.z, speed: WAYS.wave.speed }) }
+      } else if (f.phase === 'run') {
+        const d = dist(f, me), before = f.data.reach
+        f.data.reach = f.t * WAYS.wave.speed
+        const up = me.y - f.data.base >= WAYS.wave.lift
+        if (!up) f.data.low = g.time
+        if (before < d && f.data.reach >= d) { if (up) g.dodged(g.time - f.data.low < 0.35); else g.hurt('wave') }
+        if (done) g.go('wave', WAYS.wave.open * g.haste, 'open')
+      } else if (done) g.go('circle', 0.6 * g.rest)
+    },
+  },
+  // Fades from sight and listens. Moving or shooting gives the player away; whoever keeps still
+  // finds it right in front of them, unguarded.
+  hush: {
+    start(g) { g.go('hush', WAYS.hush.fade, 'warn') },
+    update(g, dt, me, target, done) {
+      const f = g.foe, H = WAYS.hush
+      if (f.phase === 'warn') { if (done) { g.noise = false; g.go('hush', H.length, 'listen', { side: g.rand() < 0.5 ? -1 : 1 }) } return }
+      if (f.phase === 'listen') {
+        // Creeps along an arc in front of the player.
+        const a = angleTo(me, f) + f.data.side * dt * 0.35, r = Math.max(1.25, dist(me, f) - dt * 0.25)
+        const to = { x: me.x + Math.sin(a) * r, z: me.z + Math.cos(a) * r }
+        f.speed = Math.min(0.5, dist(f, to) / Math.max(dt, 1e-4))
+        f.x = to.x; f.z = to.z
+        f.yaw = turn(f.yaw, angleTo(f, me), dt * 4)
+        if (target === me && f.t > 0.35 && ((me.pace || 0) > H.pace || g.noise)) { g.hurt('hush'); g.emit('pounce'); return g.go('hop', 0.6, '', { to: g.chooseSpot(me) }) }
+        if (done) { if (target === me) g.dodged(false); g.go('hush', H.open, 'open') }
+        return
+      }
+      if (done) g.go('circle', 0.5 * g.rest)
+    },
+  },
+}
