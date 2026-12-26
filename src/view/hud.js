@@ -70,10 +70,11 @@ export class Hud {
   }
 
   // ---- fight ---------------------------------------------------------------
-  fight(on, { name = '', pet = false } = {}) {
+  fight(on, { name = '', pet = null } = {}) {
     for (const id of ['foe', 'hearts']) $(id).hidden = !on
     for (const id of ['taunt', 'slam']) $(id).hidden = !(on && pet)
     $('foeName').textContent = name
+    if (pet) { $('taunt').lastElementChild.textContent = pet[0][1]; $('slam').lastElementChild.textContent = pet[1][1] }
     $('hud').classList.remove('slow')
     $('guide').classList.toggle('above', on) // clear of the two round buttons
     this.crosshair(on ? 'fight' : 'off')

@@ -1,15 +1,26 @@
 // Attacks of the forest creature. Each asks the player's body for something the stone one never does:
 // look away, lift the phone, or stand perfectly still.
-import { angleTo, dist, turn, wrap } from './math.js'
+import { angleTo, dist, toRoom, turn, wrap } from './math.js'
 
 export const WAYS = {
-  flash: { warn: 1.7, angle: 0.72, open: 1.5 }, // angle: how far from the light the phone must point
+  flash: { warn: 1.7, open: 1.5 },
   wave: { warn: 1.0, speed: 2.1, lift: 0.17, open: 1.2 },
   hush: { fade: 0.9, length: 3.2, pace: 0.42, open: 2.4 },
 }
 
-// How far the phone points away from the monster, in radians.
-export const aside = (f, me) => (me.look ? Math.abs(wrap(Math.atan2(me.look.x, me.look.z) - angleTo(me, f))) : 0)
+// Whether the light in its chest is on the player's screen. The page asks the camera (`me.sees`);
+// without one, a phone held upright shows about 19 degrees to each side and 32 up and down.
+export function watches(g, me) {
+  const f = g.foe, chest = g.where?.(g.chest) || toRoom(f, g.chest)
+  if (me.sees) return me.sees(chest)
+  if (!me.look) return true
+  const flat = Math.hypot(chest.x - me.x, chest.z - me.z)
+  const side = Math.abs(wrap(Math.atan2(me.look.x, me.look.z) - angleTo(me, chest)))
+  const tilt = Math.abs(Math.atan2(me.look.y, Math.hypot(me.look.x, me.look.z)) - Math.atan2(chest.y - me.y, flat))
+  return side < 0.36 && tilt < 0.58
+}
+// How far the phone is above where it is mostly held. `bump`: jumps of the tracking, which are no lifting.
+export const lifted = (f, me) => me.y - (me.bump || 0) - (f.data.base ?? me.usual - (me.bump || 0))
 
 export const ATTACKS = {
   // Its chest flares up. The weak spot lies open the whole time, but whoever still looks at it is blinded.
@@ -19,11 +30,12 @@ export const ATTACKS = {
       const f = g.foe
       if (f.phase !== 'warn') { if (done) g.go('circle', 0.6 * g.rest); return }
       f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
-      if (aside(f, me) < WAYS.flash.angle) f.data.seen = g.time
+      const blind = watches(g, me)
+      if (blind) f.data.seen = g.time
       if (!done) return
       g.emit('flash')
       if (target === me) {
-        if (aside(f, me) < WAYS.flash.angle) g.hurt('flash')
+        if (blind) g.hurt('flash')
         else g.dodged(g.time - (f.data.seen ?? -9) < 0.5)
       }
       g.go('flash', WAYS.flash.open * g.haste, 'open')
@@ -36,12 +48,12 @@ export const ATTACKS = {
       const f = g.foe
       if (f.phase === 'warn') {
         f.yaw = turn(f.yaw, angleTo(f, me), dt * 4)
-        f.data.base = Math.min(f.data.base ?? 9, me.usual ?? me.y)
+        f.data.base = Math.min(f.data.base ?? 9, (me.usual ?? me.y) - (me.bump || 0))
         if (done) { g.go('wave', 1.7, 'run', { base: f.data.base, low: g.time, reach: 0 }); g.emit('wave', { x: f.x, z: f.z, speed: WAYS.wave.speed }) }
       } else if (f.phase === 'run') {
         const d = dist(f, me), before = f.data.reach
         f.data.reach = f.t * WAYS.wave.speed
-        const up = me.y - f.data.base >= WAYS.wave.lift
+        const up = lifted(f, me) >= WAYS.wave.lift
         if (!up) f.data.low = g.time
         if (before < d && f.data.reach >= d) { if (up) g.dodged(g.time - f.data.low < 0.35); else g.hurt('wave') }
         if (done) g.go('wave', WAYS.wave.open * g.haste, 'open')

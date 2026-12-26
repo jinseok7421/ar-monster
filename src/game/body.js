@@ -20,6 +20,7 @@ export class Body {
     this.steady = false // false: hold the fight still
     this.away = true // true: long enough without a place to tell the player
     this.jumps = 0
+    this.bump = 0 // metres the engine has jumped up or down so far
     this.lost = 0
     this.raw = null
     this.badFor = 0
@@ -49,6 +50,7 @@ export class Body {
         this.shift.x += dx; this.shift.z += dz
         this.stand += dy
         this.usual += dy
+        this.bump += dy
         this.trail.length = 0
         if (jump) this.jumps++
       }

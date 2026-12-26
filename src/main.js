@@ -11,7 +11,7 @@ import { listen, play, soundState, unlockSound, wakeSound } from './view/sound.j
 import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
 import { CareMode } from './modes/care.js'
-import { bodySize, learn, normal, offer, SLOTS, TRICKS } from './game/tricks.js'
+import { about, SKILLS, bodySize, learn, normal, offer, SLOTS, TRICKS } from './game/tricks.js'
 import { advice, withEnd } from './words.js'
 
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
@@ -58,6 +58,7 @@ const game = {
 
   about(pet) {
     return [['함께 이긴 싸움', `${pet.wins}번`], ['기분', pet.mood >= 3 ? '최고' : `${pet.mood} / 3`],
+      ['기술', SPECIES[pet.species].skills.map((s) => s[1]).join(', ')],
       ['배운 것', pet.tricks.map((t) => TRICKS[t].name).join(', ') || '아직 없음']]
   },
 
@@ -65,7 +66,7 @@ const game = {
     const { save, hud } = this
     hud.sheet({ solid: true, title: '누구와 갈까요?', cards: save.pets.map((p, i) => ({
       id: `pet${i}`, title: p.name + (i === save.active ? ' · 지금 함께' : ''),
-      text: `이긴 싸움 ${p.wins}번 · ${p.tricks.map((t) => TRICKS[t].name).join(', ') || '배운 것 없음'}`,
+      text: `${SPECIES[p.species].skills.map((s) => s[1]).join(', ')} · 이긴 싸움 ${p.wins}번 · ${p.tricks.map((t) => TRICKS[t].name).join(', ') || '배운 것 없음'}`,
       do: () => { save.active = i; this.keep(); back() },
     })), buttons: [{ text: '그대로 가기', plain: true, do: back }] })
   },
@@ -136,7 +137,9 @@ const game = {
     const [species, variant] = ROUTE[step] || ROUTE[save.next]
     return { species, variant }
   },
-  nextFoe() { const v = nature(this.nextOne()); return `다음 상대는 ${v.name}, ${this.save.level}단계예요. ${v.hint}` },
+  nextFoe() { const v = nature(this.nextOne()); return `다음 상대는 ${v.name}, ${this.save.level}단계예요. ${this.save.tries ? '지난 싸움으로 지쳐 있어요. ' : ''}${v.hint}` },
+  // A kind never beaten before gives more time, one that won last time comes back tired.
+  mercy() { return { fresh: !this.save.met[this.nextOne().species], tries: this.save.tries } },
 
   // Builds and draws the monster out of sight while the player looks for a place. Doing it at the
   // moment it appears would freeze the picture, and a freeze can cost the phone its place.
@@ -193,7 +196,7 @@ const game = {
     this.state = 'fight'
     save.fights++
     store(save)
-    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet, ...this.nextOne(), ready }))
+    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet, ...this.nextOne(), ready, ...this.mercy() }))
     if (pet) { pet.mood = 0; store(save) } // the good mood goes into this fight
   },
 
@@ -204,6 +207,7 @@ const game = {
     const { save, hud } = this
     this.last = { stats: { ...fight.stats }, time: fight.time, level: fight.level, variant: mode.variant, species: fight.species }
     if (fight.result === 'lost') {
+      save.tries++
       store(save)
       this.state = 'sheet'
       hud.fight(false)
@@ -214,6 +218,8 @@ const game = {
       return
     }
     save.wins++
+    save.tries = 0
+    save.met[fight.species] = true
     this.fighter = this.pet // whoever fought may learn something afterwards
     if (this.fighter) this.teach(this.fighter, 1)
     store(save)
@@ -256,26 +262,26 @@ const game = {
     const next = () => { delete pet.offered; this.keep(); this.lessons(others) }
     if (!pet.offered?.length) return next()
     this.hud.sheet({ solid: !this.stage, title: `${withEnd(pet.name, '이', '가')} 하나를 배워요`, big: '배운 것끼리 이어지면 싸우는 법이 달라져요.',
-      cards: pet.offered.map((t, i) => ({ id: `trick${i}`, title: TRICKS[t].name, text: TRICKS[t].text, do: () => {
+      cards: pet.offered.map((t, i) => ({ id: `trick${i}`, title: TRICKS[t].name, text: about(t, pet.species), do: () => {
         if (pet.tricks.length < SLOTS) { learn(pet, t); play('chirp'); return next() }
         this.forget(pet, t, next)
       } })) })
   },
 
   forget(pet, trick, next) {
-    this.hud.sheet({ solid: !this.stage, title: '무엇을 잊을까요?', big: `새로 배울 것: ${TRICKS[trick].name}. ${TRICKS[trick].text}`,
-      cards: pet.tricks.map((t, i) => ({ id: `forget${i}`, title: TRICKS[t].name, text: TRICKS[t].text, do: () => { learn(pet, trick, t); play('chirp'); next() } })),
+    this.hud.sheet({ solid: !this.stage, title: '무엇을 잊을까요?', big: `새로 배울 것: ${TRICKS[trick].name}. ${about(trick, pet.species)}`,
+      cards: pet.tricks.map((t, i) => ({ id: `forget${i}`, title: TRICKS[t].name, text: about(t, pet.species), do: () => { learn(pet, trick, t); play('chirp'); next() } })),
       buttons: [{ text: '배우지 않고 그대로 두기', plain: true, do: next }] })
   },
 
   after() {
     const { pet, save } = this
     this.state = 'sheet'
-    const first = !save.seen.partner
-    save.seen.partner = true
+    const known = `partner-${pet.species}`, first = !save.seen[known]
+    save.seen[known] = true
     this.keep()
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`,
-      big: first ? '이제 함께 싸워요. 시선을 끌게 하면 뒤로 돌아갈 틈이 생기고, 들이받게 하면 상대의 공격이 끊겨요.' : this.nextFoe(),
+      big: first ? SPECIES[pet.species].skills.map(([id, name]) => `${name}: ${SKILLS[id]}`).join(' ') : this.nextFoe(),
       facts: this.about(pet),
       buttons: [{ text: '다음 상대 부르기', id: 'again', do: () => this.find('fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: () => this.find('care') },

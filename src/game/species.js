@@ -3,6 +3,8 @@ export const SPECIES = {
   bau: {
     name: '바우',
     hp: 360,
+    skills: [['taunt', '시선 끌기'], ['slam', '들이받기']],
+    weak: '뒤쪽 약점',
     armour: 54,
     distance: 1.9,
     model: new URL('../../assets/bau.glb', import.meta.url).href,
@@ -41,6 +43,8 @@ export const SPECIES = {
   gru: {
     name: '그루',
     hp: 290,
+    skills: [['blind', '눈부시게'], ['ambush', '숨어들기']],
+    weak: '가슴 약점',
     armour: 42,
     distance: 2.05,
     model: new URL('../../assets/gru.glb', import.meta.url).href,
@@ -72,7 +76,7 @@ export const SPECIES = {
       right: { joint: 'chest', slabs: [{ x: -0.11, y: 0.66, z: 0.16, r: 0.12, rz: 0.75 }, { x: -0.16, y: 0.54, z: 0.18, r: 0.1, rz: 1.25 }] },
     },
     variants: [
-      { name: '그루', tint: 0xffffff, native: 'scent', hint: '가슴이 빛날 때가 약점이지만, 터지는 순간에는 고개를 돌려야 해요.' },
+      { name: '그루', tint: 0xffffff, native: 'scent', hint: '가슴이 빛날 때가 약점이지만, 터지는 순간에는 딴 데를 봐야 해요.' },
       { name: '단풍 그루', tint: 0xe6c3ac, glow: 0xff7b4a, fire: 0xff5a24, stone: 0x55301f, native: 'spark', hint: '땅을 자주 굴러요. 폰을 높이 들 준비를 하세요.', habit: { likes: 'wave', hp: 1.05 } },
       { name: '밤 그루', tint: 0x8a84a6, glow: 0xb58cff, fire: 0x8d55ff, stone: 0x2f2a3a, native: 'rhythm', hint: '자주 숨어요. 숨으면 움직이지도 쏘지도 마세요.', habit: { likes: 'hush', armour: 1.15 } },
     ],
