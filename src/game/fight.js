@@ -71,6 +71,7 @@ export class Fight {
     this.pet = pet && {
       ...pet, x: anchor.x + 0.7, z: anchor.z - 0.8, yaw: 0, act: 'follow', t: 0,
       skills: SPECIES[pet.species || 'bau'].skills.map((s) => s[0]),
+      spot: { a: 2.72, r: 1.12 }, hand: 1, // where it keeps, seen from the monster: angle away from the player, and distance
       tauntWait: pet.fresh ? 0 : 3, slamWait: pet.fresh ? 0 : 3, nipWait: 2,
     }
     this.tricks = new Set(pet?.tricks || [])
@@ -469,9 +470,9 @@ export class Fight {
     const side = (a, r) => { const y = angleTo(f, me) + a; return { x: f.x + Math.sin(y) * r, z: f.z + Math.cos(y) * r } }
     if (p.act === 'follow') {
       // Keeps behind the monster as the player sees it, on whichever side is nearer, and hurries when left behind.
-      const here = side(2.72 * (p.hand ||= 1), 1.12), there = side(-2.72 * p.hand, 1.12)
-      if (dist(p, there) < dist(p, here) - 0.5) p.hand *= -1
-      const spot = side(2.72 * p.hand, 1.12)
+      const { a, r } = p.spot
+      if (dist(p, side(-a * p.hand, r)) < dist(p, side(a * p.hand, r)) - 0.5) p.hand *= -1
+      const spot = side(a * p.hand, r)
       run(spot, Math.max(1.8, dist(p, spot) * 3))
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 5)
       p.nipWait -= dt
@@ -536,8 +537,16 @@ export class Fight {
   }
 
   // Chance that the beaten monster comes along. Shown to the player before they try.
-  bondChance(failedBefore = 0) {
+  // Two ways to raise it: be quick, or come through unhurt. Skill shows in both, so it adds only a little by itself.
+  bondParts(failedBefore = 0) {
     const s = this.stats
-    return clamp(0.4 + s.perfect * 0.03 + s.broken * 0.03 + (s.hurt === 0 ? 0.12 : 0) + failedBefore * 0.2, 0, 0.95)
+    return [
+      ['이긴 것만으로', 0.15],
+      ['빨리 끝내서', 0.3 * clamp((100 - this.time) / 55, 0, 1)],
+      ['하트를 지켜서', 0.04 * Math.max(0, this.hearts)],
+      ['아슬아슬하게 피하고 갑옷을 깨서', Math.min(0.1, s.perfect * 0.02 + s.broken * 0.02)],
+      ['지난번에 놓쳐서', failedBefore * 0.2],
+    ]
   }
+  bondChance(failedBefore = 0) { return clamp(this.bondParts(failedBefore).reduce((sum, [, v]) => sum + v, 0), 0, 0.95) }
 }

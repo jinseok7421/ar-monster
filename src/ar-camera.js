@@ -23,8 +23,13 @@ function engine() {
   })
 }
 
+// Fewer pixels for a phone that could not keep up last time. Chosen before the start, never changed on the way.
+export const FINE = [2, 1.5, 1.15]
+let finest = FINE[0]
+export function setFineness(light) { finest = FINE[light] || FINE[0] }
+
 function fit(canvas) {
-  const ratio = Math.min(window.devicePixelRatio || 1, 2)
+  const ratio = Math.min(window.devicePixelRatio || 1, finest)
   const box = canvas.getBoundingClientRect()
   const w = Math.round(box.width * ratio)
   const h = Math.round(box.height * ratio)
@@ -84,6 +89,7 @@ export async function hasWebXR() {
 export async function startXR(canvas, { onReady, onFrame, onTracking, onError }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.xr.enabled = true
+  renderer.xr.setFramebufferScaleFactor(finest / FINE[0])
   const session = await navigator.xr.requestSession('immersive-ar', {
     optionalFeatures: ['local-floor', 'hit-test', 'dom-overlay'], domOverlay: { root: document.body },
   })
@@ -147,7 +153,7 @@ export async function startDesktop(canvas, { onReady, onFrame, onTracking }) {
   camera.rotation.order = 'YXZ'
   camera.position.set(0, VIEW_HEIGHT, 0)
   const size = () => {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    renderer.setPixelRatio(Math.min(devicePixelRatio, finest))
     renderer.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()

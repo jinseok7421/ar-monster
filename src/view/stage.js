@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
 export class Stage {
-  constructor({ scene, camera, renderer }) {
+  constructor({ scene, camera, renderer }, light = 0) {
     Object.assign(this, { scene, camera, renderer })
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
@@ -21,7 +21,7 @@ export class Stage {
     this.world.add(new THREE.HemisphereLight(0xffffff, 0x8a7a68, 0.9))
     this.sun = new THREE.DirectionalLight(0xfff4e2, 2.4)
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(1024, 1024)
+    this.sun.shadow.mapSize.setScalar(light ? 512 : 1024)
     this.sun.shadow.bias = -0.0008
     this.sun.shadow.normalBias = 0.02
     Object.assign(this.sun.shadow.camera, { left: -1.8, right: 1.8, top: 1.8, bottom: -1.8, near: 0.5, far: 8 })

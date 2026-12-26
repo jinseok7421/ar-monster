@@ -34,6 +34,7 @@ export class Hud {
     if (parts.big) add('p', parts.big, 'big')
     if (parts.text) add('p', parts.text)
     if (parts.input) { const i = add('input'); Object.assign(i, { type: 'text', maxLength: 10, value: parts.input.value, autocomplete: 'off' }); i.setAttribute('aria-label', parts.input.label); parts.input.ref(i) }
+    if (parts.area) { const t = add('textarea'); Object.assign(t, { rows: 4, value: parts.area.value || '', readOnly: !!parts.area.value, spellcheck: false, placeholder: parts.area.hint || '' }); t.setAttribute('aria-label', parts.area.label); parts.area.ref?.(t) }
     if (parts.facts) {
       const d = add('dl', undefined, 'facts')
       for (const [k, v] of parts.facts) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
@@ -127,6 +128,7 @@ export class Hud {
   buttons(list) {
     $('bar').replaceChildren(...(list || []).map((b) => { const e = document.createElement('button'); e.textContent = b.text; e.onclick = () => b.do(e); if (b.main) e.className = 'main'; if (b.off) e.disabled = true; if (b.id) e.id = b.id; return e }))
   }
+  waiting(on) { $('waiting').hidden = !on }
   lost(on, resting = false) {
     $('lostPlace').hidden = !on
     if (on) $('lostPlace').lastElementChild.textContent = resting ? '다시 설 자리에 서서 화면을 누르면 이어져요' : '바닥을 비추고 천천히 움직이면 이어져요'

@@ -35,9 +35,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 .facts dt,.facts dd{margin:0;padding:8px 0;border-bottom:1px solid var(--line)}
 .facts dt{color:var(--dim)}.facts dd{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
 .chance{font-size:64px;font-weight:900;line-height:1;letter-spacing:-.03em;color:var(--ember);font-variant-numeric:tabular-nums}
+textarea{font:16px/1.35 ui-monospace,monospace;width:100%;border-radius:14px;border:2px solid var(--line);background:var(--stone);color:var(--bone);padding:10px 14px;resize:none;word-break:break-all;-webkit-user-select:text;user-select:text}
 input[type=text]{font:inherit;font-size:20px;font-weight:700;width:100%;min-height:54px;border-radius:14px;border:2px solid var(--line);
   background:var(--stone);color:var(--bone);padding:10px 16px;-webkit-user-select:text;user-select:text}
-input:focus-visible,button:focus-visible{outline:3px solid var(--bone);outline-offset:2px}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--bone);outline-offset:2px}
 
 /* in the room */
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #000c}
@@ -99,7 +100,9 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--bone);outline-o
 #bar button.main{background:var(--ember);color:#231302;text-shadow:none}
 #bar button:disabled{opacity:.45}
 #lostPlace{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#15130fb3;gap:4px;padding:24px}
-#lostPlace b{font-size:27px}
+#lostPlace b,#waiting b{font-size:27px}
+#waiting{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;background:#15130fe6;gap:12px;padding:24px;pointer-events:auto}
+#waiting span{max-width:22em}
 @media (prefers-reduced-motion:reduce){#duck b{animation:none}#call,#guide,#veil{transition:none}}
 /* the phone held sideways: texts move to the edges so that the middle stays free */
 @media (max-height:460px){

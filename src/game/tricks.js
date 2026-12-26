@@ -27,15 +27,19 @@ export function normal(pet) {
   pet.tricks = (pet.tricks || []).filter((t) => TRICKS[t]).slice(0, SLOTS)
   pet.wins ||= 0
   pet.mood ||= 0
+  pet.born ||= 1 // the level it was won over at
   return pet
 }
 
-// What a pet brings into a fight. It grows with the fights won together, quickly at first.
+// What a pet brings into a fight. It grows with the fights won together, quickly at first. One won over late is
+// nearly as far as the others already, so that changing partners is a choice and not a punishment.
+const growth = (pet) => 1 - Math.exp(-((pet.wins || 0) + ((pet.born || 1) - 1) * 0.75) / 5)
+export const lessonsFor = (level) => Math.min(3, 1 + Math.floor((level - 1) / 3))
 export function strength(pet) {
-  const grown = 1 - Math.exp(-(pet.wins || 0) / 5)
+  const grown = growth(pet)
   return { species: pet.species || 'bau', nip: 2 + grown * 4, slam: 8 + grown * 16, tricks: [...(pet.tricks || [])], fresh: (pet.mood || 0) >= 3 }
 }
-export const bodySize = (pet) => 0.62 + 0.2 * (1 - Math.exp(-(pet.wins || 0) / 5))
+export const bodySize = (pet) => 0.62 + 0.2 * growth(pet)
 
 // Three to choose from, never one it already knows.
 export function offer(pet, rand = Math.random) {

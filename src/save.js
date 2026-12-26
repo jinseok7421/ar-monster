@@ -1,8 +1,38 @@
 // What is kept between visits, on this phone only.
-const KEY = 'ar-monster'
+import { SPECIES } from './game/species.js'
+import { normal } from './game/tricks.js'
+
+const KEY = 'ar-monster', MARK = 'ARM1.'
 const fresh = () => ({ version: 1, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0 })
 
 export function load() {
   try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return fresh() }
 }
 export function store(save) { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private browsing: play on without saving */ } }
+
+// Safari may delete what a page keeps when it is not opened for a week, and a copy on the home
+// screen starts with nothing. So the pets can be written out as text and read back in.
+export function pack(save) {
+  const { last, light, ...rest } = save // these two are about this phone, not about the pets
+  const bytes = new TextEncoder().encode(JSON.stringify(rest))
+  return MARK + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+// Returns a save that is safe to play with, or null. The text comes from outside: nothing in it is trusted.
+export function unpack(text) {
+  let raw
+  try {
+    const code = String(text).replace(/\s+/g, '').match(/ARM1\.([\w-]+)/)?.[1]
+    raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))))
+  } catch { return null }
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.pets)) return null
+  const whole = (v, low, high) => Math.min(high, Math.max(low, Math.floor(Number(v)) || low))
+  const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 40).map((k) => [k, true]))
+  const pets = raw.pets.slice(0, 200).filter((p) => p && Object.hasOwn(SPECIES, p.species) && SPECIES[p.species].variants[p.variant]).map((p) => normal({
+    species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
+    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [],
+  }))
+  return { ...fresh(), pets, active: whole(raw.active, 0, Math.max(0, pets.length - 1)), level: whole(raw.level, 1, 999), failed: whole(raw.failed, 0, 50),
+    fights: whole(raw.fights, 0, 1e6), wins: whole(raw.wins, 0, 1e6), tries: whole(raw.tries, 0, 50),
+    seen: ticks(raw.seen, (k) => /^[a-z-]{1,20}$/.test(k)), met: ticks(raw.met, (k) => Object.hasOwn(SPECIES, k)) }
+}
