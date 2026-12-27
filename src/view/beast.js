@@ -221,7 +221,9 @@ export class Beast {
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .475, .44) * (.16 + 1.5 * sqrt(clamp(light, 0., .3)) * .55), stony * .9); }`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             { float e = max(totalEmissiveRadiance.r, totalEmissiveRadiance.g);
-              totalEmissiveRadiance = mix(totalEmissiveRadiance, e * fire * 1.6, turned) * (1. - stony * .94) + flash; }`)
+              // Hit, it lights up along its outline and in its own markings: lit evenly it looked like a model without its skin.
+              float edge = 1. - abs(dot(normal, normalize(vViewPosition))), own = dot(diffuseColor.rgb, vec3(.35, .5, .15));
+              totalEmissiveRadiance = mix(totalEmissiveRadiance, e * fire * 1.6, turned) * (1. - stony * .94) + flash * (.08 + 3.6 * own + 2.4 * edge * edge); }`)
       }
       if (o.material.emissiveMap) o.material.emissive.set(0xffffff)
       this.skins.push({ material: o.material, flash: flash.value })
