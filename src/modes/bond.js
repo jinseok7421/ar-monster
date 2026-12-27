@@ -10,6 +10,7 @@ export class BondMode {
     Object.assign(this, { game, beast, chance, petBeast })
     this.pet = pet && { x: pet.x, z: pet.z, yaw: pet.yaw, speed: 0, act: 'sit', phase: '', t: 0, length: 9, calm: true }
     this.at = { x: foe.x, z: foe.z, yaw: foe.yaw, speed: 0, act: 'down', phase: '', t: 0, length: 3, calm: true }
+    this.colour = beast.glowColour
     this.held = 0
     this.done = 0
     this.end = null
@@ -42,7 +43,7 @@ export class BondMode {
     const facing = Math.abs(wrap(Math.atan2(d.x, d.z) - angleTo(body, at))) < BOND.facing && d.y < -0.15
     const still = body.settled && body.pace < BOND.still
     hud.arrow(near ? null : stage.onScreen(at))
-    if (!near) hud.guide('천천히 다가가세요', `한 걸음 앞까지 · 따라올 확률 ${Math.round(this.chance * 100)}%`)
+    if (!near) hud.guide('천천히 다가가세요', `한 걸음 앞까지 · 계약할 확률 ${Math.round(this.chance * 100)}%`)
     else if (!facing) hud.guide('얼굴을 비춰 주세요', '')
     else if (!still) hud.guide('폰을 가만히 들고 있으세요', '움직이면 놀라요')
     else hud.guide('그대로…', `${this.done} / ${BOND.pulses}`)
@@ -52,7 +53,8 @@ export class BondMode {
       this.held = 0
       this.done++
       play('beat', { ...at, y: 0.4 })
-      effects.ring(at, 0xffa63d, 0.9 + this.done * 0.25)
+      effects.ring(at, this.colour, 0.9 + this.done * 0.25)
+      effects.gate(at, { colour: this.colour, size: 0.6 + this.done * 0.1, strength: 0.3 + this.done * 0.2, hold: 6 })
       if (this.done >= BOND.pulses) this.decide()
     }
     hud.hold(Math.min(1, (this.done + this.held / BOND.pulse) / BOND.pulses))
@@ -69,16 +71,17 @@ export class BondMode {
       this.end = 'joined'
       at.act = 'happy'
       play('bond'); play('chirp', { ...at, y: 0.4 })
-      hud.call('마음을 열었다', '', 'good', 2)
+      hud.call('계약을 맺었다', '', 'good', 2)
+      effects.gate(at, { colour: this.colour, size: 1, hold: 1.6 })
       effects.burst({ x: at.x, y: 0.6, z: at.z }, { count: 60, colour: 0xffb04d, speed: 1.4, size: 0.06, life: 1.2, fall: 0.4 })
     } else {
       this.end = 'fled'
       at.act = 'dig'
       at.length = 1.5
       play('dig', at)
-      effects.openHole(at)
+      effects.openHole(at, this.colour)
       effects.dust(at, 40)
-      hud.call('땅속으로 숨었다', '다음에는 확률이 더 올라가요', 'warn', 2)
+      hud.call('소환진으로 달아났다', '다음에는 확률이 더 올라가요', 'warn', 2)
     }
   }
 
@@ -89,5 +92,5 @@ export class BondMode {
   }
 
   tap() { }
-  dispose() { this.beast.dispose(); this.petBeast?.dispose(); this.game.hud.hold(0); this.game.hud.guide(''); this.game.hud.arrow(null); this.game.hud.crosshair('off') }
+  dispose() { this.game.effects.closeHole(); this.beast.dispose(); this.petBeast?.dispose(); this.game.hud.hold(0); this.game.hud.guide(''); this.game.hud.arrow(null); this.game.hud.crosshair('off') }
 }

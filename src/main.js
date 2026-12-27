@@ -16,7 +16,9 @@ import { about, bodySize, formOf, learn, lessonsFor, normal, ripe, SKILLS, winsT
 import { advice, withEnd } from './words.js'
 import { RoomLight } from './view/light.js'
 import { paint, putAway } from './view/portrait.js'
+import { forPages } from './view/runes.js'
 
+forPages(document.documentElement.style)
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
 
 // Asked before the first tap: the answer must be there when the tap comes.
@@ -50,15 +52,16 @@ const game = {
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.home()) }] : []),
         { text: `모은 몬스터 ${gathered.count} / ${gathered.all}`, id: 'book', quiet: true, do: () => this.book() },
         { text: '보관 · 불러오기', id: 'keep', quiet: true, do: () => this.keeping() },
+        { text: '저작권', id: 'legal', quiet: true, do: () => this.legal() },
       ],
       extra: save.last && { text: '지난번 기록', quiet: true, do: () => this.info() },
       small: '일어서서 시작해야 크기가 맞아요. 바닥을 치우고, 뛰지 말고, 발밑을 살피면서 하세요. 카메라 영상은 폰 밖으로 나가지 않아요.',
     } : {
       picture: this.portrait({ view: 'wide', foe: this.nextOne() }, ''),
-      title: '내 방 바닥에서 무언가 올라옵니다',
-      big: '폰을 들고 직접 피하면서 싸우세요. 이기면 내 편이 될 수도 있어요.',
+      title: '내 방 바닥에 소환진이 열립니다',
+      big: '폰을 들고 직접 피하면서 마법탄을 쏘세요. 이기면 계약을 맺고 내 편으로 만들 수 있어요.',
       text: '일어서서 시작하세요. 두세 걸음 움직일 수 있게 바닥을 치워 주세요. 뛰지 말고, 발밑을 살피면서 하세요.',
-      buttons: [{ text: '시작', id: 'go', do: (b) => this.begin(b, 'fight') }, { text: '보관해 둔 펫 불러오기', id: 'keep', quiet: true, do: () => this.bringBack() }],
+      buttons: [{ text: '시작', id: 'go', do: (b) => this.begin(b, 'fight') }, { text: '보관해 둔 펫 불러오기', id: 'keep', quiet: true, do: () => this.bringBack() }, { text: '저작권', id: 'legal', quiet: true, do: () => this.legal() }],
       extra: save.last && { text: '지난번 기록 보기', quiet: true, do: () => this.info() },
       small: '카메라 영상은 폰 밖으로 나가지 않아요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
     })
@@ -85,7 +88,7 @@ const game = {
   book() {
     const { kinds, count, all } = collection(this.save.pets, this.save.level)
     this.hud.sheet({ solid: true, title: `모은 몬스터 ${count} / ${all}`,
-      text: count === all ? '모두 모았어요.' : '아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, 8단계부터 나오는 자란 몬스터를 데려오면 모여요.',
+      text: count === all ? '모두 모았어요.' : '아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, 8단계부터 나오는 자란 몬스터와 계약하면 모여요.',
       grid: kinds.map((k, i) => ({ id: `kind${i}`, title: k.met ? nature(k).name : '?', marks: k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]),
         dim: !k.owned, picture: k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, form: k.shape } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
         do: k.met && (() => this.page(k)) })),
@@ -153,6 +156,15 @@ const game = {
         { text: '돌아가기', id: 'back', quiet: true, do: () => this.home() }] })
   },
 
+  // What others made and we use, with the words their licences ask for.
+  legal() {
+    this.hud.sheet({ solid: true, title: '저작권',
+      big: '몬스터, 룬, 소리와 규칙은 이 게임을 위해 만들었어요.',
+      text: 'This product includes the XR Engine software developed by Niantic Spatial, Inc. Copyright © 2026 Niantic Spatial, Inc. All rights reserved. Licensed under the XR Engine license, provided without warranty: github.com/8thwall/engine/blob/main/LICENSE',
+      small: 'three.js · Copyright © 2010-2026 three.js authors · MIT License: github.com/mrdoob/three.js/blob/dev/LICENSE',
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
+  },
+
   info() {
     const l = this.save.last
     this.hud.sheet({ solid: true, title: '지난번 기록', facts: [
@@ -184,7 +196,7 @@ const game = {
     this.starting = true
     for (const b of document.querySelectorAll('#sheet button')) b.disabled = true
     // Says what it is waiting for: a page that only says "wait" looks broken on a slow line.
-    const STEPS = { motion: '움직임 센서를 허용해 주세요', engine: 'AR 준비물을 받는 중', camera: '카메라를 허용해 주세요', monster: '몬스터를 깨우는 중' }
+    const STEPS = { motion: '움직임 센서를 허용해 주세요', engine: 'AR 준비물을 받는 중', camera: '카메라를 허용해 주세요', monster: '소환진을 그리는 중' }
     const step = (name) => { button.textContent = STEPS[name]; clearTimeout(this.slowly); this.slowly = setTimeout(() => { if (button.isConnected && (name === 'engine' || name === 'monster')) button.textContent = `${STEPS[name]} · 조금만 더요` }, 9000) }
     step(DESKTOP || webxr ? 'camera' : 'motion')
     try { navigator.storage?.persist?.().catch(() => {}) } catch { /* only a wish */ }
@@ -294,16 +306,17 @@ const game = {
     this.spot = ok ? p : null
     if (!p || p.distance >= 3.2) hud.guide('바닥을 비춰 주세요', '두 걸음쯤 앞이 좋아요')
     else if (!ok) hud.guide('조금 더 멀리 비춰 주세요', this.purpose === 'care' ? '펫이 나올 자리예요' : '몬스터가 나올 자리예요')
-    else { hud.guide('여기로 부르려면 화면을 누르세요', '주변에 부딪힐 것이 없는지 보세요'); if ((this.beatWait = (this.beatWait || 0) - dt) < 0) { this.beatWait = 0.7; effects.ring(p, 0xffa63d, 0.6, 0.7) } }
+    else { hud.guide('여기에 부르려면 화면을 누르세요', '주변에 부딪힐 것이 없는지 보세요'); effects.gate(p, { size: 0.55, strength: 0.7, hold: 0.25 }) }
   },
 
   summon() {
     if (!this.spot) return
-    const { save, ready, pet } = this
+    const { save, ready, pet, effects } = this
     this.ready = null
     this.hud.guide('')
     if (this.purpose === 'care') {
       this.state = 'care'
+      effects.gate(this.spot, { colour: ready.petBeast.glowColour, size: 0.8, hold: 1.8 })
       const at = { ...this.spot, yaw: Math.atan2(this.body.x - this.spot.x, this.body.z - this.spot.z) }
       this.setMode(() => new CareMode(this, { beast: ready.petBeast, pet, at }))
       return
@@ -320,7 +333,7 @@ const game = {
     this.note()
     const { fight } = mode
     const { save, hud } = this
-    this.last = { stats: { ...fight.stats }, time: fight.time, parts: fight.bondParts(save.failed), chance: fight.bondChance(save.failed), level: fight.level, variant: mode.variant, species: fight.species, form: fight.form }
+    this.last = { stats: { ...fight.stats }, time: fight.time, mind: { reads: fight.mind.reads, fooled: fight.mind.fooled }, parts: fight.bondParts(save.failed), chance: fight.bondChance(save.failed), level: fight.level, variant: mode.variant, species: fight.species, form: fight.form }
     if (fight.result === 'lost') {
       save.tries++
       store(save)
@@ -328,7 +341,7 @@ const game = {
       hud.fight(false)
       const s = fight.stats
       const tip = advice(fight)
-      hud.sheet({ title: '이번에는 졌어요', big: tip, facts: [['남은 상대 체력', `${Math.ceil((fight.foe.hp / fight.foe.hpMax) * 100)}%`], ['피한 공격', `${s.dodged}번`]],
+      hud.sheet({ title: '이번에는 졌어요', big: tip, facts: [['남은 상대 체력', `${Math.ceil((fight.foe.hp / fight.foe.hpMax) * 100)}%`], ['피한 공격', `${s.dodged}번`], ...this.readings(this.last.mind)],
         buttons: [{ text: '다시 싸우기', id: 'again', do: () => this.find() }] })
       return
     }
@@ -346,15 +359,17 @@ const game = {
     this.setMode(() => new BondMode(this, { beast, foe: fight.foe, chance, petBeast, pet: fight.pet }))
   },
 
+  readings: ({ reads, fooled }) => (reads ? [['버릇을 읽힘 · 허를 찌름', `${reads}번 · ${fooled}번`]] : []),
+
   bondOver(end) {
     const { save, hud, last } = this
     this.state = 'sheet'
     const s = last.stats
     // What the chance was made of, so that the player can find a way of their own to raise it.
-    const facts = [['걸린 시간', `${Math.round(last.time)}초`], ['맞은 횟수', `${s.hurt}번`], ['따라올 확률', `${Math.round(last.chance * 100)}%`],
+    const facts = [['걸린 시간', `${Math.round(last.time)}초`], ['맞은 횟수', `${s.hurt}번`], ...this.readings(last.mind), ['계약할 확률', `${Math.round(last.chance * 100)}%`],
       ...last.parts.slice(1).filter(([, v]) => v >= 0.005).map(([k, v]) => [`· ${k}`, `+${Math.round(v * 100)}%`])]
     if (end === 'fled') {
-      hud.sheet({ title: '놓쳤어요', big: '다음에 이기면 따라올 확률이 20% 더 높아요. 빨리 이기거나 덜 맞아도 올라가요.', facts, buttons: [{ text: this.fighter ? '다음' : '다시 만나러 가기', id: 'again', do: () => this.lessons([this.fighter]) }] })
+      hud.sheet({ title: '놓쳤어요', big: '다음에 이기면 계약할 확률이 20% 더 높아요. 빨리 이기거나 덜 맞아도 올라가요.', facts, buttons: [{ text: this.fighter ? '다음' : '다시 만나러 가기', id: 'again', do: () => this.lessons([this.fighter]) }] })
       return
     }
     save.failed = 0

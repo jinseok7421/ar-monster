@@ -4,7 +4,7 @@ import { RULES } from '../game/fight.js'
 import { WAYS } from '../game/attacks.js'
 import { angleTo } from '../game/math.js'
 import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
-import { circle, eye, rim } from './runes.js'
+import { band, circle, eye, rim } from './runes.js'
 
 const MAX = 500
 
@@ -205,6 +205,14 @@ export class Effects {
       return m
     })
     this.tracer = 0
+    // A small circle opens where a bolt leaves the hand, and another where it strikes.
+    this.seals = Array.from({ length: 6 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: rim(), transparent: true, opacity: 0, depthTest: false, depthWrite: false })); s.visible = false; s.renderOrder = 6; this.group.add(s); return s })
+    this.sealNext = 0
+  }
+  seal(at, colour, from, to) {
+    const s = this.seals[this.sealNext = (this.sealNext + 1) % this.seals.length]
+    s.position.set(at.x, at.y, at.z); s.material.color.set(colour); s.material.opacity = 1; s.material.rotation = Math.random() * 6; s.visible = true
+    s.from = from; s.to = to; s.age = 0
   }
 
   shot(from, to, strong) {
@@ -213,8 +221,13 @@ export class Effects {
     m.lookAt(this.world.localToWorld(new THREE.Vector3(to.x, to.y, to.z)))
     const d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)
     m.scale.set(strong ? 2.4 : 1, strong ? 2.4 : 1, d)
-    m.material.color.setHex(strong ? 0x7fe9ff : 0xfff1c4)
+    const colour = strong ? 0x7fe9ff : 0xc9a6ff
+    m.material.color.setHex(colour)
     m.material.opacity = 1
+    const end = m.position.clone(), steps = strong ? 16 : 10
+    for (let i = 1; i <= steps; i++) { const k = i / steps; this.burst({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }, { count: 1, colour, speed: 0.12, size: (strong ? 0.05 : 0.032) * (0.35 + k), life: 0.16 + k * 0.16, fall: 0, up: 0, spread: 0.015 }) }
+    this.seal(end, colour, 0.05, strong ? 0.17 : 0.11)
+    if (d < 6.5) this.seal(to, colour, 0.08, strong ? 0.46 : 0.26)
   }
 
   // ---- stones ----------------------------------------------------------------
@@ -271,7 +284,8 @@ export class Effects {
 
   // A low wall of light running outwards along the floor.
   wave({ x, z, speed }, colour) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.14, 72, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(1.15), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }))
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.14, 72, 1, true), new THREE.MeshBasicMaterial({ map: this.waveMap ||= Object.assign(band().clone(), { needsUpdate: true }), color: new THREE.Color(colour).multiplyScalar(1.15), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }))
+    this.waveMap.repeat.x = 2
     m.position.set(x, 0.07, z)
     this.group.add(m)
     this.rings.push({ m, speed, length: WAYS.wave.life, age: 0 })
@@ -293,6 +307,30 @@ export class Effects {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, depthWrite: false }))
     m.position.y = 0.008; m.visible = false; this.group.add(m); return m
   }
+  // The circle on the floor through which something comes or goes. `hold`: seconds it stays without being called again.
+  gate(at, { colour = 0xffc46a, size = 1, strength = 1, hold = Infinity } = {}) {
+    const g = (this.gateSign ||= Object.assign(this.floorSign(circle(), 1), { aim: {} }))
+    g.position.x = at.x; g.position.z = at.z
+    if (!g.visible) g.scale.setScalar(size * 0.6)
+    g.aim = { strength, size, left: hold }
+    g.material.color.set(colour).lerp(WHITE, 0.25)
+  }
+  updateGate(dt) {
+    const g = this.gateSign
+    if (!g) return
+    g.aim.left -= dt
+    const want = g.aim.left > 0 ? g.aim.strength : 0, m = g.material
+    m.opacity += (want - m.opacity) * Math.min(1, dt * 6)
+    g.visible = m.opacity > 0.02
+    if (!g.visible) return
+    g.scale.setScalar(g.scale.x + (g.aim.size - g.scale.x) * Math.min(1, dt * 5))
+    g.rotation.y += dt * (0.25 + m.opacity * 0.9)
+    if (want < 0.9 || (this.mote = (this.mote || 0) - dt) > 0) return
+    this.mote = 0.035
+    const a = Math.random() * 6.283, r = g.scale.x * (0.72 + Math.random() * 0.26)
+    this.burst({ x: g.position.x + Math.sin(a) * r, y: 0.03, z: g.position.z + Math.cos(a) * r }, { count: 1, colour: m.color, speed: 0.08, size: 0.035, life: 1.1, fall: -0.9, up: 0.25, spread: 0 })
+  }
+
   seen(length, colour) { this.eyeLeft = this.eyeLength = length; this.eye.material.color.set(colour).lerp(WHITE, 0.35); this.ward.material.color.copy(this.eye.material.color); this.under.material.color.copy(this.eye.material.color) }
 
   updateSigns(dt, foe, high) {
@@ -317,6 +355,7 @@ export class Effects {
     this.time += dt
     this.updateSparks(dt)
     for (const t of this.tracers) t.material.opacity = Math.max(0, t.material.opacity - dt * 9)
+    for (const s of this.seals) if (s.visible) { const k = Math.min(1, (s.age += dt) / 0.26); s.scale.setScalar(s.from + (s.to - s.from) * (1 - (1 - k) ** 2)); s.material.rotation += dt * 5; s.material.opacity = 1 - k * k; s.visible = k < 1 }
 
     const foe = fight?.foe
     const u = this.laneMaterial.uniforms
@@ -332,6 +371,7 @@ export class Effects {
     if (!fight?.fires.length) for (const f of this.flames) f.fire = null
     this.updateFlames(dt)
     this.updateSigns(dt, foe, fight?.kind.tall || 0.75)
+    this.updateGate(dt)
     this.debris = this.debris.filter((d) => {
       d.age += dt
       d.vy -= 7 * dt
@@ -357,8 +397,8 @@ export class Effects {
     this.hole.material.opacity += (this.holeTarget - this.hole.material.opacity) * Math.min(1, dt * 5)
   }
 
-  openHole(at) { this.hole.position.set(at.x, 0.004, at.z); this.holeTarget = 0.92 }
-  closeHole() { this.holeTarget = 0 }
+  openHole(at, colour) { this.hole.position.set(at.x, 0.004, at.z); this.hole.scale.setScalar(0.72); this.holeTarget = 0.92; this.gate(at, { colour, size: 0.98 }) }
+  closeHole() { this.holeTarget = 0; if (this.gateSign) this.gateSign.aim.left = Math.min(this.gateSign.aim.left, 0.5) } // one that has gone out stays out
 }
 
 const WHITE = new THREE.Color(0xffffff)

@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Beast } from './beast.js'
+import { circle } from './runes.js'
 
 const SIZES = { wide: [1080, 800], face: [240, 240] }
 const urls = new Map()
@@ -56,6 +57,12 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
     // Only its edges and its fire are seen.
     beast.root.traverse((o) => { if (o.material?.isMeshStandardMaterial && o.material !== beast.coreMaterial) o.material.color.multiplyScalar(0.16) })
     made.push(beast)
+  }
+  if (view === 'wide') { // each stands in the circle it was called through
+    for (const [one, x, z] of [pet && [pet, -0.24, 0], foe && (pet ? [foe, 0.62, -1.25] : [foe, 0, 0])].filter(Boolean)) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2).rotateY(0.3), new THREE.MeshBasicMaterial({ map: circle(), color: made[one === pet ? 0 : made.length - 1].glowColour.clone().lerp(new THREE.Color(0xffffff), 0.15), transparent: true, opacity: one === pet ? 0.75 : 0.5, depthWrite: false }))
+      m.position.set(x, 0.002, z); scene.add(m)
+    }
   }
   scene.updateMatrixWorld(true)
   if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))

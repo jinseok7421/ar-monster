@@ -121,7 +121,7 @@ export class Fight {
     }
     m.reads++
     const way = m.knows(habit), kind = habit.split(':')[0]
-    if (kind === 'break') this.braced = { act, habit, hurt: this.stats.hurt, used: false }
+    if (kind === 'break') this.braced = { act, habit, used: false, hit: false }
     this.emit('read', { habit: kind, act, way })
     return { kind, way }
   }
@@ -138,7 +138,7 @@ export class Fight {
   unbrace() {
     const b = this.braced
     this.braced = null
-    if (!b.used && b.hurt === this.stats.hurt && !this.result) this.surprised(b.habit)
+    if (!b.used && !b.hit && !this.result) this.surprised(b.habit)
   }
 
   surprised(habit) {
@@ -314,10 +314,10 @@ export class Fight {
       if (off < RULES.lane) f.data.inLane = this.time
       if (!f.data.passed && along > before - 0.35 && along < way + 0.45) {
         f.data.passed = true
-        if (off < RULES.lane) { if (f.data.read) this.mind.caught = 'side'; this.hurt('charge') }
+        if (off < RULES.lane) this.hurt('charge', f.data.read ? 'side' : null)
         else {
           this.dodged(this.time - f.data.inLane < 0.45 && f.data.inLane > 0)
-          if (f.data.read) this.surprised('side')
+          if (f.data.read) { if (this.sideOf(me) * f.data.read < 0) this.surprised('side') } // the usual step, only wider, is no surprise
           else if (f.data.atMe && f.data.inLane > 0) this.mind.saw('side', this.sideOf(me) > 0 ? 1 : -1)
         }
       }
@@ -401,7 +401,9 @@ export class Fight {
 
   // ---- player -------------------------------------------------------------
 
-  hurt(by) {
+  // `habit`: the one that led into it, if it was an answer to something learned.
+  hurt(by, habit = null) {
+    if (this.braced) this.braced.hit = true // whoever is struck, or shielded, has surprised nobody
     if (this.mercy > 0) return
     const p = this.pet
     if (this.tricks.has('guard') && p.act === 'follow' && p.tauntWait <= 0) {
@@ -414,6 +416,7 @@ export class Fight {
     this.mercy = RULES.mercy
     this.focus = 0
     this.stats.hurt++
+    this.mind.caught = habit // of the last heart lost
     this.stats.by[by] = (this.stats.by[by] || 0) + 1
     this.emit('hurt', { by, hearts: this.hearts })
     if (this.hearts <= 0) { this.result = 'lost'; this.rocks = []; this.fires = []; this.foe.speed = 0; this.go('taunt', 1e9); this.emit('lost') } // stops where it is and crows
@@ -655,6 +658,7 @@ export class Fight {
     const p = this.pet
     if (!p || p.act !== 'follow' || p.tauntWait > 0 || this.result) return false
     p.act = p.skills[0]; p.t = 0; p.tauntWait = p.tauntEvery = 13; p.parried = false
+    if (this.braced) this.braced.used = true // left it to the pet after all
     this.emit(p.act === 'blind' ? 'petGlow' : 'petTaunt'); return true
   }
 

@@ -45,7 +45,7 @@ export const ATTACKS = {
       if (!done) return
       g.emit('flash')
       if (target === me) {
-        if (blind) { if (f.data.read) g.mind.caught = 'look'; g.hurt('flash') }
+        if (blind) g.hurt('flash', f.data.read ? 'look' : null)
         else {
           g.dodged(g.time - (f.data.seen ?? -9) < 0.5)
           const away = me.look ? wrap(Math.atan2(me.look.x, me.look.z) - angleTo(me, f)) : 0

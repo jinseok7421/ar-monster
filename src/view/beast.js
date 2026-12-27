@@ -9,6 +9,7 @@ import { Motion } from './motion.js'
 import { JOINTS, Rig } from './rig.js'
 import { SPECIES } from '../game/species.js'
 import { random } from '../game/math.js'
+import { carved } from './runes.js'
 
 const models = new Map()
 
@@ -85,16 +86,21 @@ function rock(radius, seed, squash = 1) {
   return g
 }
 
-export function stoneMaterial(tone = 0x85807a) {
+const NO_LIGHT = new THREE.Color(0)
+// signs: colour of the writing cut into it, if any.
+export function stoneMaterial(tone = 0x85807a, signs = null) {
   const m = new THREE.MeshStandardMaterial({ color: tone, roughness: 0.92, metalness: 0, flatShading: true })
   if (!surfaces.stone) return m
   m.map = m.bumpMap = surfaces.stone
   m.bumpScale = 1.6
   // The picture only makes the tone lighter and darker. Light from inside comes through its cracks.
   m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <map_fragment>', 'float grain = texture2D(map, vMapUv).g; diffuseColor.rgb *= pow(grain / .62, 1.7);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= .12 + 5. * smoothstep(.42, .16, grain);')
+    shader.uniforms.signs = { value: carved() }
+    shader.uniforms.signLight = { value: signs || NO_LIGHT }
+    shader.fragmentShader = 'uniform sampler2D signs; uniform vec3 signLight;\n' + shader.fragmentShader
+      .replace('#include <map_fragment>', `float grain = texture2D(map, vMapUv).g; diffuseColor.rgb *= pow(grain / .62, 1.7);
+        float cut = signLight == vec3(0.) ? 0. : texture2D(signs, vMapUv).r; diffuseColor.rgb *= 1. - .75 * smoothstep(.05, .2, cut);`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= .12 + 5. * smoothstep(.42, .16, grain); totalEmissiveRadiance += signLight * smoothstep(.45, .9, cut);')
   }
   return m
 }
@@ -168,6 +174,7 @@ export class Beast {
     this.joints = byName
     this.stone = kind.variants?.[variant]?.stone ?? kind.stone
     this.glowColour = new THREE.Color(kind.variants?.[variant]?.glow ?? kind.glow ?? 0xff8a1e)
+    this.signLight = this.glowColour.clone() // the writing in its armour
     // Hides what is still under the floor. Always in place and only moved: switching it on would
     // rebuild the materials and freeze the picture just as the monster climbs out.
     this.floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 10)
@@ -244,7 +251,7 @@ export class Beast {
     const spots = this.kind.plates
     for (const [name, spot] of Object.entries(spots)) {
       if (!(left[name] > 0)) continue
-      const material = stoneMaterial(this.stone)
+      const material = stoneMaterial(this.stone, this.signLight)
       material.emissive = this.glowColour.clone()
       material.emissiveIntensity = 0
       const group = new THREE.Group()
@@ -268,7 +275,7 @@ export class Beast {
     this.form = form
     this.coreAim = f.core || 1
     if (f.tint) for (const { material } of this.skins) material.color.multiply(new THREE.Color(f.tint))
-    const stone = stoneMaterial(this.stone), thorn = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.stone).multiplyScalar(0.42), roughness: 0.55, flatShading: true })
+    const stone = stoneMaterial(this.stone, this.signLight), thorn = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.stone).multiplyScalar(0.42), roughness: 0.55, flatShading: true })
     const gem = glassy(this.coreMaterial.clone())
     gem.color.multiplyScalar(0.75)
     gem.emissiveIntensity = 0.32

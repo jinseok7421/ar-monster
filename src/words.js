@@ -9,13 +9,18 @@ export function withEnd(name, closed, open) {
 const AGAINST = {
   charge: '바닥에 붉은 길이 보이면 그 길에서 옆으로 한 걸음만 벗어나세요.',
   sweep: '휘두르기 전에 몸을 낮게 웅크려요. 그때 쪼그려 앉으면 머리 위로 지나가요.',
-  rock: '날아오는 돌은 쏘면 부서지고, 총알도 두 발 돌아와요.',
+  rock: '날아오는 돌은 쏘면 부서지고, 마력도 두 칸 돌아와요.',
   fire: '돌진이 지나간 길은 잠깐 불타요. 불길 밖에 서서 다음 공격을 기다리세요.',
   flash: '가슴이 환해지면 몇 발 쏘고, 터지기 직전에 화면에서 안 보이게 딴 데를 보세요.',
   wave: '앞발을 들면 준비했다가, 초록 고리가 올 때 폰을 머리 위로 드세요.',
   hush: '숨으면 숨을 멈추듯 가만히 있으세요. 움직이거나 쏘면 들켜요.',
 }
+const CAUGHT = {
+  side: '늘 같은 쪽으로 피해서 읽혔어요. 머리 위에 눈이 뜨면 길을 보고, 제자리에 있거나 반대로 움직이세요.',
+  look: '늘 같은 쪽을 봐서 읽혔어요. 머리 위에 눈이 뜨면 빛이 가는 쪽의 반대를 보세요.',
+}
 export function advice(fight) {
+  if (CAUGHT[fight.mind?.caught]) return CAUGHT[fight.mind.caught]
   const [worst] = Object.entries(fight.stats.by).sort((a, b) => b[1] - a[1])[0] || []
   if (fight.stats.core < 5) return fight.kind.hidesCore ? '가슴의 결정은 공격할 때만 드러나요. 그때를 노려 쏘면 훨씬 빨리 끝나요.' : '돌진을 피한 뒤 꼬리 쪽의 빛나는 약점을 쏘면 훨씬 빨리 끝나요.'
   return AGAINST[worst] || '아슬아슬하게 피하면 다음 세 발이 두 배로 강해져요.'

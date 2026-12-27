@@ -2,12 +2,21 @@
 // White on a dark rim, so that a material can give the colour and it still reads on a bright floor.
 import * as THREE from 'three'
 
-// Strokes on a grid 2 wide and 4 high.
+// Strokes on a grid 2 wide and 4 high. Made up for this game: no letters, and none of the historical runes, some of which
+// (the lightning, the raised arms, the hooks, the diamond with legs) have been taken over as signs of hatred.
 const SIGNS = [
-  [[0, 0, 0, 4], [0, 0, 2, 1.4], [2, 1.4, 0, 2.6]], [[1, 0, 1, 4], [1, 0, 2, 1.2], [1, 4, 0, 2.8]], [[0, 0, 0, 4], [2, 0, 2, 4], [0, 1.2, 2, 2.8]],
-  [[0, 4, 1, 0], [1, 0, 2, 4], [0.4, 2.6, 1.6, 2.6]], [[0, 0, 2, 2], [2, 2, 0, 4], [1, 1, 1, 3]], [[1, 0, 1, 4], [0, 0.8, 1, 1.8], [2, 0.8, 1, 1.8]],
-  [[0, 0, 0, 4], [0, 2, 2, 0.4], [0, 2, 2, 3.6]], [[0, 0, 2, 0], [1, 0, 1, 4], [0, 4, 2, 4]], [[0, 1, 1, 0], [1, 0, 2, 1], [2, 1, 1, 2], [1, 2, 0, 1], [1, 2, 1, 4]],
-  [[0, 0, 2, 4], [2, 0, 0, 4]], [[0, 0, 0, 4], [0, 4, 2, 2.8], [2, 2.8, 2, 0]], [[1, 0, 0, 1.6], [0, 1.6, 2, 2.4], [2, 2.4, 1, 4]],
+  [[1, 0, 0, 1.6], [1, 0, 2, 1.6], [0, 1.6, 2, 1.6], [0.3, 2.8, 1.7, 2.8], [0.3, 3.8, 1.7, 3.8]], // a peak over two bars
+  [[1, 0, 2, 1.2], [2, 1.2, 1, 2.4], [1, 2.4, 0, 1.2], [0, 1.2, 1, 0], [0, 3.5, 2, 3.5]], // a stone over the ground
+  [[0, 0, 1, 1.4], [1, 1.4, 2, 0], [0, 2, 1, 3.4], [1, 3.4, 2, 2]], // twice down
+  [[0, 0, 2, 0], [0, 0, 2, 4], [2, 0, 0, 4], [0, 4, 2, 4]], // an hourglass
+  [[0, 0, 0, 4], [0, 0, 2, 0], [2, 0, 2, 2.6], [1, 1.4, 1, 4]], // a gate
+  [[0, 4, 0, 2.6], [0, 2.6, 1, 2.6], [1, 2.6, 1, 1.2], [1, 1.2, 2, 1.2], [2, 1.2, 2, 0]], // steps
+  [[0, 0, 2, 0], [0, 0, 0, 1.6], [1, 0, 1, 3], [2, 0, 2, 1.6], [0.3, 4, 1.7, 4]], // roots
+  [[0, 0.4, 2, 0.4], [0, 0.4, 1, 2.4], [2, 0.4, 1, 2.4], [0, 4, 1, 3], [1, 3, 2, 4]], // a tooth over a hill
+  [[0, 1.4, 2, 0], [0, 2.7, 2, 1.3], [0, 4, 2, 2.6]], // three claws
+  [[0, 0, 2, 0], [2, 0, 2, 2], [2, 2, 0, 2], [0, 2, 0, 0], [1, 2, 1, 4]], // a window on a post
+  [[1, 0, 0, 1], [0, 1, 0, 3], [0, 3, 1, 4], [1, 1.3, 2, 2], [2, 2, 1, 2.7]], // a moon and a thorn
+  [[1, 0, 1, 1.4], [0, 1.4, 2, 1.4], [0, 1.4, 0, 3], [2, 1.4, 2, 3], [1, 2.6, 1, 4]], // a stag
 ]
 const strokes = (g, sign, size) => { g.beginPath(); for (const [a, b, c, d] of SIGNS[sign % SIGNS.length]) { g.moveTo((a - 1) * size, (b - 2) * size); g.lineTo((c - 1) * size, (d - 2) * size) } g.stroke() }
 
@@ -46,5 +55,17 @@ export const eye = () => texture('eye', 256, 256, (g) => {
   g.fillStyle = 'rgba(8,4,14,.8)'; g.beginPath(); g.ellipse(0, 0, 20, 27, 0, 0, 6.2832); g.fill()
   g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0, 0, 7, 23, 0, 0, 6.2832); g.fill()
 })
+// Signs cut into stone, a tile of them; light shines out where it is white.
+export const carved = () => { const t = texture('carved', 512, 512, (g) => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512); g.lineCap = g.lineJoin = 'round'
+  for (let i = 0; i < 9; i++) { g.save(); g.translate(85 + (i % 3) * 171, 85 + Math.floor(i / 3) * 171); g.rotate(((i * 37) % 11 - 5) * 0.05); g.strokeStyle = '#3a3a3a'; g.lineWidth = 17; strokes(g, i * 7 + 1, 24); g.strokeStyle = '#fff'; g.lineWidth = 7; strokes(g, i * 7 + 1, 24); g.restore() }
+}); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; return t }
+// A band of light with signs in it, for whatever runs along the floor.
+export const band = () => { const t = texture('band', 1024, 64, (g) => {
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(0, 0, 1024, 64); g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 7); g.fillRect(0, 57, 1024, 7)
+  for (let i = 0; i < 24; i++) { g.save(); g.translate(21.3 + i * 42.66, 32); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,4,14,.8)'; g.lineWidth = 11; strokes(g, i * 5 + 1, 8.6); g.strokeStyle = '#fff'; g.lineWidth = 4.5; strokes(g, i * 5 + 1, 8.6); g.restore() }
+}); t.wrapS = THREE.RepeatWrapping; return t }
+// The same writing for the pages, as pictures the style sheet can use.
+export function forPages(style) { for (const [name, t] of [['--circle', circle()], ['--runes', row()]]) style.setProperty(name, `url(${t.image.toDataURL()})`) }
 // A row of signs that can be repeated sideways.
 export const row = () => { const t = texture('row', 512, 64, (g) => { for (let i = 0; i < 12; i++) { g.save(); g.translate(21.3 + i * 42.66, 32); twice(g, 4, () => strokes(g, i * 7 + 2, 9)); g.restore() } }); t.wrapS = THREE.RepeatWrapping; return t }
