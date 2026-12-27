@@ -1,14 +1,14 @@
 // The course of a visit: permission, finding the floor, a fight, winning the monster over.
 import { askMotionPermission, hasWebXR, setFineness, startAR, startDesktop, startXR } from './ar-camera.js'
 import { Body } from './game/body.js'
-import { calledIn, nature, ROUTE, SPECIES } from './game/species.js'
+import { calledIn, nature, ROUTE, SPECIES, WILD } from './game/species.js'
 import { collection, drawNext } from './game/collection.js'
-import { load, pack, store, unpack } from './save.js'
+import { load, pack, SETTINGS, settings, store, unpack } from './save.js'
 import { Stage } from './view/stage.js'
 import { Effects } from './view/effects.js'
 import { Hud } from './view/hud.js'
 import { Beast, loadModel, loadSurfaces } from './view/beast.js'
-import { listen, play, soundState, unlockSound, wakeSound } from './view/sound.js'
+import { listen, play, setVolume, soundState, unlockSound, wakeSound } from './view/sound.js'
 import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
 import { CareMode } from './modes/care.js'
@@ -17,9 +17,12 @@ import { advice, withEnd } from './words.js'
 import { RoomLight } from './view/light.js'
 import { paint, putAway } from './view/portrait.js'
 import { forPages } from './view/runes.js'
+import { browserName, outOfKakao, place } from './where.js'
+import { due, GIVEN, held, owned, SPELLS } from './game/spells.js'
 
 forPages(document.documentElement.style)
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
+const WHERE = DESKTOP ? 'desktop' : place(navigator.userAgent, navigator.maxTouchPoints > 1)
 
 // Asked before the first tap: the answer must be there when the tap comes.
 let webxr = false
@@ -38,9 +41,10 @@ const game = {
   // ---- before the room --------------------------------------------------------
   home() {
     const { hud, save, pet } = this
+    if ((WHERE === 'kakao' || WHERE === 'inside') && !this.staying) return this.outside()
     const waiting = save.pets.filter((p) => p.offered?.length || ripe(p))
     if (waiting.length) return this.lessons(waiting) // left before choosing
-    const gathered = collection(save.pets, save.level)
+    const gathered = collection(save.pets, save.level, save.met)
     hud.sheet(pet ? {
       picture: this.portrait({ view: 'wide', pet, foe: this.nextOne() }, pet.name),
       title: `${withEnd(pet.name, '이', '가')} 기다려요`,
@@ -50,22 +54,39 @@ const game = {
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: (b) => this.begin(b, 'care') },
         { text: `살펴보기${pet.form ? '' : ` · ${winsToGrow(pet)}번 더 이기면 자라요`}`, id: 'about', quiet: true, do: () => this.profile() },
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.home()) }] : []),
+        ...this.runeButton(() => this.home()),
         { text: `모은 몬스터 ${gathered.count} / ${gathered.all}`, id: 'book', quiet: true, do: () => this.book() },
         { text: '보관 · 불러오기', id: 'keep', quiet: true, do: () => this.keeping() },
+        { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.home()) },
+        ...this.onComputer(),
         { text: '저작권', id: 'legal', quiet: true, do: () => this.legal() },
       ],
       extra: save.last && { text: '지난번 기록', quiet: true, do: () => this.info() },
-      small: '일어서서 시작해야 크기가 맞아요. 바닥을 치우고, 뛰지 말고, 발밑을 살피면서 하세요. 카메라 영상은 폰 밖으로 나가지 않아요.',
+      small: this.keysHelp() || '일어서서 시작해야 크기가 맞아요. 바닥을 치우고, 뛰지 말고, 발밑을 살피면서 하세요. 카메라 영상은 폰 밖으로 나가지 않아요.',
     } : {
       picture: this.portrait({ view: 'wide', foe: this.nextOne() }, ''),
       title: '내 방 바닥에 소환진이 열립니다',
       big: '폰을 들고 직접 피하면서 마법탄을 쏘세요. 이기면 계약을 맺고 내 편으로 만들 수 있어요.',
       text: '일어서서 시작하세요. 두세 걸음 움직일 수 있게 바닥을 치워 주세요. 뛰지 말고, 발밑을 살피면서 하세요.',
-      buttons: [{ text: '시작', id: 'go', do: (b) => this.begin(b, 'fight') }, { text: '보관해 둔 펫 불러오기', id: 'keep', quiet: true, do: () => this.bringBack() }, { text: '저작권', id: 'legal', quiet: true, do: () => this.legal() }],
+      buttons: [{ text: '시작', id: 'go', do: (b) => this.begin(b, 'fight') }, { text: '보관해 둔 펫 불러오기', id: 'keep', quiet: true, do: () => this.bringBack() }, { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.home()) }, ...this.onComputer(), { text: '저작권', id: 'legal', quiet: true, do: () => this.legal() }],
       extra: save.last && { text: '지난번 기록 보기', quiet: true, do: () => this.info() },
-      small: '카메라 영상은 폰 밖으로 나가지 않아요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
+      small: this.keysHelp() || '카메라 영상은 폰 밖으로 나가지 않아요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
     })
   },
+
+  // Opened inside a messenger, where the camera may never start: the way out comes first.
+  outside() {
+    const app = WHERE === 'kakao' ? '카카오톡' : '다른 앱', to = browserName(navigator.userAgent), clean = location.href.split('#')[0]
+    this.hud.sheet({ solid: true, title: `${to}에서 열어 주세요`, big: `지금은 ${app} 안에서 열려 있어요. 여기서는 카메라가 켜지지 않을 수 있어요.`,
+      text: `화면의 공유 단추에서 ${withEnd(to, '을', '를')} 고르거나, 주소를 복사해 ${to}에 붙여 넣어도 돼요.`,
+      buttons: [...(WHERE === 'kakao' ? [{ text: `${to === '크롬' ? '크롬으로' : '사파리로'} 열기`, id: 'out', do: () => { location.href = outOfKakao(clean) } }] : []),
+        { text: '주소 복사하기', id: 'copy', plain: WHERE === 'kakao', do: async (b) => { try { await navigator.clipboard.writeText(clean); b.textContent = '복사했어요' } catch { b.textContent = clean } } },
+        { text: '그냥 여기서 하기', id: 'stay', quiet: true, do: () => { this.staying = true; this.home() } }] })
+  },
+  // A computer cannot be carried round a monster. It gets a taste with keys and mouse.
+  onComputer: () => (WHERE === 'computer' ? [{ text: '컴퓨터에서 맛보기', id: 'taste', quiet: true, do: () => { location.search = '?desktop' } }] : []),
+  keysHelp: () => (DESKTOP ? '맛보기: W A S D로 걷고, 마우스 오른쪽 단추를 누른 채 끌어서 둘러보고, 왼쪽 단추로 쏴요. C는 몸 낮추기, 스페이스는 폰 높이 들기, Q와 E는 폰 기울이기예요. 진짜 싸움은 폰에서 해요.'
+    : WHERE === 'computer' ? '폰에서 여는 게임이에요. 이 주소를 폰의 사파리에서 열어 주세요.' : ''),
 
   // Pictures are drawn after the page is there, and never while the camera starts or runs.
   portrait(job, alt) {
@@ -86,9 +107,9 @@ const game = {
 
   // Everything there is to gather. What was met but not won over is a dark shape, the rest a question.
   book() {
-    const { kinds, count, all } = collection(this.save.pets, this.save.level)
+    const { kinds, count, all } = collection(this.save.pets, this.save.level, this.save.met)
     this.hud.sheet({ solid: true, title: `모은 몬스터 ${count} / ${all}`,
-      text: count === all ? '모두 모았어요.' : '아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, 8단계부터 나오는 자란 몬스터와 계약하면 모여요.',
+      text: count === all ? '모두 모았어요.' : `아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.`,
       grid: kinds.map((k, i) => ({ id: `kind${i}`, title: k.met ? nature(k).name : '?', marks: k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]),
         dim: !k.owned, picture: k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, form: k.shape } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
         do: k.met && (() => this.page(k)) })),
@@ -121,6 +142,36 @@ const game = {
 
   keep() { store(this.save) },
 
+  // ---- what the player has set -----------------------------------------------------
+  obey() {
+    const set = this.set = settings(this.save, matchMedia('(prefers-reduced-motion: reduce)').matches)
+    setVolume([0, 0.4, 1][set.sound])
+    this.hud.soften(set.calm)
+  },
+  setting(back) {
+    const { set } = this, next = (key) => () => { const all = SETTINGS[key]; this.save.set = { ...set, [key]: all[(all.indexOf(set[key]) + 1) % all.length] }; this.keep(); this.obey(); play('knot'); this.setting(back) }
+    this.hud.sheet({ solid: !this.stage, title: '설정', text: '누를 때마다 바뀌어요.', cards: [
+      { id: 'set-sound', title: `소리: ${['끔', '작게', '보통'][set.sound]}`, text: '폰이 무음이어도 소리가 나요. 소리가 있으면 뒤에서 오는 것도 알 수 있어요.', do: next('sound') },
+      { id: 'set-room', title: `공간: ${set.room === 'small' ? '좁은 방' : '넓은 방'}`, text: set.room === 'small' ? '몬스터가 더 가까이에서, 덜 돌아다니며 싸워요. 다음 싸움부터 바뀌어요.' : '몬스터가 두 걸음쯤 앞에서 싸워요. 방이 좁으면 눌러서 바꾸세요.', do: next('room') },
+      { id: 'set-calm', title: `번쩍이는 빛: ${set.calm ? '약하게' : '그대로'}`, text: '화면이 하얗게 번쩍이거나 붉어지는 것을 약하게 해요. 싸우는 규칙은 같아요.', do: next('calm') }],
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: back }] })
+  },
+
+  // ---- a break in the middle of a fight ---------------------------------------------
+  pause() {
+    if (this.state !== 'fight' || !this.mode?.fight || this.mode.fight.result || this.paused) return
+    this.paused = true
+    this.mode.drop()
+    this.body.rest()
+    this.resting()
+  },
+  resting() {
+    const go = () => { this.paused = false; wakeSound(); this.hud.sheet(null); this.body.wake() }
+    this.hud.sheet({ title: '잠깐 멈췄어요', big: '멈춘 동안에는 몬스터도 멈춰 있어요. 다시 설 자리에 서서 이어 하세요.',
+      buttons: [{ text: '이어 하기', id: 'goon', do: go }, { text: '설정', id: 'set', plain: true, do: () => this.setting(() => this.resting()) },
+        { text: '싸움 그만두기', id: 'quit', quiet: true, do: () => { this.paused = false; this.setMode(null); if (this.pet) this.after(); else this.find() } }] })
+  },
+
   // ---- the pets as text, for the day the browser forgets them ------------------
   keeping() {
     const code = pack(this.save)
@@ -147,7 +198,7 @@ const game = {
           const found = unpack(area.value)
           if (!found) return this.bringBack(true)
           const names = (list) => list.map((p) => p.name).join(', ') || '없음'
-          const take = () => { this.save = found; this.keep(); this.home() }
+          const take = () => { found.set = this.save.set; this.save = found; this.keep(); this.home() }
           if (!this.save.pets.length) return take()
           this.hud.sheet({ solid: true, title: '지금 것과 바꿀까요?', big: '지금 폰에 있는 펫과 단계는 사라지고, 불러온 것으로 바뀌어요.',
             facts: [['지금 펫', names(this.save.pets)], ['지금 단계', `${this.save.level}단계`], ['불러올 펫', names(found.pets)], ['불러올 단계', `${found.level}단계`]],
@@ -170,6 +221,7 @@ const game = {
     this.hud.sheet({ solid: true, title: '지난번 기록', facts: [
       ['화면 속도', `초당 ${l.fps}장`], ['끊긴 화면', `${l.slow}%`], ['위치를 놓친 횟수', `${l.lost}번`], ['위치가 튄 횟수', `${l.jumps}번`],
       ['바닥 찾는 데 걸린 시간', `${l.found}초`], ['논 시간', `${Math.round(l.seconds / 60)}분`], ['소리', l.sound === 'running' ? '켜짐' : '꺼짐'],
+      ...(l.worst ? [['가장 길게 멈춘 시간', `${l.worst}초`]] : []), ...(l.held ? [['폰을 든 높이', `${l.held}m`]] : []), ...(l.reads !== undefined ? [['버릇을 읽힘 · 허를 찌름', `${l.reads}번 · ${l.fooled}번`]] : []),
       ['그림 곱기', ['가장 곱게', '한 단계 낮춤', '두 단계 낮춤'][this.save.light || 0]]],
       text: this.save.light ? '지난번에 화면이 자주 끊겨서 그림을 덜 곱게 그리고 있어요.' : undefined,
       buttons: [{ text: '돌아가기', plain: true, do: () => this.home() },
@@ -179,7 +231,8 @@ const game = {
   note() {
     const { stats, body, save } = this
     save.last = { fps: Math.round(stats.frames / Math.max(stats.time, 0.01)), slow: Math.round((stats.slow / Math.max(stats.frames, 1)) * 100),
-      lost: body.lost, jumps: body.jumps, found: Math.round(stats.found || 0), seconds: Math.round(stats.time), sound: soundState() }
+      lost: body.lost, jumps: body.jumps, found: Math.round(stats.found || 0), seconds: Math.round(stats.time), sound: soundState(),
+      worst: +(stats.worst || 0).toFixed(1), held: +body.usual.toFixed(2), reads: this.mode?.fight?.mind.reads ?? save.last?.reads ?? 0, fooled: this.mode?.fight?.mind.fooled ?? save.last?.fooled ?? 0 }
     store(save)
   },
 
@@ -250,7 +303,7 @@ const game = {
   // Known ones come in order, after that anyone may. One that got away comes back.
   nextOne() {
     const { save } = this, step = save.level - 1
-    if (step < ROUTE.length) return { species: ROUTE[step][0], variant: ROUTE[step][1], form: null }
+    if (step < ROUTE.length && !(save.next < ROUTE.length)) return { species: ROUTE[step][0], variant: ROUTE[step][1], form: null }
     if (!(save.next < ROUTE.length)) {
       const one = drawNext(save.pets, save.level)
       save.next = one.at
@@ -299,12 +352,21 @@ const game = {
     const { hud, body, stage, effects } = this
     effects.update(dt, null, body)
     this.finding += dt
-    if (!body.steady) { this.spot = null; hud.guide('바닥을 비추고 천천히 움직여 주세요', '무늬가 있는 바닥이 좋아요'); return }
+    if (!body.steady) {
+      this.spot = null
+      this.seeking = (this.seeking || 0) + dt
+      // The longer it takes, the more there is to say about why.
+      const dark = this.roomLight.now && this.roomLight.now.level < 0.12
+      const hint = dark ? '방이 어두워요. 불을 켜 주세요' : this.seeking < 7 ? '무늬가 있는 바닥이 좋아요' : this.seeking < 14 ? '폰을 들고 옆으로 한 걸음 움직여 보세요' : '하얗거나 번들거리는 바닥은 잘 안 돼요. 깔개나 책을 놓아 보세요'
+      hud.guide('바닥을 비추고 천천히 움직여 주세요', hint)
+      return
+    }
+    this.seeking = 0
     this.stats.found ??= this.stats.time
-    const p = stage.floorAhead(body)
-    const ok = p && p.distance > 1.4 && p.distance < 3.2
+    const p = stage.floorAhead(body), near = this.set.room === 'small' ? 1 : 1.4
+    const ok = p && p.distance > near && p.distance < 3.2
     this.spot = ok ? p : null
-    if (!p || p.distance >= 3.2) hud.guide('바닥을 비춰 주세요', '두 걸음쯤 앞이 좋아요')
+    if (!p || p.distance >= 3.2) hud.guide('바닥을 비춰 주세요', this.set.room === 'small' ? '한 걸음 반쯤 앞이 좋아요' : '두 걸음쯤 앞이 좋아요')
     else if (!ok) hud.guide('조금 더 멀리 비춰 주세요', this.purpose === 'care' ? '펫이 나올 자리예요' : '몬스터가 나올 자리예요')
     else { hud.guide('여기에 부르려면 화면을 누르세요', '주변에 부딪힐 것이 없는지 보세요'); effects.gate(p, { size: 0.55, strength: 0.7, hold: 0.25 }) }
   },
@@ -324,7 +386,9 @@ const game = {
     this.state = 'fight'
     save.fights++
     store(save)
-    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet, ...this.nextOne(), ready, ...this.mercy() }))
+    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet, ...this.nextOne(), ready, ...this.mercy(), spell: held(save), first: save.fights === 1 && !save.wins, room: this.set.room }))
+    const spell = held(save)
+    if (spell !== 'spark' && !save.seen[`used-${spell}`]) { save.seen[`used-${spell}`] = true; store(save); this.hud.call(SPELLS[spell].name, SPELLS[spell].how, 'power', 2.6) }
     if (pet) { pet.mood = 0; store(save) } // the good mood goes into this fight
   },
 
@@ -342,7 +406,7 @@ const game = {
       const s = fight.stats
       const tip = advice(fight)
       hud.sheet({ title: '이번에는 졌어요', big: tip, facts: [['남은 상대 체력', `${Math.ceil((fight.foe.hp / fight.foe.hpMax) * 100)}%`], ['피한 공격', `${s.dodged}번`], ...this.readings(this.last.mind)],
-        buttons: [{ text: '다시 싸우기', id: 'again', do: () => this.find() }] })
+        buttons: [{ text: '다시 싸우기', id: 'again', do: () => this.find() }, ...this.runeButton(() => this.find())] })
       return
     }
     save.wins++
@@ -391,7 +455,7 @@ const game = {
   // One lesson each, then on to what comes next.
   lessons(pets) {
     const [pet, ...others] = pets.filter(Boolean)
-    if (!pet) return !this.stage ? this.home() : this.pet ? this.after() : this.find()
+    if (!pet) return this.handOver(() => (!this.stage ? this.home() : this.pet ? this.after() : this.find()))
     if (ripe(pet)) return this.ripen(pet, () => this.lessons(pets))
     const next = () => {
       if (pet.more > 0 && pet.tricks.length < SLOTS) { pet.more--; pet.offered = offer(pet); this.keep(); return this.lessons(pets) }
@@ -445,7 +509,28 @@ const game = {
       facts: this.about(pet),
       buttons: [{ text: '다음 상대 부르기', id: 'again', do: () => this.find('fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: () => this.find('care') },
-        ...(save.pets.length > 1 ? [{ text: '함께 갈 펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.after()) }] : [])] })
+        ...(save.pets.length > 1 ? [{ text: '함께 갈 펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.after()) }] : []), ...this.runeButton(() => this.after()), { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.after()) }] })
+  },
+
+  // ---- the runes in the player's hand -----------------------------------------------
+  runeButton(back) { return owned(this.save).length > 1 ? [{ text: `룬: ${SPELLS[held(this.save)].name}`, id: 'rune', quiet: true, do: () => this.runes(back) }] : [] },
+  runes(back) {
+    const { save } = this, now = held(save), mine = owned(save)
+    this.hud.sheet({ solid: !this.stage, title: '어떤 룬을 들까요?', big: '싸우기 전에 언제든 바꿀 수 있어요. 상대와 펫에 따라 잘 맞는 룬이 달라요.',
+      cards: mine.map((id) => ({ id: `rune-${id}`, title: SPELLS[id].name + (id === now ? ' · 지금 들고 있어요' : ''), text: `${SPELLS[id].how}. ${SPELLS[id].text}`, do: () => { save.spell = id; this.keep(); play('knot'); back() } })),
+      text: mine.length < Object.keys(SPELLS).length ? '처음 만나는 종류의 몬스터를 이기면 새 룬을 얻어요.' : undefined,
+      buttons: [{ text: '그대로 두기', id: 'back', plain: true, do: back }] })
+  },
+  // Handed over once, after the first victory over a kind.
+  handOver(next) {
+    const { save } = this, id = due(save)
+    if (!id) return next()
+    save.seen[`rune-${id}`] = true
+    this.keep()
+    const from = SPECIES[Object.keys(GIVEN).find((s) => GIVEN[s] === id)].name
+    play('bond')
+    this.hud.sheet({ solid: !this.stage, title: `새 룬: ${SPELLS[id].name}`, big: `${withEnd(from, '을', '를')} 이기고 얻었어요. ${SPELLS[id].text}`, text: `${SPELLS[id].how}. 싸우기 전에 언제든 바꿀 수 있어요.`,
+      buttons: [{ text: '이 룬을 들기', id: 'take', do: () => { save.spell = id; this.keep(); next() } }, { text: `${SPELLS[held(save)].name} 그대로 쓰기`, id: 'leaveit', plain: true, do: next }] })
   },
 
   careOver() { this.setMode(null); this.after() },
@@ -453,8 +538,11 @@ const game = {
   // ---- every frame ------------------------------------------------------------------
   frame(dt) {
     if (!this.stage || this.state === 'failed') return
+    const whole = this.back ? 0 : dt // the time spent on another page is no stutter
+    this.back = false
     dt = Math.min(dt, 0.1)
     const { body, stage, hud } = this
+    this.stats.worst = Math.max(this.stats.worst || 0, this.stats.frames > 30 && !this.body.resting ? whole : 0) // the first pictures are always slow
     if (dt > 0) { this.stats.frames++; this.stats.time += dt; if (dt > 1 / 24) this.stats.slow++ }
     body.update(dt, stage.phone(), this.tracking === 'NORMAL')
     stage.follow(body)
@@ -462,10 +550,11 @@ const game = {
     this.effects.bright = stage.strength
     const d = stage.look()
     Object.assign(body.look, { x: d.x, y: d.y, z: d.z })
+    body.roll = stage.roll()
     listen(body, d)
     hud.update(dt)
     if (this.waiting && dt > 0) { this.waiting = false; hud.waiting(false) } // the camera is back
-    hud.lost((body.away || body.resting) && ['fight', 'bond', 'care'].includes(this.state), body.resting && !body.away)
+    hud.lost(!this.paused && (body.away || body.resting) && ['fight', 'bond', 'care'].includes(this.state), body.resting && !body.away)
     if (this.scene) {
       const { at, next } = this.scene
       hud.arrow(stage.onScreen(at, 0.4))
@@ -481,7 +570,8 @@ const game = {
     wakeSound()
     if (this.body.resting) return this.body.wake()
     if (!this.body.steady || !this.mode?.fight) return
-    if (!this.mode.fight[name]()) play('empty')
+    if (!this.mode.fight[name]()) return play('empty')
+    this.save.seen[name === 'petSlam' ? 'used-slam' : 'used-taunt'] = true
   },
 
   tap(e) {
@@ -494,12 +584,16 @@ const game = {
 
 window.__game = game
 game.save.pets.forEach(normal)
+game.obey()
 // Fetched while the first page is read, so that the tap leads straight into the room.
 game.loading = Promise.all([loadSurfaces(), ...Object.keys(SPECIES).map(async (s) => { game.models[s] = await loadModel(s) })])
-document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) game.tap(e) })
+document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) { if (e.isPrimary || game.finger == null) game.finger = e.pointerId; game.tap(e) } })
+for (const end of ['pointerup', 'pointercancel']) document.getElementById('view').addEventListener(end, (e) => { if (e.pointerId !== game.finger) return; game.finger = null; if (end === 'pointerup') game.mode?.release?.(); else game.mode?.drop?.() })
+document.getElementById('pause').addEventListener('click', () => game.pause())
 document.getElementById('taunt').addEventListener('pointerdown', () => game.skill('petTaunt'))
 document.getElementById('slam').addEventListener('pointerdown', () => game.skill('petSlam'))
 document.addEventListener('visibilitychange', () => {
+  game.back = true
   if (document.hidden || !game.stage || game.state === 'failed') { if (!document.hidden) wakeSound(); return }
   wakeSound()
   if (['fight', 'bond', 'care'].includes(game.state)) game.body.rest()

@@ -98,10 +98,60 @@ export const SPECIES = {
       { name: '밤 그루', tint: 0x8a84a6, glow: 0xb58cff, fire: 0x8d55ff, stone: 0x2f2a3a, native: 'rhythm', hint: '자주 숨어요. 숨으면 움직이지도 쏘지도 마세요.', habit: { likes: 'hush', armour: 1.15 } },
     ],
   },
+  // An old turtle that swims through the air. Its weak spot is the belly: bend down to see it, or wait until it rears up.
+  neoul: {
+    name: '너울',
+    hp: 330,
+    skills: [['veil', '느린 장막'], ['lift', '띄우기']],
+    weak: '배 쪽 약점',
+    role: '틈을 만드는 짝',
+    armour: 50,
+    forms: {
+      echo: { name: '메아리 자람', text: '장막 안에서 입힌 상처가, 장막이 걷힐 때 한 번 더 울려요.', wild: '물결이 벽에 부딪혀 되돌아와요. 지나갔다고 바로 일어서지 마세요.', core: 1.4,
+        shards: [['spine', 0, 1.37, 0.04, 0.034, 0.2, -0.35, 0], ['spine', 0.1, 1.31, -0.07, 0.028, 0.16, -0.5, -0.4], ['spine', -0.1, 1.31, -0.07, 0.028, 0.16, -0.5, 0.4], ['spine', 0, 1.25, -0.2, 0.026, 0.14, -0.8, 0]] },
+      storm: { name: '폭풍 자람', text: '띄운 상대가 더 오래 떠 있고, 어디를 맞혀도 약점을 맞힌 것처럼 아파요.', wild: '내리꽂은 뒤에 한 번 더 날아올라요. 두 번째 그림자도 살피세요.', tint: 0xa9adb8,
+        thorns: [['spine', 0, 1.37, 0.1, 0.034, 0.2, -0.5, 0], ['spine', 0, 1.33, -0.05, 0.036, 0.22, -0.7, 0], ['spine', 0, 1.25, -0.2, 0.034, 0.2, -0.95, 0], ['spine', 0.17, 1.25, -0.04, 0.03, 0.17, -0.6, -0.8], ['spine', -0.17, 1.25, -0.04, 0.03, 0.17, -0.6, 0.8]] },
+    },
+    floats: true, mid: 1.18, // swims at this height
+    distance: 2, tall: 1.42,
+    model: new URL('../../assets/neoul.glb', import.meta.url).href,
+    glow: 0x35d6e8,
+    stone: 0x4c5560,
+    throat: 0.72,
+    restless: 0.5,
+    pick: [-1.2, 0.6, 0.6],
+    mouth: { x: -0.015, y: 1.31, z: 0.8 },
+    coreJoint: 'spine',
+    coreTilt: -2.6, // points down and forwards
+    attacks: ['blade', 'dive', 'swell'],
+    opening: ['blade', 'dive', 'swell', 'blade'],
+    shape: [
+      { part: 'plate', plate: 'head', joint: 'head', x: -0.015, y: 1.36, z: 0.7, r: 0.1 },
+      { part: 'plate', plate: 'left', joint: 'chest', x: 0.17, y: 1.29, z: 0.1, r: 0.18 },
+      { part: 'plate', plate: 'right', joint: 'chest', x: -0.17, y: 1.29, z: 0.1, r: 0.18 },
+      { part: 'body', joint: 'spine', x: 0, y: 1.25, z: 0.04, r: 0.21 },
+      { part: 'body', joint: 'hips', x: 0, y: 1.18, z: -0.25, r: 0.2 },
+      { part: 'body', joint: 'head', x: -0.01, y: 1.3, z: 0.56, r: 0.1 },
+      { part: 'body', joint: 'chest', x: 0, y: 1.14, z: 0.3, r: 0.095 }, // the lip of the belly: from above it is in the way
+      { part: 'core', joint: 'spine', x: 0, y: 1.02, z: 0.08, r: 0.13 },
+    ],
+    plates: {
+      head: { joint: 'head', slabs: [{ x: -0.015, y: 1.405, z: 0.66, r: 0.075, rx: 0.15, flat: 0.45 }] },
+      left: { joint: 'chest', slabs: [{ x: 0.14, y: 1.37, z: 0.12, r: 0.13, rz: -0.6, rx: 0.25, flat: 0.5 }, { x: 0.25, y: 1.27, z: 0.08, r: 0.105, rz: -0.95, flat: 0.5 }] },
+      right: { joint: 'chest', slabs: [{ x: -0.14, y: 1.37, z: 0.12, r: 0.13, rz: 0.6, rx: 0.25, flat: 0.5 }, { x: -0.25, y: 1.27, z: 0.08, r: 0.105, rz: 0.95, flat: 0.5 }] },
+    },
+    variants: [
+      { name: '너울', tint: 0xffffff, native: 'tear', hint: '몸을 낮추면 배 쪽 약점이 보여요.' },
+      { name: '노을 너울', tint: 0xf0c4c4, glow: 0xff7fae, fire: 0xff4f8e, stone: 0x5e4a50, native: 'heat', hint: '자주 날아올라 내리꽂아요. 떠 있을 때 배를 쏘면 떨어져요.', habit: { likes: 'dive', hp: 1.05 } },
+      { name: '별 너울', tint: 0x7f86b0, glow: 0xffd75e, fire: 0xffc22e, stone: 0x2e3348, native: 'rhythm', hint: '칼바람을 한 번 더 날려요. 기울기를 잘 보세요.', habit: { likes: 'blade', blades: 1, armour: 1.1 } },
+    ],
+  },
 }
 
 // Who comes, in this order; afterwards anyone.
-export const ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru', 1], ['bau', 3], ['gru', 2]]
+export const ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['neoul', 0], ['bau', 2], ['gru', 1], ['neoul', 1], ['bau', 3], ['gru', 2], ['neoul', 2]]
+// The order before the third kind came: what an older save counts by.
+export const OLD_ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru', 1], ['bau', 3], ['gru', 2]]
 // From here on some have already grown, and fight accordingly.
 export const WILD = { from: ROUTE.length + 1, share: 0.65 }
 // '불꽃 자람' + '서리 바우' -> '불꽃 서리 바우'

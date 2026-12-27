@@ -74,6 +74,9 @@ export class Stage {
   // Direction the player looks in; same in the room, as the room is only shifted.
   look() { return this.camera.getWorldDirection(this.aim) }
 
+  // How far the phone is tilted to the side, clockwise as the player sees it; the same however far it looks up or down.
+  roll() { const e = this.camera.matrixWorld.elements; return Math.asin(Math.min(1, Math.max(-1, -e[1] / (Math.hypot(e[0], e[1], e[2]) || 1)))) }
+
   // Where the middle of the screen meets the floor, in the room.
   floorAhead(body) {
     const d = this.look()

@@ -19,7 +19,8 @@ export class CareMode {
     this.steps = 0
     beast.root.visible = true
     setThroat(beast.kind.throat)
-    this.middle = beast.kind.shape.find((s) => s.joint === 'spine').y * 0.85 * beast.root.scale.x // height of its back
+    this.back = beast.kind.shape.find((s) => s.joint === 'spine')
+    this.reach = beast.kind.floats ? 1.15 : 1 // broader than long
     game.stage.world.add(beast.root)
     game.hud.crosshair('off')
     play('chirp', { ...this.at, y: 0.3 })
@@ -38,6 +39,9 @@ export class CareMode {
     ])
   }
 
+  // Height of its back.
+  get middle() { return this.beast.kind.floats ? this.beast.partAt(this.back, this.game.stage.world).y : this.back.y * 0.85 * this.beast.root.scale.x }
+
   // ---- what the player does ---------------------------------------------------
 
   line(e) { return { from: this.game.body, dir: this.game.stage.through(e.clientX, e.clientY) } }
@@ -53,7 +57,7 @@ export class CareMode {
   stroke(e) {
     const moved = this.finger ? Math.hypot(e.clientX - this.finger.x, e.clientY - this.finger.y) : 0
     this.finger = { x: e.clientX, y: e.clientY }
-    if (!this.game.body.steady || this.gap(e) > 0.42 * this.beast.root.scale.x) return
+    if (!this.game.body.steady || this.gap(e) > 0.42 * this.reach * this.beast.root.scale.x) return
     if (this.thing && this.thing.state !== 'rest') return
     this.rub = Math.min(1.2, this.rub + Math.min(moved, 60) / 130)
     if (this.rub > 0.35 && this.at.act !== 'stroked') { this.act('stroked', 3); play('purr', { ...this.at, y: 0.3 }) }
@@ -107,7 +111,7 @@ export class CareMode {
 
   joy(kind) {
     const { hud, effects } = this.game, { pet, at } = this
-    effects.burst({ x: at.x, y: 0.55 * this.beast.root.scale.x, z: at.z }, { count: 16, colour: 0xffb04d, speed: 0.7, size: 0.045, life: 0.9, fall: -0.3 })
+    effects.burst({ x: at.x, y: this.middle + 0.15, z: at.z }, { count: 16, colour: 0xffb04d, speed: 0.7, size: 0.045, life: 0.9, fall: -0.3 })
     if (this.joys.has(kind)) return
     this.joys.add(kind)
     pet.mood = Math.min(3, (pet.mood || 0) + 1)
@@ -127,13 +131,13 @@ export class CareMode {
       this.moveThing(dt)
       if (!this.withThing(dt)) this.idle(dt, body)
       this.steps += at.speed * dt
-      if (this.steps > 0.2) { this.steps = 0; play('step', { x: at.x, y: 0, z: at.z }) }
+      if (this.steps > (beast.kind.floats ? 0.6 : 0.2)) { this.steps = 0; play(beast.kind.floats ? 'flap' : 'step', { x: at.x, y: 0, z: at.z }) }
       this.guide()
     }
     beast.update(body.steady ? dt : 0, at, this.thing && this.thing.state !== 'held' ? this.thing : body)
     effects.update(dt, null, body)
     stage.lightAt(at)
-    hud.arrow(body.steady ? stage.onScreen(at, 0.25) : null)
+    hud.arrow(body.steady ? stage.onScreen(at, beast.kind.floats ? this.middle : 0.25) : null)
   }
 
   guide() {

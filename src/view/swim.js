@@ -1,0 +1,86 @@
+// Moves a creature that swims through the air with four flippers. Like Motion: every pose is a set of numbers that
+// glide towards their targets. Heights are in metres of the grown body, seen from where it usually hangs.
+import { angleTo, clamp, lerp, smooth, wrap } from '../game/math.js'
+
+const REST = {
+  lift: 0, slide: 0, pitch: 0, roll: 0, twist: 0, headX: 0, headY: 0, headZ: 0, jaw: 0, tailX: 0, tailY: 0,
+  beat: 0.42, rate: 2.6, // how far and how fast the flippers beat
+  up: 0.05, back: 0, limp: 0, shiver: 0, // flippers raised, laid back along the body, hanging
+}
+
+export class Swim {
+  constructor(rig, { mid = 1.2 } = {}) {
+    this.rig = rig
+    this.mid = mid
+    this.now = { ...REST }
+    this.time = Math.random() * 10
+    this.stroke = Math.random() * 6
+    this.flinch = 0
+  }
+
+  hit(strength = 1) { this.flinch = Math.min(1.5, this.flinch + strength) }
+
+  update(dt, s, look) {
+    this.time += dt
+    const time = this.time, k = s.length ? clamp(s.t / s.length, 0, 1) : 0, p = { ...REST }, floor = 0.17 - this.mid // lying on the floor
+    let quick = 7
+    if (look) {
+      p.headY = clamp(wrap(angleTo(s, look) - s.yaw), -0.9, 0.9)
+      p.headX = -0.05
+    }
+    const go = clamp((s.speed || 0) / 1.2, 0, 1)
+    p.beat += go * 0.2; p.rate += go * 3.5; p.pitch = go * 0.12
+    const d = s.data || {}
+    switch (s.act + (s.phase ? ':' + s.phase : '')) {
+      case 'appear': p.lift = -(1 - smooth(k / 0.75)) * (this.mid + 0.55); p.pitch = -0.5 * (1 - smooth((k - 0.3) / 0.5)); p.beat = 0.7; p.rate = 7; quick = 30; break // comes up through the circle as if out of water
+      case 'dig': p.pitch = 0.75 * smooth(k * 2); p.lift = -smooth((k - 0.15) / 0.8) * (this.mid + 0.6); p.beat = 0.6; p.rate = 8; quick = 14; break
+      case 'blade:warn': p.roll = -(d.slant || 0) * 0.9 * smooth(k * 2.2); p.up = 0.75 * smooth(k * 1.6); p.beat = 0.06; p.headX = -0.2; p.jaw = 0.3; p.shiver = k; quick = 9; break
+      case 'blade:fly': p.roll = -(d.slant || 0) * 0.9; p.up = -0.75; p.beat = 0; p.slide = 0.08; p.headX = 0.2; quick = 26; break
+      case 'dive:rise': p.beat = 0.75; p.rate = 9; p.headX = 0.35; break
+      case 'dive:warn': p.up = 0.35 + k * 0.4; p.beat = 0.12; p.rate = 5; p.headX = 0.55; p.shiver = k; p.tailX = 0.5; break
+      case 'dive:fall': p.back = 1; p.beat = 0; p.up = -0.1; p.headX = -0.3; quick = 24; break
+      case 'swell:warn': { const high = d.rings?.[0].high; p.up = (high ? 0.95 : -0.75) * smooth(k * 1.6); p.lift = (high ? 0.1 : -0.12) * smooth(k * 1.6); p.beat = 0.05; p.headX = high ? -0.4 : 0.35; p.shiver = k; break }
+      case 'swell:run': { const next = d.rings?.find((r) => !r.sent); p.up = next ? (next.high ? 0.9 : -0.7) : 0; p.beat = next ? 0.05 : 0.4; quick = 12; break }
+      case 'blade:open': case 'swell:open': case 'dive:open': p.beat = 0.3; p.rate = 4; p.headY = Math.sin(time * 3) * 0.4; p.headX = -0.2; p.up = 0.15; p.jaw = 0.25; break
+      case 'stagger': p.limp = 1; p.beat = 0.12; p.rate = 11; p.headX = 0.3; p.headY = Math.sin(time * 5) * 0.4; p.headZ = Math.cos(time * 5) * 0.3; p.roll = Math.sin(time * 3.1) * 0.16; p.jaw = 0.3; break
+      case 'hop': p.pitch = -0.3 * Math.cos(k * Math.PI); p.lift = Math.sin(k * Math.PI) * 0.18; p.beat = 0.7; p.rate = 10; quick = 18; break
+      case 'down': p.lift = floor; p.limp = 1; p.beat = 0.05; p.rate = 1.5; p.headX = 0.3; p.headY *= 0.4; p.roll = 0.1; quick = 3.2; break
+      case 'sit': p.lift = -0.3 * this.mid; p.beat = 0.16; p.rate = 1.7; p.back = 0.35; p.headX = 0.1; quick = 4; break
+      case 'happy': p.roll = Math.sin(time * 3.4) * 0.35; p.lift = Math.sin(time * 6) * 0.06; p.beat = 0.65; p.rate = 7; p.headZ = Math.sin(time * 5) * 0.25; p.jaw = 0.25; break
+      case 'stroked': p.lift = -0.25 * this.mid; p.headX = -0.25; p.headZ = 0.35; p.headY *= 0.3; p.beat = 0.12; p.rate = 1.6; p.back = 0.25; quick = 4; break
+      case 'eat': p.lift = floor + 0.14; p.pitch = 0.3; p.headX = 0.25; p.headY = 0; p.jaw = 0.25 + Math.sin(time * 17) * 0.25; p.beat = 0.2; quick = 6; break
+      case 'sleep': p.lift = floor; p.back = 0.7; p.beat = 0.02; p.rate = 0.8; p.headX = 0.3; quick = 1.8; break
+      case 'taunt': p.headX = -0.3; p.jaw = 0.5; p.beat = 0.75; p.rate = 8; p.pitch = -0.3; break
+      case 'sing': p.pitch = -0.55 * smooth(k * 2); p.headX = -0.35; p.jaw = 0.6; p.up = 0.7; p.beat = 0.1; p.shiver = 0.5; break
+      case 'charge:warn': p.lift = -0.35 * this.mid; p.pitch = 0.25; p.back = 0.6; p.beat = 0.1; quick = 12; break // gathers itself, low
+      case 'slam': p.lift = -0.3 * this.mid + 0.5 * smooth((s.t - 0.45) / 0.3); p.pitch = -0.7 * smooth((s.t - 0.4) / 0.25); p.back = 1; p.beat = 0.1; quick = 18; break
+    }
+    const n = this.now, glide = 1 - Math.exp(-quick * dt)
+    for (const key in p) n[key] = lerp(n[key], p[key], glide)
+    this.flinch = Math.max(0, this.flinch - dt * 4)
+    this.stroke += dt * n.rate
+    this.pose(n, s)
+  }
+
+  pose(n, s) {
+    const { rig, time, stroke } = this, bob = Math.sin(time * 1.3) * 0.022 * (1 - n.limp), beat = Math.sin(stroke)
+    const shiver = Math.sin(time * 70) * 0.005 * n.shiver
+    rig.move('hips', shiver, n.lift + bob - beat * n.beat * 0.05, n.slide - this.flinch * 0.04)
+    rig.turn('hips', n.pitch - (s.tip || 0) + Math.sin(time * 0.9) * 0.02 - this.flinch * 0.08, n.twist, n.roll + Math.sin(time * 0.7) * 0.03)
+    rig.turn('neck', n.headX * 0.45 - n.pitch * 0.4 + (s.tip || 0) * 0.35, n.headY * 0.4, n.headZ * 0.3)
+    rig.turn('head', n.headX * 0.55 - n.pitch * 0.3 + (s.tip || 0) * 0.35, n.headY * 0.55, n.headZ * 0.7)
+    rig.turn('jaw', n.jaw * 0.6)
+    const wag = Math.sin(time * 1.6) * 0.14
+    rig.turn('tail1', -n.tailX * 0.4, n.tailY * 0.5 + wag); rig.turn('tail2', -n.tailX * 0.3, n.tailY * 0.5 + wag * 1.4); rig.turn('tail3', 0, wag * 1.8)
+    // The front flippers beat like wings, their ends a little late; the hind ones steer.
+    for (const [side, way] of [['L', 1], ['R', -1]]) {
+      const lag = Math.sin(stroke - 0.9), raise = n.up + beat * n.beat - n.limp * 0.35, feather = Math.cos(stroke) * n.beat * 0.55
+      rig.turn(`F${side}1`, feather, way * n.back * 1.05, way * raise * 0.8)
+      rig.turn(`F${side}2`, feather * 0.5, way * n.back * 0.35, way * (n.up * 0.3 + lag * n.beat * 0.75 - n.limp * 0.3))
+      rig.turn(`F${side}3`, 0, 0, way * (Math.sin(stroke - 1.6) * n.beat * 0.5 - n.limp * 0.2))
+      const kick = Math.sin(stroke + (way > 0 ? 0 : 1.2))
+      rig.turn(`B${side}1`, kick * 0.16 * (0.4 + n.beat), way * n.back * 0.3, way * (n.up * 0.25 - n.limp * 0.35 + kick * 0.12))
+      rig.turn(`B${side}2`, Math.sin(stroke - 0.8) * 0.2 * (0.4 + n.beat), 0, 0)
+    }
+  }
+}

@@ -1,13 +1,16 @@
 // The rules of a fight. No drawing, no sound: it reports what happened through `events`,
 // so the same code runs on the phone and against simulated players in the tests.
-import { angleTo, clamp, dist, random, rayBall, toRoom, turn, wrap } from './math.js'
+import { angleTo, clamp, dist, random, rayBall, smooth, toRoom, turn, wrap } from './math.js'
 import { SPECIES } from './species.js'
-import { ATTACKS } from './attacks.js'
+import { ATTACKS, WAYS } from './attacks.js'
 import { Mind, MIND } from './mind.js'
+import { BURST, fade, fan, known, LANCE, SNARE, SPELLS } from './spells.js'
 
 export const RULES = {
   hearts: 5,
+  small: 0.72, // of the usual distances, in a small room
   mercy: 1.4, // seconds without damage after a hit
+  regain: 0.9, // and after the phone had lost its place, or the player had left the page
   energy: 6, energyEvery: 0.42, energyRest: 0.45, shotGap: 0.16,
   damage: { core: 8, body: 3, plate: 1 },
   plateDamage: 6,
@@ -21,17 +24,23 @@ export const RULES = {
   rocks: { warn: 0.8, gap: 0.62, fly: 1.35, open: 0.9 },
   // What the grown ones add, each to one thing they already do.
   fire: { wait: 1.1, length: 4.5, width: 0.28 }, // a burning lane: how long until it hurts, how long it burns, half its width
+  veil: { length: 5, pace: 0.5, echo: 0.4 }, // the monster's time runs slower; echo: the part of the wounds that comes back when it lifts
+  toss: { broke: 3.2, plain: 1.6, storm: 0.8, high: 0.42 }, // thrown into the air, its weak spot towards the player; storm: hangs there longer
   mend: { warn: 2.2, below: 0.75, back: 1, heal: 0.12, times: 2, poise: 2.6 }, // curls up to put its armour back on
 }
 
 const ORDER = ['head', 'left', 'right']
 
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', first = false, room = 'wide' }) {
     this.kind = SPECIES[species]
     this.species = species
     this.form = this.kind.forms[form] ? form : null // how this monster has grown
     this.fires = []
+    this.spell = known(spell)
+    this.snares = []
+    this.space = room === 'small' ? RULES.small : 1 // everything keeps closer where there is little floor
+    this.first = first // the very first fight: time to try the light before anything comes
     this.mended = 0
     this.habit = this.kind.variants?.[variant]?.habit || {}
     this.level = level
@@ -65,6 +74,7 @@ export class Fight {
       hp, hpMax: hp,
       plates: Object.fromEntries(ORDER.map((p) => [p, armour])),
       poise: 0,
+      y: 0, tip: 0, mid: this.kind.mid || 0.4, // above where it usually is, leaning back, around this height
       act: 'appear', phase: '', t: 0, length: 1.6,
       data: {},
     }
@@ -88,6 +98,8 @@ export class Fight {
     this.burn = 0 // seconds the monster still burns
     this.burnWait = 0
     this.blind = 0 // seconds during which the monster cannot see the player
+    this.veil = 0 // seconds during which its time runs slower
+    this.stored = 0 // wounds that will echo
     this.ghost = { x: 0, y: 1.28, z: 0 } // where it believes them to be
     // The first fight teaches the moves, and so does the first one with a new kind; after that it watches the player.
     this.mind = new Mind(level > 1 && !fresh)
@@ -101,19 +113,20 @@ export class Fight {
   go(act, length, phase = '', data = {}) {
     if (this.braced && act !== this.braced.act) this.unbrace()
     Object.assign(this.foe, { act, length, phase, t: 0, data })
+    if (!this.kind.floats) this.foe.y = this.foe.tip = 0
     this.emit('act', { act, phase, length })
   }
 
   // Could the pet stop an attack at this moment? Only then is letting it pass a choice, and only then does it brace itself.
   get stopperReady() {
     const p = this.pet
-    return !!p && p.act === 'follow' && (p.skills[1] === 'slam' ? p.slamWait : p.tauntWait) <= 0
+    return !!p && p.act === 'follow' && (p.skills[1] === 'ambush' ? p.tauntWait : p.slamWait) <= 0
   }
 
   // What it has learned about how the player meets this attack, if anything. The sign comes first, the answer after it.
   read(act) {
     const m = this.mind, stop = `break:${act}`, atMe = this.pet?.act !== 'taunt' && !(this.blind > 0)
-    const habit = m.knows(stop) && this.stopperReady ? stop : !atMe ? null : act === 'charge' && m.knows('side') ? 'side' : act === 'flash' && m.knows('look') ? 'look' : null
+    const habit = m.knows(stop) && this.stopperReady ? stop : !atMe ? null : (act === 'charge' || act === 'dive') && m.knows('side') ? 'side' : act === 'flash' && m.knows('look') ? 'look' : null
     if (!habit) { // was it stopped the last time?
       if (this.open?.[act]) m.missed(stop)
       ;(this.open ||= {})[act] = this.stopperReady
@@ -152,9 +165,11 @@ export class Fight {
   // Getting ready to strike: the moment in which it can still be stopped.
   get winding() {
     const f = this.foe
-    return (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'rocks' && f.phase !== 'open') || (f.act === 'hush' && f.phase !== 'open') || (['sweep', 'flash', 'wave', 'mend'].includes(f.act) && f.phase === 'warn')
+    return (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'rocks' && f.phase !== 'open') || (f.act === 'hush' && f.phase !== 'open') || (['sweep', 'flash', 'wave', 'mend', 'blade', 'swell'].includes(f.act) && f.phase === 'warn') || (f.act === 'dive' && (f.phase === 'rise' || f.phase === 'warn'))
   }
   get angry() { return this.foe.hp < this.foe.hpMax * this.temper || this.time > this.patience }
+  // How fast the monster's time runs beside the player's.
+  get pace() { return (this.slow > 0 ? RULES.focusSlow : 1) * (this.veil > 0 ? RULES.veil.pace : 1) }
   warnScale() { return this.haste * (this.angry ? 0.88 : 1) }
   // What the monster is paying attention to.
   target(me) { return this.pet?.act === 'taunt' ? this.pet : this.blind > 0 ? this.ghost : me }
@@ -167,6 +182,8 @@ export class Fight {
       this.foe.yaw = angleTo(this.foe, me)
       this.emit('act', { act: 'appear', phase: '', length: this.foe.length })
     }
+    // After a longer break nobody can be ready at once for what was already on its way.
+    if (me.breaks > (this.breaks ??= me.breaks)) { this.breaks = me.breaks; this.mercy = Math.max(this.mercy, this.time - (this.eased ?? -99) > 6 ? RULES.regain : RULES.regain / 2); this.eased = this.time } // but breaks are no shield either
     // Player time always runs at full speed; the monster's slows after a close dodge.
     this.mercy = Math.max(0, this.mercy - dt)
     this.shotWait = Math.max(0, this.shotWait - dt)
@@ -176,16 +193,19 @@ export class Fight {
       this.energyWait = RULES.energyEvery
     }
     this.slow = Math.max(0, this.slow - dt)
+    if (this.veil > 0 && (this.veil = Math.max(0, this.veil - dt)) === 0) this.unveil()
+    if (this.result) return // the echo was the last of it
     this.heat = Math.max(0, this.heat - dt)
     this.blind = Math.max(0, this.blind - dt)
     if (this.burn > 0) this.smoulder(dt)
     if (this.result) return // the fire was the last of it
-    const step = this.slow > 0 ? dt * RULES.focusSlow : dt
+    const step = dt * this.pace
     this.time += step
     this.updateRocks(step, me)
     this.updateFires(step, me)
-    this.updatePet(step, me)
+    this.updatePet(this.veil > 0 ? step / RULES.veil.pace : step, me) // the veil is not for the pet
     this.updateFoe(step, me)
+    if (this.snares.length) this.updateSnares(step)
   }
 
   // ---- monster ------------------------------------------------------------
@@ -197,10 +217,11 @@ export class Fight {
     if (f.act !== 'stagger') f.poise = Math.max(0, f.poise - dt * 2.5)
     const done = f.t >= f.length
     const target = this.target(me)
+    if (this.kind.floats) this.hover(dt)
     switch (f.act) {
       case 'appear':
         f.yaw = turn(f.yaw, angleTo(f, me), dt * 3)
-        if (done) this.go('circle', 1.2 * this.rest)
+        if (done) this.go('circle', this.first ? 6 : 1.2 * this.rest)
         break
       case 'circle': this.circle(dt, me, target, done); break
       case 'charge': this.charge(dt, me, target, done); break
@@ -216,15 +237,28 @@ export class Fight {
         this.queue = ['charge'] // and comes out of it at a run
         this.go('mend', 0.4, 'open')
         break
-      case 'flash': case 'wave': case 'hush': ATTACKS[f.act].update(this, dt, me, target, done); break
+      case 'flash': case 'wave': case 'hush': case 'blade': case 'dive': case 'swell': ATTACKS[f.act].update(this, dt, me, target, done); break
       case 'hop':
         this.walk(dt, f.data.to, 2.6)
         if (done) this.go('circle', 0.7 * this.rest)
         break
       case 'stagger':
+        if (f.data.toss) { // turns over in the air, so that the weak spot comes round to the player
+          f.yaw = turn(f.yaw, angleTo(f, me) + (this.chest.z < -0.2 ? Math.PI : 0), dt * 9)
+          if (!this.kind.floats) f.y = RULES.toss.high * smooth(f.t / 0.25) * smooth((f.length - f.t) / 0.25)
+        }
         if (done) { f.poise = 0; this.go('circle', 0.9 * this.rest) }
         break
     }
+  }
+
+  // One that swims through the air: how high it is and how far it leans back follow from what it is doing.
+  hover(dt) {
+    const f = this.foe, open = f.phase === 'open', reels = f.act === 'stagger'
+    if (f.act === 'dive' && f.phase === 'fall') return
+    const up = f.act === 'dive' && !open, k = 1 - Math.exp(-dt * (reels ? 9 : 5))
+    f.y += ((reels ? -0.22 : up ? WAYS.dive.high : f.act === 'dive' ? -0.35 : 0) - f.y) * k
+    f.tip += ((reels || open ? 1.05 : up ? 0.45 : 0) - f.tip) * k
   }
 
   walk(dt, to, speed) {
@@ -240,8 +274,8 @@ export class Fight {
   // Walk along an arc on the anchor's side of the player, so nobody has to search the room.
   chooseSpot(me) {
     const home = dist(me, this.anchor) > 0.4 ? angleTo(me, this.anchor) : angleTo(me, this.foe)
-    const a = home + (this.rand() - 0.5) * 1.3
-    const r = this.kind.distance + (this.rand() - 0.5) * 0.3
+    const a = home + (this.rand() - 0.5) * 1.3 * this.space
+    const r = (this.kind.distance + (this.rand() - 0.5) * 0.3) * this.space
     return { x: me.x + Math.sin(a) * r, z: me.z + Math.cos(a) * r }
   }
 
@@ -252,7 +286,7 @@ export class Fight {
     this.walk(dt, this.spot, far > 1 ? 1.5 : 0.65 + (1 - this.rest) * 0.8)
     f.yaw = turn(f.yaw, angleTo(f, target), dt * (target === me ? 2 : 3.2))
     // Standing on top of it is no answer: it hops away.
-    this.near = dist(f, me) < 0.75 ? this.near + dt : 0
+    this.near = dist(f, me) < 0.75 * this.space ? this.near + dt : 0
     if (this.near > 0.7) {
       this.near = 0
       this.spot = this.chooseSpot(me)
@@ -435,9 +469,11 @@ export class Fight {
   }
 
   // origin and direction (unit length) in the room. Returns what was hit, for the tracer.
-  shoot(origin, dir) {
+  // `gathered`: how far the lance has come, from 0 to 1.
+  shoot(origin, dir, gathered = 0) {
     if (this.result || this.shotWait > 0 || this.foe.act === 'appear') return null
-    if (this.energy < 1) { this.emit('empty'); return null }
+    if (this.energy < 1 && !this.boundless) { this.emit('empty'); return null }
+    if (this.spell !== 'spark') return this.cast(origin, dir, gathered)
     if (!this.boundless) this.energy--
     this.energyWait = RULES.energyRest
     this.shotWait = RULES.shotGap
@@ -458,7 +494,11 @@ export class Fight {
       const t = rayBall(origin, dir, this.where?.(s) || toRoom(this.foe, s), s.r * (s.part === 'core' ? 1.2 : 1))
       if (t < 7 && t - (bare && s.part === 'core' ? 0.7 : 0) < (best.key ?? best.t)) best = { t, key: t - (bare && s.part === 'core' ? 0.7 : 0), part: s.part, plate: s.plate }
     }
-    const hit = { ...best, at: at(best.t), strong }
+    return this.strike({ ...best, at: at(best.t), strong })
+  }
+
+  // What a single bolt does where it lands.
+  strike(hit) {
     if (hit.part === 'rock') {
       hit.rock.gone = true
       this.rocks = this.rocks.filter((r) => r !== hit.rock)
@@ -471,10 +511,91 @@ export class Fight {
     return hit
   }
 
+  // Everything a bolt from here would pass through, nearest first.
+  along(origin, dir) {
+    const bare = this.kind.hidesCore && this.coreOpen, found = []
+    for (const r of this.rocks) { const t = rayBall(origin, dir, r, 0.2); if (t < 7) found.push({ t, key: t, part: 'rock', rock: r }) }
+    for (const s of this.kind.shape) {
+      const t = rayBall(origin, dir, this.where?.(s) || toRoom(this.foe, s), s.r * (s.part === 'core' ? 1.2 : 1))
+      if (t < 7) found.push({ t, key: t - (bare && s.part === 'core' ? 0.7 : 0), part: s.part, plate: s.plate })
+    }
+    return found.sort((a, b) => a.key - b.key)
+  }
+
+  // The runes: a lance that goes through, a burst for close quarters, knots laid on the floor.
+  cast(origin, dir, gathered) {
+    const at = (t, d = dir) => ({ x: origin.x + d.x * t, y: origin.y + d.y * t, z: origin.z + d.z * t }), full = this.spell === 'lance' && gathered >= 1 && (this.energy >= SPELLS.lance.cost || this.boundless)
+    const found = this.along(origin, dir), floor = dir.y < -0.05 ? -origin.y / dir.y : Infinity
+    const lays = this.spell === 'snare' && floor * Math.hypot(dir.x, dir.z) < SNARE.far && !(found[0]?.t < floor)
+    const cost = full ? SPELLS.lance.cost : lays ? SNARE.cost : this.spell === 'burst' ? SPELLS.burst.cost : 1
+    if (this.energy < cost && !this.boundless) { this.emit('empty'); return null }
+    if (!this.boundless) this.energy -= cost
+    this.energyWait = RULES.energyRest
+    this.shotWait = this.spell === 'burst' ? 0.34 : RULES.shotGap
+    this.noise = true
+    this.stats.shots++
+    const strong = this.focus > 0 && !lays
+    if (strong && !this.boundless) this.focus--
+    if (lays) {
+      const p = at(floor)
+      while (this.snares.length >= SNARE.most) this.emit('unknot', { snare: this.snares.shift() })
+      const snare = { x: p.x, z: p.z, t: 0 }
+      this.snares.push(snare)
+      this.emit('knot', { snare })
+      return { t: floor, part: 'floor', at: p, strong: false }
+    }
+    if (full) {
+      const rock = found.find((h) => h.part === 'rock'), plate = found.find((h) => h.part === 'plate' && this.foe.plates[h.plate] > 0)
+      const core = this.coreOpen && found.find((h) => h.part === 'core'), end = core || found.filter((h) => h.part !== 'rock').at(-1), hit = { ...(end || { t: 7, part: 'miss' }), strong, lance: true }
+      hit.at = at(hit.t)
+      if (rock) this.strike({ ...rock, at: at(rock.t), strong })
+      if (plate && !this.result) this.wound({ ...plate, at: at(plate.t), strong, force: LANCE.plate / RULES.plateDamage })
+      if (end && !this.result) this.wound(Object.assign(hit, { part: core ? 'core' : 'body', force: core ? LANCE.core / RULES.damage.core : LANCE.body / RULES.damage.body, deep: true }))
+      this.lastHit = hit.part
+      this.emit('shot', { hit })
+      return hit
+    }
+    if (this.spell === 'burst') {
+      const rays = fan(dir).map((d) => { const h = this.along(origin, d)[0] || { t: 7, part: 'miss' }; return { ...h, at: at(h.t, d), strong, force: fade(h.t / this.space), one: true } })
+      this.sniffed = false
+      for (const h of [...rays].sort((a, b) => (b.part === 'core') - (a.part === 'core'))) { // for the pet's tricks all five count as one shot
+        if (h.part === 'rock') { if (!h.rock.gone) this.strike(h) } else if (h.part !== 'miss' && !this.result) { this.wound(h); this.sniffed = true }
+      }
+      this.lastHit = rays[0].part
+      const hit = { ...rays[0], rays }
+      this.emit('shot', { hit })
+      return hit
+    }
+    const h = found[0] || { t: 7, part: 'miss' }
+    return this.strike({ ...h, at: at(h.t), strong, force: this.spell === 'lance' ? LANCE.tap : SNARE.direct })
+  }
+
+  // The knots wait on the floor for whatever comes over them.
+  updateSnares(dt) {
+    const f = this.foe
+    for (const s of this.snares) {
+      s.t += dt
+      if (this.result) return
+      s.clear ||= dist(s, f) > SNARE.reach // laid right under its feet it waits until the monster has stepped off
+      if (!s.clear || s.t < SNARE.arms || f.act === 'appear' || dist(s, f) > SNARE.reach || (f.act === 'dive' && f.phase !== 'open' && f.y > 0.2)) { if (s.t > SNARE.lasts) { s.gone = true; this.emit('unknot', { snare: s }) } continue }
+      s.gone = true
+      const at = { x: s.x, y: 0.3, z: s.z }, run = f.act === 'charge' && f.phase === 'run'
+      this.stats.snared = (this.stats.snared || 0) + 1
+      this.emit('snared', { at, run })
+      this.damage(SNARE.damage * this.power * (this.blind > 0 ? 1.5 : 1), { part: 'snare', at, strong: run })
+      if (this.result) return
+      if (run) this.go('charge', RULES.charge.open + 0.4, 'open')
+      f.poise += SNARE.poise
+      if (f.poise >= RULES.poise) this.stagger(RULES.stagger)
+    }
+    this.snares = this.snares.filter((s) => !s.gone)
+  }
+
   wound(hit) {
     const f = this.foe
-    const power = (hit.strong ? RULES.focusPower : 1) * (this.heat > 0 ? 1.4 : 1) * (this.blind > 0 ? 1.5 : 1) * this.power
-    if (hit.strong && this.tricks.has('rhythm')) { this.pet.slamWait -= 2.5; if (!this.boundless) this.pet.tauntWait -= 2.5 } // or the light would never end
+    if (f.data.toss && this.pet?.form === 'storm') hit.part = 'core' // hangs in the storm: every spot is a weak one
+    const power = (hit.strong ? RULES.focusPower : 1) * (this.heat > 0 ? 1.4 : 1) * (this.blind > 0 ? 1.5 : 1) * this.power * (hit.force || 1)
+    if (hit.strong && this.tricks.has('rhythm') && !(hit.one && this.sniffed)) { this.pet.slamWait -= 2.5; if (!this.boundless) this.pet.tauntWait -= 2.5 } // or the light would never end
     if (hit.part === 'plate' && f.plates[hit.plate] > 0) {
       this.stats.plate++
       f.plates[hit.plate] -= RULES.plateDamage * power
@@ -486,11 +607,15 @@ export class Fight {
     if (hit.part === 'core' && !this.coreOpen) hit.part = 'body'
     this.stats[hit.part]++
     // As long as it wears its armour it shrugs off shots at the skin; the weak spot always counts.
-    const worn = this.level > 1 && hit.part === 'body' ? ORDER.filter((p) => f.plates[p] > 0).length : 0
+    const worn = this.level > 1 && hit.part === 'body' && !hit.deep ? ORDER.filter((p) => f.plates[p] > 0).length : 0
     this.damage(RULES.damage[hit.part] * power * (1 - worn * 0.2), hit)
     if (hit.part === 'core') {
       if (this.burn > 0) this.burn = Math.min(8, this.burn + 0.7)
-      if (this.tricks.has('scent') && ++this.scent >= 3) { this.scent = 0; if (this.pet.act === 'follow') this.nip(3) }
+      if (this.tricks.has('scent') && !(hit.one && this.sniffed) && ++this.scent >= 3) { this.scent = 0; if (this.pet.act === 'follow') this.nip(3) }
+      if (f.act === 'dive' && f.phase !== 'open' && f.phase !== 'fall' && (f.data.struck = (f.data.struck || 0) + power) >= WAYS.dive.struck) { // shot out of the air
+        this.emit('felled')
+        return this.stagger(RULES.stagger)
+      }
       f.poise += RULES.poiseCore * power * (f.act === 'mend' ? RULES.mend.poise : 1)
       if (f.poise >= RULES.poise) this.stagger(RULES.stagger)
     }
@@ -504,9 +629,12 @@ export class Fight {
     this.stagger(1.8)
   }
 
+  // The middle of its body, for whatever strikes it without aiming.
+  middle() { return toRoom(this.foe, { x: 0, y: this.kind.mid || 0.45, z: 0 }) }
+
   // The pet's own bite, every few seconds.
   nip(force = 1) {
-    const p = this.pet, f = this.foe, at = toRoom(f, { x: 0, y: 0.45, z: 0 })
+    const p = this.pet, f = this.foe, at = this.middle()
     p.nipWait = 3.2
     this.emit('petNip', { force })
     if (this.tricks.has('heat')) this.heat = 2
@@ -528,7 +656,8 @@ export class Fight {
     const f = this.foe
     if (this.result) return
     f.hp = Math.max(0, f.hp - amount)
-    this.emit('wound', { part: hit.part, amount, at: hit.at, strong: hit.strong })
+    if (this.veil > 0 && this.pet?.form === 'echo') this.stored += amount * RULES.veil.echo
+    this.emit('wound', { part: hit.part, amount, at: hit.at, strong: hit.strong, one: hit.one })
     if (f.hp <= 0) {
       this.result = 'won'
       this.rocks = []
@@ -539,18 +668,28 @@ export class Fight {
     }
   }
 
-  stagger(length) {
+  // The veil lifts. With a pet grown by the echo, the wounds dealt under it come back all at once.
+  unveil() {
+    const amount = this.stored
+    this.stored = 0
+    this.emit('unveil', { echo: amount > 0 })
+    if (amount > 0) this.damage(amount, { part: 'echo', at: this.middle(), strong: true })
+  }
+
+  stagger(length, data = {}) {
     const f = this.foe
     if (this.result || f.act === 'stagger') return
     // A blow while it is still running would leave it in the middle of the lane; let it finish.
-    if (f.act === 'charge' && f.phase === 'run') return
+    if (this.rushing) return
     this.queue.length = 0
     this.spot = null
     f.poise = 0
     if (this.tricks.has('opening')) length += 1.5
-    this.go('stagger', length)
+    this.go('stagger', length, '', data)
     this.emit('stagger', { length })
   }
+
+  get rushing() { const f = this.foe; return (f.act === 'charge' && f.phase === 'run') || (f.act === 'dive' && f.phase === 'fall') }
 
   // ---- pet ----------------------------------------------------------------
 
@@ -608,12 +747,26 @@ export class Fight {
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
       if (p.t < 1) run(back, 3.6)
       else if (run(f, 5) || dist(p, f) < 0.6) {
-        const at = toRoom(f, { x: 0, y: 0.45, z: 0 }), off = f.phase === 'open' || f.act === 'stagger' || this.target(me) !== me
+        const at = this.middle(), off = f.phase === 'open' || f.act === 'stagger' || this.target(me) !== me
         this.emit('petBite', { off, at, first: p.bites === (p.form === 'thorn' ? 3 : 1) })
         p.bites--
         if (p.bites > 0) p.t = 0.62 // lets go and is at it again
         else { p.act = 'follow'; p.t = 0 }
         this.nip(((p.slam || 8) * (p.form === 'thorn' ? 0.4 : 0.7) * (off ? 3 : 1) * (p.force || 1)) / (p.nip || 2))
+      }
+    } else if (p.act === 'veil') { // sings, and the air round the monster grows thick
+      p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
+      p.speed = 0
+      if (p.t >= 0.45) { this.veil = RULES.veil.length; this.emit('petVeil'); p.act = 'follow'; p.t = 0 }
+    } else if (p.act === 'lift') { // dives under the monster and throws it up
+      p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
+      p.speed = 0
+      if (p.t > 0.35 && (run(f, 3.8) || dist(p, f) < 0.45) && !this.rushing) { // nothing lifts it in the middle of a rush: a moment later, then
+        const T = RULES.toss, broke = this.winding && this.stopped(p.force === 1), at = this.middle(), firm = this.braced?.act === f.act
+        this.emit('petLift', { broke, at, firm })
+        this.damage((p.slam || 8) * 0.5 * (p.force || 1), { part: 'body', at, strong: broke })
+        if (!firm) this.stagger((broke ? T.broke : T.plain) + (p.form === 'storm' ? T.storm : 0), { toss: true })
+        p.act = 'follow'; p.t = 0
       }
     } else if (p.act === 'slam') {
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
@@ -622,8 +775,8 @@ export class Fight {
       else p.speed = 0
       if (d < 0.55) {
         const winding = this.winding && this.stopped(p.force === 1)
-        this.emit('petSlam', { broke: winding, at: toRoom(f, { x: 0, y: 0.45, z: 0 }) })
-        this.damage((p.slam || 8) * (p.force || 1), { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: winding })
+        this.emit('petSlam', { broke: winding, at: this.middle() })
+        this.damage((p.slam || 8) * (p.force || 1), { part: 'body', at: this.middle(), strong: winding })
         if (p.form === 'ember') { this.burn = 5; this.emit('burn') }
         if (winding) this.stagger(RULES.stagger)
         else if (this.braced?.act !== f.act) { f.poise += 35; if (f.poise >= RULES.poise) this.stagger(RULES.stagger) }
@@ -648,21 +801,21 @@ export class Fight {
     this.burn = Math.max(0, this.burn - dt)
     if ((this.burnWait -= dt) > 0) return
     this.burnWait = 0.5
-    const at = toRoom(f, { x: 0, y: 0.45, z: 0 }), worn = ORDER.filter((q) => f.plates[q] > 0).sort((a, b) => f.plates[a] - f.plates[b])[0]
+    const at = this.middle(), worn = ORDER.filter((q) => f.plates[q] > 0).sort((a, b) => f.plates[a] - f.plates[b])[0]
     if (worn && (f.plates[worn] -= this.plateMax * 0.05) <= 0.01) this.breakPlate(worn, at)
     this.damage((this.pet?.slam || 8) * 0.11, { part: 'fire', at, strong: false })
   }
 
-  // The first skill: `taunt` or `blind`.
+  // The first skill: `taunt`, `blind` or `veil`.
   petTaunt() {
     const p = this.pet
     if (!p || p.act !== 'follow' || p.tauntWait > 0 || this.result) return false
     p.act = p.skills[0]; p.t = 0; p.tauntWait = p.tauntEvery = 13; p.parried = false
     if (this.braced) this.braced.used = true // left it to the pet after all
-    this.emit(p.act === 'blind' ? 'petGlow' : 'petTaunt'); return true
+    this.emit({ blind: 'petGlow', veil: 'petSing' }[p.act] || 'petTaunt'); return true
   }
 
-  // The second skill: `slam` or `ambush`.
+  // The second skill: `slam`, `ambush` or `lift`.
   petSlam(force = 1) {
     const p = this.pet
     if (!p || (p.act !== 'follow' && force === 1) || p.slamWait > 0 || this.result) return false

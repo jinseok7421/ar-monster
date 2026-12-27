@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { Motion } from './motion.js'
+import { Swim } from './swim.js'
 import { JOINTS, Rig } from './rig.js'
 import { SPECIES } from '../game/species.js'
 import { random } from '../game/math.js'
@@ -108,6 +109,7 @@ export const rockShape = rock
 
 // Stand-in body, used until (or if) the model does not load.
 function simpleBody(kind) {
+  if (kind.floats) return simpleSwimmer(kind)
   const root = new THREE.Group()
   const fur = new THREE.MeshStandardMaterial({ color: kind.tone || 0x4a372a, roughness: 0.95 })
   const part = (name, parent, x, y, z) => { const j = new THREE.Group(); j.name = name; j.position.set(x, y, z); parent.add(j); return j }
@@ -123,6 +125,22 @@ function simpleBody(kind) {
   for (const [n, body, x, z] of [['FL', chest, 0.13, 0.04], ['FR', chest, -0.13, 0.04], ['BL', hips, 0.12, -0.04], ['BR', hips, -0.12, -0.04]]) {
     const a = part(n + '1', body, x, -0.12, z), b = part(n + '2', a, 0, -0.15, 0), c = part(n + '3', b, 0, -0.13, 0)
     ball(a, 0.065, 0.1, 0.07, 0, -0.06); ball(b, 0.05, 0.09, 0.05, 0, -0.06); ball(c, 0.055, 0.03, 0.075, 0, -0.01, 0.02)
+  }
+  return root
+}
+
+function simpleSwimmer(kind) {
+  const root = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ color: kind.tone || 0x3b4a55, roughness: 0.9 })
+  const part = (name, parent, x, y, z) => { const j = new THREE.Group(); j.name = name; j.position.set(x, y, z); parent.add(j); return j }
+  const ball = (j, rx, ry, rz, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skin); m.scale.set(rx, ry, rz); m.position.set(x, y, z); j.add(m) }
+  const hips = part('hips', root, 0, kind.mid, 0), spine = part('spine', hips, 0, 0.02, 0), chest = part('chest', spine, 0, 0, 0.18)
+  ball(spine, 0.3, 0.15, 0.4)
+  const neck = part('neck', chest, 0, 0, 0.14), head = part('head', neck, 0, 0.01, 0.1); ball(head, 0.09, 0.08, 0.13, 0, 0, 0.05)
+  part('jaw', head, 0, -0.04, 0.03)
+  const tail = part('tail1', hips, 0, -0.02, -0.36); ball(tail, 0.04, 0.03, 0.12, 0, 0, -0.08)
+  for (const [n, body, way, z, long] of [['FL', chest, 1, 0.04, 0.2], ['FR', chest, -1, 0.04, 0.2], ['BL', hips, 1, -0.28, 0.1], ['BR', hips, -1, -0.28, 0.1]]) {
+    const a = part(n + '1', body, way * 0.24, -0.02, z), b = part(n + '2', a, way * long, 0, -0.04)
+    ball(a, long * 0.6, 0.03, 0.1, way * long * 0.5); ball(b, long * 0.75, 0.02, 0.08, way * long * 0.6, 0, -0.04)
   }
   return root
 }
@@ -170,7 +188,7 @@ export class Beast {
     const toRoot = this.root.matrixWorld.clone().invert()
     this.standing = new Map([this.body, ...Object.values(byName)].map((o) => [o, toRoot.clone().multiply(o.matrixWorld).invert()]))
     this.rig = new Rig(this.body, (n) => byName[n])
-    this.motion = new Motion(this.rig, { leg: kind.leg })
+    this.motion = kind.floats ? new Swim(this.rig, { mid: kind.mid }) : new Motion(this.rig, { leg: kind.leg })
     this.joints = byName
     this.stone = kind.variants?.[variant]?.stone ?? kind.stone
     this.glowColour = new THREE.Color(kind.variants?.[variant]?.glow ?? kind.glow ?? 0xff8a1e)
@@ -330,7 +348,8 @@ export class Beast {
   update(dt, state, look) {
     this.time += dt
     if (this.sizeAim) this.root.scale.setScalar(this.root.scale.x + (this.sizeAim - this.root.scale.x) * Math.min(1, dt * 2.5))
-    this.root.position.set(state.x, 0, state.z)
+    this.root.position.set(state.x, state.y || 0, state.z)
+    this.shade.position.y = 0.003 - (state.y || 0) / this.root.scale.x // stays on the floor
     this.root.rotation.y = state.yaw
     this.motion.update(dt, state, look)
     this.flash = Math.max(0, this.flash - dt * 6)
@@ -357,9 +376,12 @@ export class Beast {
       flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
       if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)
     }
-    const lift = this.motion.now.lift
-    this.floorCut.constant = lift < -0.02 ? 0 : 10
-    this.shade.material.opacity = 0.5 * (1 - this.gone.value) * Math.max(0, 1 - Math.abs(lift) * 2.2)
+    const lift = this.motion.now.lift, { floats, mid } = this.kind
+    this.floorCut.constant = floats || lift < -0.02 ? 0 : 10
+    // Higher up, the shade under it is fainter and wider.
+    const high = floats ? Math.max(0, mid + lift + (state.y || 0)) * this.root.scale.x : Math.abs(lift) * 2.2 + (state.y || 0) * 1.6
+    if (floats) this.shade.scale.set(0.9 + high * 0.35, 0.65 + high * 0.25, 1)
+    this.shade.material.opacity = (floats ? 0.5 / (1 + high * 1.1) * (lift < -mid ? 0 : 1) : 0.5 * Math.max(0, 1 - high)) * (1 - this.gone.value)
   }
 
   dispose() {

@@ -18,6 +18,7 @@ export class Hud {
   }
 
   show(on) { $('hud').hidden = !on }
+  soften(on) { this.calm = on; $('hud').classList.toggle('calm', on) }
 
   // ---- sheets --------------------------------------------------------------
   // parts: {picture, title, text, big, facts, html, small, buttons: [{text, do, plain, quiet}]}
@@ -95,16 +96,17 @@ export class Hud {
 
   // ---- fight ---------------------------------------------------------------
   fight(on, { name = '', pet = null } = {}) {
-    for (const id of ['foe', 'hearts']) $(id).hidden = !on
+    for (const id of ['foe', 'hearts', 'pause']) $(id).hidden = !on
     for (const id of ['taunt', 'slam']) $(id).hidden = !(on && pet)
     $('foeName').textContent = name
     if (pet) { $('taunt').lastElementChild.textContent = pet[0][1]; $('slam').lastElementChild.textContent = pet[1][1] }
     $('hud').classList.remove('slow')
     $('guide').classList.toggle('above', on) // clear of the two round buttons
     this.crosshair(on ? 'fight' : 'off')
-    if (!on) { this.arrow(null); this.guide(''); this.duck(null) }
+    if (!on) { this.arrow(null); this.guide(''); this.duck(null); this.tilt(null) }
   }
   crosshair(kind) { $('aim').style.display = kind === 'off' ? 'none' : ''; $('aim').classList.toggle('quiet', kind !== 'fight') }
+  weapon(spell) { $('aim').dataset.spell = spell }
   hold(k) { $('hold').style.strokeDasharray = `${Math.round(k * 100)} 100`; $('hold').style.opacity = k > 0 ? 1 : 0 }
   state(f) {
     const left = f.foe.hp / f.foe.hpMax
@@ -130,8 +132,11 @@ export class Hud {
     d.style.setProperty('--y', `${Math.min(1.55, k) * 110}px`)
     d.classList.toggle('safe', k >= 1)
   }
+  // A line that stands still on the screen: the blade must come to lie along it. right: it does.
+  tilt(right) { const t = $('tilt'); t.hidden = right === null; t.classList.toggle('safe', !!right) }
   // The burst of light: blinding to whoever looked, a glint to the others.
-  white(strength) { const w = $('white'); w.style.transition = 'none'; w.style.opacity = strength; requestAnimationFrame(() => requestAnimationFrame(() => { w.style.transition = `opacity ${0.4 + strength}s`; w.style.opacity = 0 })) }
+  // calm: for eyes that do not bear flashes it comes up slowly and stays a pale veil.
+  white(strength) { const w = $('white'); if (this.calm) { w.style.transition = 'opacity .35s'; w.style.opacity = strength * 0.4; clearTimeout(this.whiteTimer); this.whiteTimer = setTimeout(() => { w.style.transition = 'opacity .9s'; w.style.opacity = 0 }, 380); return } w.style.transition = 'none'; w.style.opacity = strength; requestAnimationFrame(() => requestAnimationFrame(() => { w.style.transition = `opacity ${0.4 + strength}s`; w.style.opacity = 0 })) }
   hurt() { const v = $('veil'); v.classList.add('now'); requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove('now'))) }
 
   // Points towards something out of view. at: result of Stage.onScreen
@@ -147,6 +152,9 @@ export class Hud {
     a.classList.toggle('danger', danger)
     a.style.transform = `translate(${x * w}px, ${-y * h}px) rotate(${Math.atan2(x * w, y * h)}rad)`
   }
+
+  // One of the two pet buttons asks to be pressed.
+  beckon(id) { for (const one of ['taunt', 'slam']) $(one).classList.toggle('now', one === id) }
 
   buttons(list) {
     $('bar').replaceChildren(...(list || []).map((b) => { const e = document.createElement('button'); e.textContent = b.text; e.onclick = () => b.do(e); if (b.main) e.className = 'main'; if (b.off) e.disabled = true; if (b.id) e.id = b.id; return e }))

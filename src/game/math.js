@@ -22,9 +22,12 @@ export function random(seed) {
 }
 
 // A point given in a creature's own space (x right-hand side, y up, z forward) -> the room.
+// `tip`: how far it leans back, around the height `mid`; that lifts its head and turns its belly forwards.
 export function toRoom(body, p) {
   const s = Math.sin(body.yaw), c = Math.cos(body.yaw)
-  return { x: body.x + p.x * c + p.z * s, y: p.y + (body.y || 0), z: body.z - p.x * s + p.z * c }
+  let { x, y, z } = p
+  if (body.tip) { const h = y - body.mid, a = Math.sin(body.tip), b = Math.cos(body.tip); y = body.mid + h * b + z * a; z = z * b - h * a }
+  return { x: body.x + x * c + z * s, y: y + (body.y || 0), z: body.z - x * s + z * c }
 }
 
 // Distance along the ray to a ball, or Infinity.

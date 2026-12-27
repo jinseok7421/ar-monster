@@ -1,8 +1,8 @@
 // Things that appear and vanish: warnings on the floor, shots, sparks, flying stones.
 import * as THREE from 'three'
 import { RULES } from '../game/fight.js'
-import { WAYS } from '../game/attacks.js'
-import { angleTo } from '../game/math.js'
+import { leaning, WAYS } from '../game/attacks.js'
+import { angleTo, smooth } from '../game/math.js'
 import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
 import { band, circle, eye, rim } from './runes.js'
 
@@ -19,6 +19,7 @@ export class Effects {
     this.makeLane()
     this.makeTracers()
     this.makeSigns()
+    this.makeWinds()
     this.rocks = new Map()
     this.debris = []
     this.rings = []
@@ -197,7 +198,7 @@ export class Effects {
   // ---- shots -----------------------------------------------------------------
 
   makeTracers() {
-    this.tracers = Array.from({ length: 5 }, () => {
+    this.tracers = Array.from({ length: 10 }, () => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.003, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }))
       m.frustumCulled = false
@@ -215,12 +216,12 @@ export class Effects {
     s.from = from; s.to = to; s.age = 0
   }
 
-  shot(from, to, strong) {
+  shot(from, to, strong, wide = 1) {
     const m = this.tracers[this.tracer = (this.tracer + 1) % this.tracers.length]
     m.position.copy(from)
     m.lookAt(this.world.localToWorld(new THREE.Vector3(to.x, to.y, to.z)))
     const d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)
-    m.scale.set(strong ? 2.4 : 1, strong ? 2.4 : 1, d)
+    m.scale.set((strong ? 2.4 : 1) * wide, (strong ? 2.4 : 1) * wide, d)
     const colour = strong ? 0x7fe9ff : 0xc9a6ff
     m.material.color.setHex(colour)
     m.material.opacity = 1
@@ -228,6 +229,34 @@ export class Effects {
     for (let i = 1; i <= steps; i++) { const k = i / steps; this.burst({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }, { count: 1, colour, speed: 0.12, size: (strong ? 0.05 : 0.032) * (0.35 + k), life: 0.16 + k * 0.16, fall: 0, up: 0, spread: 0.015 }) }
     this.seal(end, colour, 0.05, strong ? 0.17 : 0.11)
     if (d < 6.5) this.seal(to, colour, 0.08, strong ? 0.46 : 0.26)
+  }
+
+  // ---- runes ------------------------------------------------------------------
+
+  // While the lance gathers, the weak spot shines through the body.
+  glimpse(at, k = 0, colour = 0xffffff) {
+    const g = this.glimpsed ||= Object.assign(new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending })), { renderOrder: 9 })
+    if (!g.parent) this.group.add(g)
+    g.visible = !!at
+    if (!at) return
+    g.position.set(at.x, at.y, at.z); g.scale.setScalar(0.46 - 0.2 * k); g.material.rotation = k * 2.5
+    g.material.color.set(colour).lerp(WHITE, 0.35); g.material.opacity = 0.25 + 0.65 * k
+  }
+
+  // A knot on the floor is a small circle with a thread of light over it, so that it can be seen from the side.
+  updateSnares(list, dt) {
+    const knots = this.knots ||= new Map()
+    for (const s of list) {
+      let v = knots.get(s)
+      if (!v) {
+        const sign = this.floorSign(circle(), 0.9), beam = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.8).translate(0, 0.4, 0), new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0x7dffb0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }))
+        sign.material.color.setHex(0x7dffb0); sign.position.x = s.x; sign.position.z = s.z; sign.visible = true; beam.position.set(s.x, 0, s.z); this.group.add(beam)
+        knots.set(s, v = { sign, beam })
+      }
+      v.sign.rotation.z += dt * 0.8; v.sign.scale.setScalar(Math.min(1, 0.3 + s.t * 2.5)); v.sign.material.opacity = Math.min(0.85, s.t * 2.5)
+      v.beam.material.opacity = Math.min(0.5, s.t) * (0.8 + 0.2 * Math.sin(s.t * 5)); v.beam.rotation.y += dt * 0.7
+    }
+    for (const [s, v] of knots) if (!list.includes(s)) { for (const m of [v.sign, v.beam]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose() } knots.delete(s) }
   }
 
   // ---- stones ----------------------------------------------------------------
@@ -282,15 +311,18 @@ export class Effects {
     this.rings.push({ m, size, length, age: 0 })
   }
 
-  // A low wall of light running outwards along the floor.
-  wave({ x, z, speed }, colour) {
+  // A low wall of light running outwards along the floor, or at the height of the head. `wall`: where it turns back.
+  wave({ x, z, speed, y = 0.07, wall = 0 }, colour) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.14, 72, 1, true), new THREE.MeshBasicMaterial({ map: this.waveMap ||= Object.assign(band().clone(), { needsUpdate: true }), color: new THREE.Color(colour).multiplyScalar(1.15), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }))
     this.waveMap.repeat.x = 2
-    m.position.set(x, 0.07, z)
+    m.position.set(x, y, z)
     this.group.add(m)
-    this.rings.push({ m, speed, length: WAYS.wave.life, age: 0 })
+    this.rings.push({ m, speed, wall, length: wall ? (2 * wall) / speed : WAYS.wave.life, age: 0 })
     this.ring({ x, z }, colour, 0.9, 0.5)
   }
+
+  // Whoever sent them has stopped: what is still running is only light, and goes out.
+  calmRings() { for (const r of this.rings) if (r.speed) { r.wall = 0; r.length = Math.min(r.length, r.age + 0.35) } }
 
   // ---- what the monster has learned ------------------------------------------
 
@@ -333,7 +365,7 @@ export class Effects {
 
   seen(length, colour) { this.eyeLeft = this.eyeLength = length; this.eye.material.color.set(colour).lerp(WHITE, 0.35); this.ward.material.color.copy(this.eye.material.color); this.under.material.color.copy(this.eye.material.color) }
 
-  updateSigns(dt, foe, high) {
+  updateSigns(dt, foe, high, mid) {
     this.eyeLeft = Math.max(0, this.eyeLeft - dt)
     const gone = 1 - this.eyeLeft / this.eyeLength, open = Math.min(1, gone * this.eyeLength / 0.22), m = this.eye.material
     this.eye.visible = this.eyeLeft > 0
@@ -346,7 +378,74 @@ export class Effects {
     w.opacity += ((this.warded && foe ? 0.85 : 0) - w.opacity) * Math.min(1, dt * 9)
     this.ward.visible = this.under.visible = w.opacity > 0.02
     this.under.material.opacity = w.opacity
-    if (this.ward.visible && foe) { this.ward.position.set(foe.x, 0.42, foe.z); this.ward.scale.setScalar(1.02 + Math.sin(this.time * 5) * 0.02); w.rotation = this.time * 0.5; this.under.position.x = foe.x; this.under.position.z = foe.z; this.under.rotation.y = -this.time * 0.4 }
+    if (this.ward.visible && foe) { this.ward.position.set(foe.x, mid, foe.z); this.ward.scale.setScalar(1.02 + Math.sin(this.time * 5) * 0.02); w.rotation = this.time * 0.5; this.under.position.x = foe.x; this.under.position.z = foe.z; this.under.rotation.y = -this.time * 0.4 }
+  }
+
+  // ---- what the one that swims through the air does ----------------------------
+
+  makeWinds() {
+    // A thin sickle of light: its two arcs meet in points at both ends.
+    const s = new THREE.Shape()
+    s.absarc(-1.1, 0, 1.36, -0.6, 0.6, false); s.absarc(-1.62, 0, 1.81, 0.436, -0.436, true)
+    const g = new THREE.ShapeGeometry(s, 28)
+    g.computeBoundingBox()
+    const { min, max } = g.boundingBox
+    g.translate(-(min.x + max.x) / 2, -(min.y + max.y) / 2, 0).scale(1 / (max.y - min.y), 1 / (max.y - min.y), 1)
+    const glow = (opacity) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+    this.blade = new THREE.Group()
+    // On a bright wall added light is hardly seen, so there is a dark edge behind it.
+    const back = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x07222c, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })), core = new THREE.Mesh(g, glow(0.95)), hazy = new THREE.Mesh(g, glow(0.4))
+    back.scale.set(2.1, 1.05, 1); hazy.scale.set(3, 1.02, 1)
+    this.bladeParts = [back, core, hazy]
+    this.bladeSpin = new THREE.Group(); this.bladeSpin.add(...this.bladeParts); this.blade.add(this.bladeSpin)
+    this.blade.visible = false
+    this.group.add(this.blade)
+    // Where it will come down: a ring that fills up.
+    this.drop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { k: { value: 0 }, show: { value: 0 }, safe: { value: 0 }, t: { value: 0 } },
+      vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec2 u; uniform float k, show, safe, t;
+        void main(){ float r = length(u); if (r > 1.) discard;
+          float edge = smoothstep(.88, .93, r) * smoothstep(1., .985, r), inner = smoothstep(k + .015, k, r), a = atan(u.y, u.x);
+          float marks = smoothstep(.55, .62, fract(a * 1.9099 + t * .35)) * smoothstep(.76, .8, r) * smoothstep(.88, .86, r);
+          gl_FragColor = vec4(mix(vec3(1., .2, .08), vec3(.05, .02, .03), inner * .75), (edge * .95 + marks * .7 + .2 + inner * .42) * show * (1. - safe * .5)); }` }))
+    this.drop.position.y = 0.013
+    this.drop.scale.setScalar(WAYS.dive.reach)
+    this.drop.visible = false
+    this.group.add(this.drop)
+    // The thick air round a monster under the veil.
+    this.shroud = new THREE.Sprite(new THREE.SpriteMaterial({ map: rim(), transparent: true, opacity: 0, depthWrite: false })); this.shroud.visible = false; this.shroud.renderOrder = 4; this.group.add(this.shroud)
+  }
+
+  updateWinds(dt, fight, me) {
+    const foe = fight?.foe, d = foe?.data, cutting = foe?.act === 'blade' && foe.phase !== 'open' && !fight.result, B = this.blade
+    B.visible = cutting
+    if (cutting) {
+      const k = Math.min(1, foe.t / foe.length), warn = foe.phase === 'warn', yaw = warn ? foe.yaw : d.yaw, run = warn ? 0.5 : 0.5 + (d.run - 0.1) * k
+      const from = warn ? foe : d.from, y = foe.mid + foe.y, aim = warn ? y : y + (me.y - 0.03 - y) * Math.min(1, k * 1.15)
+      B.position.set(from.x + Math.sin(yaw) * run, aim, from.z + Math.cos(yaw) * run)
+      B.rotation.y = yaw
+      this.bladeSpin.rotation.z = -d.slant
+      const size = warn ? 0.5 + smooth(k * 1.4) * 0.95 : 1.45, right = d.atMe !== false && leaning(me, d.slant)
+      this.bladeSpin.scale.set(size * (warn ? 0.7 : 1), size, 1)
+      const [back, core, hazy] = this.bladeParts, on = warn ? 0.35 + k * 0.5 : 1
+      core.material.color.set(right ? 0x9dffcf : 0xffffff); hazy.material.color.copy(this.windColour || WHITE)
+      back.material.opacity = 0.6 * on; core.material.opacity = 0.95 * on; hazy.material.opacity = 0.45 * on
+      if (!warn && (this.trail = (this.trail || 0) - dt) <= 0) { this.trail = 0.02; const a = (Math.random() - 0.5) * size; this.burst({ x: B.position.x + Math.sin(d.slant) * a * Math.cos(yaw), y: aim + Math.cos(d.slant) * a, z: B.position.z - Math.sin(d.slant) * a * Math.sin(yaw) }, { count: 1, colour: hazy.material.color, speed: 0.15, size: 0.05, life: 0.35, fall: 0, up: 0 }) }
+    }
+    const falling = foe?.act === 'dive' && (foe.phase === 'warn' || foe.phase === 'fall') && !fight.result, u = this.drop.material.uniforms
+    u.t.value = this.time
+    u.show.value += ((falling ? 1 : 0) - u.show.value) * Math.min(1, dt * 12)
+    this.drop.visible = u.show.value > 0.02
+    if (falling) {
+      this.drop.position.x = d.spot.x; this.drop.position.z = d.spot.z
+      u.k.value = foe.phase === 'fall' ? 1 : (foe.t / foe.length) * 0.92
+      u.safe.value += ((Math.hypot(me.x - d.spot.x, me.z - d.spot.z) > WAYS.dive.reach ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
+    } else u.safe.value = 0
+    const w = this.shroud, m = w.material, on = fight?.veil > 0 && !fight.result
+    m.opacity += ((on ? 0.6 * Math.min(1, fight.veil / 0.8) : 0) - m.opacity) * Math.min(1, dt * 6)
+    w.visible = m.opacity > 0.02
+    if (w.visible && foe) { w.position.set(foe.x, (fight.kind.floats ? foe.mid : 0.45) + foe.y, foe.z); w.scale.setScalar(1.35 + Math.sin(this.time * 1.7) * 0.05); m.rotation = -this.time * 0.22 }
   }
 
   // ---- every frame -----------------------------------------------------------
@@ -370,7 +469,9 @@ export class Effects {
     this.updateRocks(fight?.rocks || [], dt)
     if (!fight?.fires.length) for (const f of this.flames) f.fire = null
     this.updateFlames(dt)
-    this.updateSigns(dt, foe, fight?.kind.tall || 0.75)
+    this.updateSigns(dt, foe, (fight?.kind.tall || 0.75) + (foe?.y || 0), fight?.kind.floats ? foe.mid + foe.y : 0.42)
+    this.updateWinds(dt, fight, me)
+    if (fight?.snares.length || this.knots?.size) this.updateSnares(fight?.snares || [], dt)
     this.updateGate(dt)
     this.debris = this.debris.filter((d) => {
       d.age += dt
@@ -383,11 +484,12 @@ export class Effects {
       this.group.remove(d.m); d.m.geometry.dispose(); return false
     })
     // What can hurt keeps the time of the fight, which a close dodge slows down.
-    const slow = fight && !fight.result && fight.slow > 0 ? RULES.focusSlow : 1
+    const slow = fight && !fight.result ? fight.pace : 1
     this.rings = this.rings.filter((r) => {
       r.age += r.speed ? dt * slow : dt
+      if (r.wall && !r.turned && r.age * r.speed >= r.wall) { r.turned = true; this.turnedBack?.() }
       const k = r.age / r.length
-      if (r.speed) { const far = 0.05 + r.age * r.speed; r.m.scale.set(far, 1, far); r.m.material.opacity = 0.85 * Math.max(0, 1 - k ** 3) }
+      if (r.speed) { const run = r.age * r.speed, far = 0.05 + (r.wall && run > r.wall ? Math.max(0, 2 * r.wall - run) : run); r.m.scale.set(far, 1, far); r.m.material.opacity = 0.85 * Math.max(0, 1 - k ** 3) }
       else { r.m.scale.setScalar(0.15 + r.size * (1 - (1 - k) ** 2)); r.m.material.opacity = Math.max(0, 1 - k) }
       if (k < 1) return true
       this.group.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); return false

@@ -4,7 +4,7 @@ import { clamp, smooth, wrap, angleTo, lerp } from '../game/math.js'
 
 const REST = {
   drop: 0, slide: 0, lift: 0, pitch: 0, roll: 0, twist: 0, headX: 0, headY: 0, headZ: 0, jaw: 0,
-  tailX: 0, tailY: 0, front: 0, scrape: 0, gallop: 0, limp: 0, curl: 0, shiver: 0,
+  tailX: 0, tailY: 0, front: 0, scrape: 0, kick: 0, gallop: 0, limp: 0, curl: 0, shiver: 0,
 }
 const LEGS = { FL: [0, 1], FR: [Math.PI, 1], BL: [Math.PI, -1], BR: [0, -1] } // trot: diagonal pairs together
 
@@ -77,7 +77,9 @@ export class Motion {
       case 'hush:listen': p.drop = 0.12; p.headX = 0.1 + Math.sin(time * 1.6) * 0.12; p.headZ = Math.sin(time * 1.1) * 0.3; p.tailX = -0.3; quick = 5; break
       case 'hush:open': p.pitch = -0.16; p.headX = -0.35; p.headY = Math.sin(time * 2.2) * 0.8; p.headZ = 0.15; quick = 7; break // stretches up and looks for the player
       case 'hop': p.lift = Math.sin(k * Math.PI) * 0.22; p.pitch = -0.2 * Math.cos(k * Math.PI); quick = 20; break
-      case 'stagger': p.front = 0.13; p.pitch = 0.2; p.headX = 0.6; p.headY = Math.sin(time * 5) * 0.35; p.headZ = Math.cos(time * 5) * 0.3; p.tailX = -0.5; p.roll = Math.sin(time * 3.3) * 0.07; p.jaw = 0.25; this.breath = 3; break
+      case 'stagger': p.front = 0.13; p.pitch = 0.2; p.headX = 0.6; p.headY = Math.sin(time * 5) * 0.35; p.headZ = Math.cos(time * 5) * 0.3; p.tailX = -0.5; p.roll = Math.sin(time * 3.3) * 0.07; p.jaw = 0.25; this.breath = 3
+        if (s.data?.toss) { p.front = 0; p.pitch = -0.5; p.headX = -0.35; p.jaw = 0.6; p.tailX = 0.4; p.kick = (s.y || 0) > 0.05 ? 1 : 0; quick = 9 } // hangs in the air, its chest to the player
+        break
       case 'down': p.drop = 0.19; p.roll = 0.1; p.headX = 0.55; p.tailX = -0.6; p.headY *= 0.4; p.limp = 1; this.breath = 1.6; quick = 4; break
       case 'sit': p.pitch = -0.38; p.drop = 0.13; p.curl = 1; p.headX = 0.25; p.tailY = Math.sin(time * 6) * 0.35; quick = 6; break
       case 'happy': p.headX = -0.25; p.headZ = Math.sin(time * 7) * 0.2; p.tailX = 0.3; p.tailY = Math.sin(time * 13) * 0.8; p.lift = Math.abs(Math.sin(time * 6.5)) * 0.05; p.jaw = 0.25; this.breath = 2; break
@@ -129,10 +131,10 @@ export class Motion {
       const swing = Math.sin(this.stride + phase)
       const lift = Math.max(0, Math.cos(this.stride + phase))
       const run = Math.sin(this.stride + (isFront ? 0 : 2.2) + (leg[1] === 'L' ? 0.35 : 0))
-      const paw = leg === 'FL' ? n.scrape : 0
+      const paw = leg === 'FL' ? n.scrape : 0, kick = n.kick * Math.sin(time * 11 + phase)
       const scrape = Math.sin(time * 9)
-      const upper = -swing * 0.38 * walk - run * 0.75 * gallop + paw * scrape * 0.4
-      const lower = lift * 0.7 * walk + Math.max(0, -run) * 0.9 * gallop + paw * Math.max(0, -scrape) * 0.6
+      const upper = -swing * 0.38 * walk - run * 0.75 * gallop + paw * scrape * 0.4 + kick * 0.35 + n.kick * (isFront ? -0.3 : 0.3)
+      const lower = lift * 0.7 * walk + Math.max(0, -run) * 0.9 * gallop + paw * Math.max(0, -scrape) * 0.6 + n.kick * (0.45 + kick * 0.3)
       if (isFront) {
         rig.turn(leg + '1', upper + bend - n.pitch, 0, 0)
         rig.turn(leg + '2', -bend * 2 + lower, 0, 0)

@@ -149,7 +149,7 @@ export async function startXR(canvas, { onReady, onFrame, onTracking, onError })
   return { end: () => session.end() }
 }
 
-// PC stand-in: WASD to walk, right-drag to look, click to tap.
+// PC stand-in: WASD to walk, right-drag to look, click to tap; C crouches, space lifts the phone, Q and E tilt it.
 export async function startDesktop(canvas, { onReady, onFrame, onTracking }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   const scene = new THREE.Scene()
@@ -177,7 +177,7 @@ export async function startDesktop(canvas, { onReady, onFrame, onTracking }) {
   })
   onReady({ scene, camera, renderer })
   onTracking('NORMAL', 'DESKTOP')
-  let last = 0
+  let last = 0, low = false, tilted = false // the tests put the camera where they want it: nothing is moved until a key asks for it
   renderer.setAnimationLoop((now) => {
     const dt = last ? (now - last) / 1000 : 0
     last = now
@@ -186,6 +186,10 @@ export async function startDesktop(canvas, { onReady, onFrame, onTracking }) {
     const yaw = camera.rotation.y
     camera.position.x += (r * Math.cos(yaw) - f * Math.sin(yaw)) * 1.6 * dt
     camera.position.z += (-r * Math.sin(yaw) - f * Math.cos(yaw)) * 1.6 * dt
+    const near = (now, to, speed) => now + THREE.MathUtils.clamp(to - now, -speed * dt, speed * dt)
+    if (keys.has('KeyC') || keys.has('Space') || low) { low = !!(keys.has('KeyC') || keys.has('Space')) || Math.abs(camera.position.y - VIEW_HEIGHT) > 0.005; camera.position.y = near(camera.position.y, keys.has('KeyC') ? VIEW_HEIGHT - 0.4 : keys.has('Space') ? VIEW_HEIGHT + 0.3 : VIEW_HEIGHT, 1.6) }
+    const lean = (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0)
+    if (lean || tilted) { camera.rotation.z = near(camera.rotation.z, lean * 0.7, 3.2); tilted = !!lean || Math.abs(camera.rotation.z) > 0.005 }
     camera.updateMatrixWorld()
     onFrame(dt)
     renderer.render(scene, camera)

@@ -11,6 +11,7 @@ export class BondMode {
     this.pet = pet && { x: pet.x, z: pet.z, yaw: pet.yaw, speed: 0, act: 'sit', phase: '', t: 0, length: 9, calm: true }
     this.at = { x: foe.x, z: foe.z, yaw: foe.yaw, speed: 0, act: 'down', phase: '', t: 0, length: 3, calm: true }
     this.colour = beast.glowColour
+    this.high = beast.kind.floats ? 0.75 : 0.4 // of its face
     this.held = 0
     this.done = 0
     this.end = null
@@ -42,7 +43,7 @@ export class BondMode {
     const near = dist(body, at) < BOND.near
     const facing = Math.abs(wrap(Math.atan2(d.x, d.z) - angleTo(body, at))) < BOND.facing && d.y < -0.15
     const still = body.settled && body.pace < BOND.still
-    hud.arrow(near ? null : stage.onScreen(at))
+    hud.arrow(near ? null : stage.onScreen(at, this.high))
     if (!near) hud.guide('천천히 다가가세요', `한 걸음 앞까지 · 계약할 확률 ${Math.round(this.chance * 100)}%`)
     else if (!facing) hud.guide('얼굴을 비춰 주세요', '')
     else if (!still) hud.guide('폰을 가만히 들고 있으세요', '움직이면 놀라요')
@@ -52,7 +53,7 @@ export class BondMode {
     if (this.held >= BOND.pulse) {
       this.held = 0
       this.done++
-      play('beat', { ...at, y: 0.4 })
+      play('beat', { ...at, y: this.high })
       effects.ring(at, this.colour, 0.9 + this.done * 0.25)
       effects.gate(at, { colour: this.colour, size: 0.6 + this.done * 0.1, strength: 0.3 + this.done * 0.2, hold: 6 })
       if (this.done >= BOND.pulses) this.decide()
@@ -70,10 +71,10 @@ export class BondMode {
     if (Math.random() < this.chance) {
       this.end = 'joined'
       at.act = 'happy'
-      play('bond'); play('chirp', { ...at, y: 0.4 })
+      play('bond'); play('chirp', { ...at, y: this.high })
       hud.call('계약을 맺었다', '', 'good', 2)
       effects.gate(at, { colour: this.colour, size: 1, hold: 1.6 })
-      effects.burst({ x: at.x, y: 0.6, z: at.z }, { count: 60, colour: 0xffb04d, speed: 1.4, size: 0.06, life: 1.2, fall: 0.4 })
+      effects.burst({ x: at.x, y: this.high + 0.2, z: at.z }, { count: 60, colour: 0xffb04d, speed: 1.4, size: 0.06, life: 1.2, fall: 0.4 })
     } else {
       this.end = 'fled'
       at.act = 'dig'

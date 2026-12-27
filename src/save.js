@@ -1,19 +1,33 @@
 // What is kept between visits, on this phone only.
-import { SPECIES } from './game/species.js'
+import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
 import { normal } from './game/tricks.js'
+import { known } from './game/spells.js'
 
 const KEY = 'ar-monster', MARK = 'ARM1.'
-const fresh = () => ({ version: 1, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0 })
+const fresh = () => ({ version: 2, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
 
 export function load() {
-  try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return fresh() }
+  try { const kept = JSON.parse(localStorage.getItem(KEY) || 'null'); return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
 }
+const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
+// Version 1 knew two kinds, and the order in which they come has changed. Whoever was already past the place
+// where the third kind now stands meets it next.
+export function upgrade(save) {
+  if (save.version >= 2) return save
+  save.version = 2
+  if (OLD_ROUTE[save.next]) save.next = place(OLD_ROUTE[save.next])
+  else { delete save.next; delete save.wild; if (save.level > 4) save.next = place(['neoul', 0]) }
+  return save
+}
+// What the player has set on this phone. sound: 0 off, 1 low, 2 as made. calm: softer flashes. room: how much floor there is.
+export const SETTINGS = { sound: [2, 1, 0], calm: [false, true], room: ['wide', 'small'] }
+export const settings = (save, calm = false) => Object.fromEntries(Object.entries(SETTINGS).map(([k, known]) => [k, known.includes(save.set?.[k]) ? save.set[k] : k === 'calm' ? calm : known[0]]))
 export function store(save) { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private browsing: play on without saving */ } }
 
 // Safari may delete what a page keeps when it is not opened for a week, and a copy on the home
 // screen starts with nothing. So the pets can be written out as text and read back in.
 export function pack(save) {
-  const { last, light, ...rest } = save // these two are about this phone, not about the pets
+  const { last, light, set, ...rest } = save // these are about this phone, not about the pets
   const bytes = new TextEncoder().encode(JSON.stringify(rest))
   return MARK + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
@@ -32,7 +46,13 @@ export function unpack(text) {
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
     met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [],
   }))
-  return { ...fresh(), pets, active: whole(raw.active, 0, Math.max(0, pets.length - 1)), level: whole(raw.level, 1, 999), failed: whole(raw.failed, 0, 50),
-    fights: whole(raw.fights, 0, 1e6), wins: whole(raw.wins, 0, 1e6), tries: whole(raw.tries, 0, 50),
-    seen: ticks(raw.seen, (k) => /^[a-z-]{1,20}$/.test(k)), met: ticks(raw.met, (k) => Object.hasOwn(SPECIES, k)) }
+  const one = {}
+  if (raw.next !== undefined && Number.isInteger(raw.next) && raw.next >= 0) { one.next = raw.next; if (typeof raw.wild === 'string') one.wild = raw.wild }
+  const save = upgrade({ ...fresh(), version: raw.version >= 2 ? 2 : 1, ...one, pets, active: whole(raw.active, 0, Math.max(0, pets.length - 1)), level: whole(raw.level, 1, 999), failed: whole(raw.failed, 0, 50),
+    fights: whole(raw.fights, 0, 1e6), wins: whole(raw.wins, 0, 1e6), tries: whole(raw.tries, 0, 50), spell: known(raw.spell),
+    seen: ticks(raw.seen, (k) => /^[a-z-]{1,20}$/.test(k)), met: ticks(raw.met, (k) => Object.hasOwn(SPECIES, k)) })
+  // Who comes next must be someone who exists.
+  if (save.next !== undefined && !ROUTE[save.next]) { delete save.next; delete save.wild }
+  if (save.wild !== undefined && !Object.hasOwn(SPECIES[ROUTE[save.next]?.[0]]?.forms || {}, save.wild)) delete save.wild
+  return save
 }

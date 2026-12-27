@@ -3,6 +3,8 @@
 let ctx = null, out = null, muffle = null, noiseBuffer = null
 const ears = { x: 0, y: 1.4, z: 0 }
 
+let volume = 1
+export function setVolume(k) { volume = k; if (ctx) out.gain.setTargetAtTime(0.9 * k, ctx.currentTime, 0.03) }
 export function unlockSound() {
   // Without this an iPhone switched to silent plays nothing.
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { /* older Safari */ }
@@ -15,7 +17,7 @@ export function unlockSound() {
     muffle.frequency.value = 18000
     const press = ctx.createDynamicsCompressor()
     out = ctx.createGain()
-    out.gain.value = 0.9
+    out.gain.value = 0.9 * volume
     out.connect(muffle).connect(press).connect(ctx.destination)
     noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const d = noiseBuffer.getChannelData(0)
@@ -138,6 +140,15 @@ const recipes = {
   burst: (o) => { hiss(o, { type: 'highpass', from: 900, end: 5000, length: 0.6, volume: 0.6 }); tone(o, { from: 1900, end: 240, length: 0.5, volume: 0.4 }) },
   stomp: (o) => { tone(o, { from: 82, end: 30, length: 0.7, volume: 1.4 }); hiss(o, { from: 420, end: 60, length: 0.6, volume: 1.1 }) },
   fade: (o) => hiss(o, { type: 'bandpass', from: 1500, end: 260, q: 2, length: 0.9, volume: 0.5, rise: 0.2 }),
+  lance: (o) => { hiss(o, { type: 'bandpass', from: 5200, end: 240, q: 0.9, length: 0.42, volume: 0.6 }); tone(o, { type: 'sawtooth', from: 980, end: 60, length: 0.4, volume: 0.26 }); tone(o, { from: 120, end: 45, length: 0.35, volume: 0.6 }) },
+  gathered: (o) => { tone(o, { type: 'triangle', from: 660, end: 990, length: 0.16, volume: 0.22 }); tone(o, { type: 'triangle', from: 1320, length: 0.3, volume: 0.12, wait: 0.08 }) },
+  scatter: (o) => { for (let i = 0; i < 4; i++) hiss(o, { type: 'bandpass', from: 1900 + i * 420, end: 380, q: 1, length: 0.12, volume: 0.24, wait: i * 0.012 }); tone(o, { type: 'triangle', from: 300, end: 70, length: 0.16, volume: 0.3 }) },
+  knot: (o) => { tone(o, { type: 'triangle', from: 392, end: 587, length: 0.22, volume: 0.24 }); tone(o, { type: 'triangle', from: 784, length: 0.35, volume: 0.12, wait: 0.14 }) },
+  flap: (o) => hiss(o, { type: 'bandpass', from: 240, end: 620, q: 0.8, length: 0.34, volume: 0.45, rise: 0.12 }),
+  slice: (o) => { hiss(o, { type: 'bandpass', from: 4200, end: 900, q: 2.2, length: 0.5, volume: 0.7, rise: 0.05 }); tone(o, { type: 'triangle', from: 1500, end: 420, length: 0.4, volume: 0.14, rise: 0.03 }) },
+  swell: (o) => { tone(o, { from: 140, end: 62, length: 1.1, volume: 0.9, rise: 0.12, wobble: 9, rate: 6 }); hiss(o, { from: 700, end: 160, length: 1, volume: 0.7, rise: 0.2 }) },
+  song: (o) => { for (const [f, w] of [[196, 0], [294, 0.12], [247, 0.5]]) tone(o, { type: 'triangle', from: f, end: f * 0.92, length: 1.3, volume: 0.24, rise: 0.25, wait: w, wobble: 4, rate: 4.5 }) },
+  echo: (o) => { for (let i = 0; i < 4; i++) { tone(o, { type: 'triangle', from: 1100, end: 500, length: 0.4, volume: 0.42 * 0.62 ** i, wait: i * 0.16 }); hiss(o, { from: 800, end: 150, length: 0.3, volume: 0.9 * 0.6 ** i, wait: i * 0.16 }) } },
   rustle: (o) => { for (let i = 0; i < 3; i++) hiss(o, { type: 'bandpass', from: 2100 + Math.random() * 900, q: 1.6, length: 0.07, volume: 0.4, wait: i * 0.09 + Math.random() * 0.05 }) },
   hurt: (o) => { hiss(o, { from: 900, end: 90, length: 0.3, volume: 0.9 }); tone(o, { type: 'sawtooth', from: 170, end: 48, length: 0.34, volume: 0.5 }) },
   dodge: (o) => hiss(o, { type: 'bandpass', from: 700, end: 2200, length: 0.18, volume: 0.35, rise: 0.05 }),

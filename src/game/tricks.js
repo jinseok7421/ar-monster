@@ -17,6 +17,8 @@ export const SKILLS = {
   taunt: '상대가 펫만 보게 해요. 등을 보이니 그때 약점을 쏘세요.',
   slam: '예고 중인 공격을 끊고 비틀거리게 해요.',
   blind: '하던 공격을 끊어요. 5초 동안 상대가 엉뚱한 곳을 공격하고, 내 마법탄이 1.5배 아파요.',
+  veil: '5초 동안 상대의 시간이 느려져요. 천천히 보고 피하면서 쏘세요.',
+  lift: '예고 중인 공격을 끊고 공중에 띄워요. 약점이 내 쪽으로 돌아와요.',
   ambush: '사라졌다가 뒤에서 물어요. 상대가 딴 데를 보거나 틈을 보이면 세 배로 아파요.',
 }
 // After some fights together a pet may grow in one of two ways, once.
