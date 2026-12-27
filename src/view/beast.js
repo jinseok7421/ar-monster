@@ -376,6 +376,7 @@ export class Beast {
     this.coreAim = f.core || 1
     if (f.tint) for (const { material } of this.skins) material.color.multiply(new THREE.Color(f.tint))
     this.dress(f, atOnce, wild)
+    this.signsGrown = !this.signs
     this.makeSigns(f.signs)
     if (atOnce) this.coreSize = this.coreAim
   }
@@ -468,7 +469,7 @@ export class Beast {
       if (p.rise) { p.rise = Math.min(1, p.rise + dt * 2.2); p.group.scale.setScalar(p.rise); if (p.rise === 1) p.rise = 0 }
     }
     if (this.wait && (!this.wait() || (this.waited = (this.waited || 0) + dt) > 1)) this.wait = null // what it grows is still being got ready
-    for (const m of this.extras) { m.visible = seen && !this.wait; if (m.visible && m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 0.9)) }
+    for (const m of this.extras) { m.visible = seen && !(this.wait && m.scale.x < 1); if (m.visible && m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 0.9)) }
     if (this.form) this.coreSize += (this.coreAim - this.coreSize) * Math.min(1, dt * 2)
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))
     this.coreMaterial.emissiveIntensity = (state.calm ? 0.25 : 0.45) + beat * (open ? 0.75 : 0.3) + this.coreFlash * 4 + flare * flare * 5
@@ -479,7 +480,7 @@ export class Beast {
       this.signs.position.y = this.signsAt + this.motion.now.lift - (this.motion.now.drop || 0) // sinks with the body
       const m = this.signs.material, aim = (quiet ? 0 : statue ? 0.25 : stare || wake ? 1 : state.calm ? 0.35 : 0.65) * (1 - this.stony.value * 0.7) * seen
       m.opacity += (aim - m.opacity) * Math.min(1, dt * 8)
-      this.signs.visible = m.opacity > 0.02 && !this.wait
+      this.signs.visible = m.opacity > 0.02 && !(this.wait && this.signsGrown)
     }
     if (this.eyes.length) {
       const aim = state.act === 'sleep' || (state.act === 'still' && (state.phase === 'warn' || state.phase === 'blink')) ? 0 : state.phase === 'stare' || state.act === 'gaze' || calls ? 2.4 : statue ? 0.15 : 0.5
