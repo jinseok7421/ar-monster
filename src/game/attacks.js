@@ -1,5 +1,6 @@
 // Attacks of the forest creature and of the one that swims through the air. Each asks the player's body for something
 // the stone one never does: look away, lift the phone, stand perfectly still, tilt the phone, tell high from low.
+// The horned keeper wants the player to come closer instead of getting away, and to draw a sign with the phone.
 // The keeper of the deep gates turns looking itself round: it moves only unseen, and nobody may move while it looks.
 import { angleTo, clamp, dist, smooth, toRoom, turn, wrap } from './math.js'
 import { MIND } from './mind.js'
@@ -18,6 +19,11 @@ export const WAYS = {
   creep: { warn: 1.1, least: 0.9, speed: 0.62, more: 0.03, reach: 0.95, push: 0.07, first: 0.2, next: 1.7, burst: 3.6, side: [0.8, 1.35], far: 1.5, open: 2.4, swipe: 0.5 },
   // warn: a crack runs to where the player stands while its eyes are shut; stare: they are open; settle: time to come to rest; drift: moving
   still: { warn: 1.35, least: 1.1, second: 0.95, stare: 1.75, settle: 0.5, drift: 0.19, side: 0.33, blink: 0.75, past: 0.4, open: 1.8 },
+  // step: how much closer the player must come; near: never closer than this; second: grown by the sky, it then strikes right round itself; back: how far away then
+  storm: { warn: 2.0, least: 1.65, step: 0.6, near: 0.8, second: 1.7, back: 0.42, open: 2.2 },
+  // A sign of lights in the air, to be followed with the middle of the screen. show: they light up one after the other; each, spare: time for it;
+  // wide, tall: its size as angles from the player; catch: how near the middle must come; lefts over strike
+  trace: { show: 0.95, each: 0.8, spare: 1.5, wide: 0.23, tall: 0.3, catch: 0.1, far: 1.2, open: 2.4, brisk: 0.4 },
   swell: { warn: 1.15, least: 0.85, speed: 2.1, life: 1.7, gap: 1.25, wall: 3, open: 1.6 }, // wall: where the echo turns back
 }
 // Whether the phone is tilted along with a blade. The blade then stands upright on the screen and passes by its edge.
@@ -36,6 +42,11 @@ export function watches(g, me, spot = g.chest) {
   const side = Math.abs(wrap(Math.atan2(me.look.x, me.look.z) - angleTo(me, chest)))
   const tilt = Math.abs(Math.atan2(me.look.y, Math.hypot(me.look.x, me.look.z)) - Math.atan2(chest.y - me.y, flat))
   return side < 0.36 && tilt < 0.58
+}
+// How far the middle of the screen is from one of the lights of the sign, as an angle.
+export function offNode(me, node) {
+  const d = me.look, x = node.x - me.x, y = node.y - me.y, z = node.z - me.z, far = Math.hypot(x, y, z)
+  return d && far > 0.05 ? Math.acos(clamp((d.x * x + d.y * y + d.z * z) / (far * Math.hypot(d.x, d.y, d.z)), -1, 1)) : Infinity
 }
 // How far the phone is above where it is mostly held. `bump`: jumps of the tracking, which are no lifting.
 export const lifted = (f, me) => me.y - (me.bump || 0) - (f.data.base ?? me.usual - (me.bump || 0))
@@ -185,6 +196,77 @@ export const ATTACKS = {
       }
     },
   },
+  // Calls the lightning down on everything but itself: come inside the circle at its feet. Its horn, its weak spot, glows meanwhile.
+  storm: {
+    start(g, w) {
+      const S = WAYS.storm, me = g.me, target = g.target(me)
+      g.read('storm')
+      g.go('storm', Math.max(S.least, S.warn * w), 'warn', { atMe: target === me, safe: Math.max(S.near * Math.max(0.85, g.space), dist(g.foe, target) - S.step), out: g.time })
+      g.emit('clouds', { x: g.foe.x, z: g.foe.z, safe: g.foe.data.safe, length: g.foe.length })
+    },
+    update(g, dt, me, target, done) {
+      const f = g.foe, S = WAYS.storm, d = f.data
+      if (f.phase === 'open') { if (done) g.go('circle', 0.6 * g.rest); return }
+      f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
+      const back = f.phase === 'back', well = back ? dist(me, f) > d.safe : dist(me, f) <= d.safe
+      if (!well) d.out = g.time
+      if (!done) return
+      g.emit('thunder', { x: f.x, z: f.z, safe: d.safe, back })
+      if (d.atMe && target === me) { if (well) g.dodged(g.time - d.out < 0.4); else g.hurt('storm') }
+      if (g.result) return
+      if (g.form === 'sky' && !back) { // and once more, this time at its own feet
+        g.emit('again', { act: 'storm' })
+        g.go('storm', S.second, 'back', { atMe: target === me, safe: Math.max(S.near, Math.min(d.safe + 0.3, dist(me, f) + S.back)), out: g.time })
+        return g.emit('clouds', { x: f.x, z: f.z, safe: f.data.safe, length: f.length, back: true })
+      }
+      g.go('storm', S.open * g.haste, 'open')
+    },
+  },
+  // Writes a sign of lights into the air. Whoever follows it with the phone in time breaks it, and its writer with it.
+  trace: {
+    start(g) {
+      const T = WAYS.trace, me = g.me, target = g.target(me), f = g.foe
+      g.read('trace')
+      const count = 3 + (g.level > 4 ? 1 : 0) + (g.angry && g.level > 8 ? 1 : 0), side = g.rand() < 0.5 ? -1 : 1, down = g.rand() < 0.5 ? -1 : 1, mid = angleTo(me, f)
+      // A bolt of lightning: from top to bottom or the other way, from side to side.
+      const nodes = Array.from({ length: count }, (_, i) => {
+        const a = mid + side * (i % 2 ? -1 : 1) * T.wide * (0.6 + g.rand() * 0.4), up = down * (1 - (2 * i) / (count - 1)) * T.tall - 0.06
+        return { x: me.x + Math.sin(a) * T.far, y: me.y + Math.tan(up) * T.far, z: me.z + Math.cos(a) * T.far, lit: false }
+      })
+      g.go('trace', T.show, 'warn', { nodes, next: 0, atMe: target === me })
+      g.emit('sign', { nodes, length: T.show })
+    },
+    update(g, dt, me, target, done) {
+      const f = g.foe, T = WAYS.trace, d = f.data
+      if (f.phase === 'open') { if (done) g.go('circle', 0.6 * g.rest); return }
+      f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
+      if (f.phase === 'warn') { if (done) g.go('trace', (T.spare + d.nodes.length * T.each) * Math.max(0.8, g.warnScale()), 'run', d); return }
+      const last = d.last || me.look // between two pictures the phone may have swept right across a light
+      for (const share of [0.34, 0.67, 1]) {
+        const node = d.nodes[d.next]
+        if (!node || !me.look) break
+        const look = { x: last.x + (me.look.x - last.x) * share, y: last.y + (me.look.y - last.y) * share, z: last.z + (me.look.z - last.z) * share }
+        if (offNode({ x: me.x, y: me.y, z: me.z, look }, node) < T.catch) { node.lit = true; d.next++; g.emit('node', { node, left: d.nodes.length - d.next, i: d.next - 1 }) }
+      }
+      d.last = me.look && { ...me.look }
+      if (d.next >= d.nodes.length) {
+        const brisk = f.t < f.length * T.brisk
+        if (g.form === 'rune' && !d.second) { // the same sign from its end to its beginning
+          const nodes = [...d.nodes].reverse().map((n) => ({ ...n, lit: false }))
+          g.emit('again', { act: 'trace' }); g.go('trace', T.show * 0.7, 'warn', { nodes, next: 0, atMe: d.atMe, second: true })
+          return g.emit('sign', { nodes, length: T.show * 0.7 })
+        }
+        g.emit('traced', { nodes: d.nodes })
+        g.dodged(brisk)
+        g.energy = g.energyMax
+        return g.stagger(T.open)
+      }
+      if (!done) return
+      g.emit('signBurst', { nodes: d.nodes.filter((n) => !n.lit) })
+      if (d.atMe && target === me) g.hurt('trace')
+      if (!g.result) g.go('trace', T.open * 0.5, 'open')
+    },
+  },
   // Rings that run out along the floor or at the height of the head: up with the phone for the one, down for the other.
   swell: {
     start(g, w) {
@@ -261,23 +343,37 @@ export const ATTACKS = {
   },
   // Shuts its eyes, and a crack runs along the floor: step aside. Then it opens them: whoever moves is struck.
   still: {
-    start(g, w) { g.read('still'); this.crack(g, Math.max(WAYS.still.least, WAYS.still.warn * w), { left: g.angry && g.level > 4 ? 1 : 0 }) },
+    start(g, w) {
+      const read = g.read('still'), way = read?.kind === 'side' ? read.way : 0
+      if (way) return g.go('still', MIND.notice, 'notice', { way }) // the sign first: the crack will run where the player always steps
+      this.crack(g, Math.max(WAYS.still.least, WAYS.still.warn * w), { left: g.angry && g.level > 4 ? 1 : 0 })
+    },
     crack(g, length, data) {
-      const f = g.foe, target = g.target(g.me), yaw = angleTo(f, target)
+      const f = g.foe, target = g.target(g.me), read = target === g.me ? data.read || 0 : 0
+      const yaw = angleTo(f, target) + (read ? Math.asin(clamp((MIND.aside * read) / Math.max(dist(f, target), 0.5), -0.8, 0.8)) : 0)
       f.yaw = yaw
-      g.go('still', length, 'warn', { ...data, from: { x: f.x, z: f.z }, yaw, run: dist(f, target) + WAYS.still.past, atMe: target === g.me, inLane: 0 })
-      g.emit('crack', { from: f.data.from, yaw, run: f.data.run, length, atMe: f.data.atMe })
+      g.go('still', length, 'warn', { ...data, read, from: { x: f.x, z: f.z }, yaw, run: dist(f, target) + WAYS.still.past, atMe: target === g.me, inLane: 0 })
+      g.emit('crack', { from: f.data.from, yaw, run: f.data.run, length, atMe: f.data.atMe, read })
     },
     update(g, dt, me, target, done) {
       const f = g.foe, S = WAYS.still, d = f.data, w = g.warnScale()
       if (f.phase === 'open') { if (done) g.go('circle', 0.6 * g.rest); return }
+      if (f.phase === 'notice') {
+        f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
+        if (done) this.crack(g, Math.max(S.least, S.warn * w), { left: g.angry && g.level > 4 ? 1 : 0, read: d.way })
+        return
+      }
       if (f.phase === 'blink') { if (done) g.go('still', S.stare, 'stare', { ...d, at: null }); return }
       if (f.phase === 'warn') {
         const inside = d.atMe && g.offLane(me) < S.side
         if (inside) d.inLane = g.time
         if (!done) return
         g.emit('split', { from: d.from, yaw: d.yaw, run: d.run })
-        if (inside) g.hurt('crack'); else if (d.atMe) g.dodged(g.time - d.inLane < 0.4 && d.inLane > 0)
+        if (inside) g.hurt('crack', d.read ? 'side' : null)
+        else if (d.atMe) {
+          g.dodged(g.time - d.inLane < 0.4 && d.inLane > 0)
+          if (d.read) { if (g.sideOf(me) * d.read < 0) g.surprised('side') } else if (d.inLane > 0) g.mind.saw('side', g.sideOf(me) > 0 ? 1 : -1)
+        }
         if (g.result) return
         if (g.form === 'quake' && !d.second) { g.emit('again', { act: 'still' }); return this.crack(g, Math.max(S.second, S.second * w), { left: d.left, second: true }) }
         return g.go('still', S.stare, 'stare', { left: d.left, atMe: d.atMe && g.target(me) === me, at: null })

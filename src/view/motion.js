@@ -53,7 +53,7 @@ export class Motion {
       case 'creep:swipe': { const strike = s.t < 0.2; p.pitch = strike ? -0.45 : 0.1; p.slide = strike ? 0.14 : 0; p.headX = strike ? 0.35 : 0.2; p.jaw = strike ? 0.7 : 0.2; quick = strike ? 30 : 8; break }
       case 'creep:open': p.drop = 0.05; p.headX = 0.45; p.headY = Math.sin(time * 3) * 0.2; p.jaw = 0.3; this.breath = 3; break
       case 'still:warn': { const strike = s.t < 0.22; p.front = strike ? 0.1 : 0.03; p.pitch = strike ? 0.18 : 0.04; p.drop = 0.05; p.headX = 0.6; p.headY = 0; p.tailX = 0.5; quick = strike ? 26 : 8; this.breath = 1.6; break } // brings its paws down, head bowed, eyes shut
-      case 'still:blink': p.headX = 0.45; p.headY = 0; p.drop = 0.03; quick = 12; break
+      case 'still:notice': case 'still:blink': p.headX = 0.45; p.headY = 0; p.drop = 0.03; quick = 12; break
       case 'still:stare': p.pitch = -0.16 * smooth(k * 6); p.headX = -0.05; p.tailX = 0.7; p.shiver = 0.25; this.breath = 0.5; quick = 16; break
       case 'still:open': p.drop = 0.05; p.headX = 0.4; p.headY = Math.sin(time * 8) * 0.4 * (1 - k); p.headZ = Math.cos(time * 8) * 0.22 * (1 - k); this.breath = 3; break
       case 'mend:warn': p.drop = 0.14 * smooth(k * 3); p.front = 0.05; p.headX = 0.7; p.headY = 0.4; p.tailX = 0.9; p.shiver = k * 0.8; this.breath = 2.6; break

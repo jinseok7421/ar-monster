@@ -50,6 +50,49 @@ function crystal(r, h) {
   return whole
 }
 
+// A horn: grows upwards out of its root and bends back by `curl` over its length, drifting `out` to its side. How far along: uv.y, see glassy().
+function horn(r, length, curl = 0, out = 0, side = 1, ridges = 0, from = 0, N = 18, M = 7) {
+  const at = new THREE.Vector3(), dir = new THREE.Vector3(), across = new THREE.Vector3(), over = new THREE.Vector3(), position = [], uv = [], index = [], path = []
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, a = curl * t
+    dir.set(out * side, Math.cos(a), -Math.sin(a)).normalize()
+    across.set(1, 0, 0).addScaledVector(dir, -dir.x).normalize(); over.crossVectors(dir, across)
+    path.push({ at: at.clone(), a })
+    const wide = r * (1 - t) ** 0.75 * (1 + (ridges ? 0.13 * Math.cos(t * ridges * 6.2832) * (1 - t) : 0))
+    for (let k = 0; k < M; k++) {
+      const w = (k / M) * 6.2832, c = Math.cos(w) * wide, s = Math.sin(w) * wide
+      position.push(at.x + across.x * c + over.x * s, at.y + across.y * c + over.y * s, at.z + across.z * c + over.z * s)
+      uv.push(0, from + (1 - from) * t)
+      if (i < N) { const p = i * M + k, q = i * M + ((k + 1) % M); index.push(p, q, p + M, q, q + M, p + M) }
+    }
+    at.addScaledVector(dir, length / N)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals()
+  g.userData.path = path
+  return g
+}
+// A branching horn: a stem and what grows out of it, each a little shorter than the one before.
+function antler(r, length, curl, out, side) {
+  const stem = horn(r, length, curl, out, side, 0, 0, 9, 6), { path } = stem.userData
+  const tines = [[0.22, 0.42, -1.05, 0.1], [0.45, 0.4, -0.95, 0.5], [0.68, 0.3, -0.8, 0.1]].map(([t, l, lean, o], i) => {
+    const { at, a } = path[Math.round(t * 9)]
+    return horn(r * (0.62 - i * 0.1), length * l, 0.5, o, side, 0, t * 0.75, 4, 5).rotateX(-a - lean).translate(at.x, at.y, at.z)
+  })
+  return mergeGeometries([stem, ...tines])
+}
+// Dark as horn at the root, alight at the tips.
+function hornlike(material, stony) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.stony = stony
+    shader.vertexShader = 'varying float tall;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntall = uv.y;')
+    shader.fragmentShader = 'varying float tall; uniform float stony;\n' + shader.fragmentShader
+      .replace('#include <map_fragment>', 'diffuseColor.rgb *= .55 + .45 * clamp(tall, 0., 1.);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= pow(smoothstep(.45, 1., tall), 1.5) * (1. - .92 * stony);')
+  }
+  return material
+}
+
 // Light sits inside a crystal: deep at the root, bright towards the tip and along the edges.
 function glassy(material) {
   material.onBeforeCompile = (shader) => {
@@ -149,6 +192,7 @@ export class Beast {
   constructor(species, model, { variant = 0, scale = 1, form = null, wild = false } = {}) {
     const kind = SPECIES[species]
     this.kind = kind
+    this.variant = variant
     this.root = new THREE.Group()
     this.body = model ? clone(model) : simpleBody(kind)
     this.root.add(this.body)
@@ -333,6 +377,7 @@ export class Beast {
   }
 
   // Stone, crystals and thorns that belong to it: { slabs, shards, thorns }, each [joint, x, y, z, radius, height, turn x, turn z].
+  // Horns and antlers come in pairs, one to each side: [joint, x, y, z, radius, length, turn x, turn z, curl, drift outwards, ridges].
   dress(f, atOnce, wild) {
     const stone = stoneMaterial(this.stone, this.signLight), thorn = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.stone).multiplyScalar(0.42), roughness: 0.55, flatShading: true })
     const gem = glassy(this.coreMaterial.clone())
@@ -349,6 +394,16 @@ export class Beast {
     put(f.slabs?.filter(([joint]) => !wild || (joint !== 'head' && joint !== 'chest')), (r, flat, i) => new THREE.Mesh(rock(r, i * 17 + 3, flat), stone))
     put(f.shards, (r, h) => new THREE.Mesh(crystal(r, h).translate(0, h * 0.34, 0), gem))
     put(f.thorns, (r, h) => new THREE.Mesh(new THREE.ConeGeometry(r, h, 5).translate(0, h * 0.4, 0), thorn))
+    if (f.horns || f.antlers) {
+      const tone = new THREE.Color(f.bone ?? this.stone)
+      if (f.bone && this.variant) tone.multiply(new THREE.Color(this.kind.variants[this.variant].tint)).lerp(this.glowColour, 0.18)
+      const bone = hornlike(new THREE.MeshStandardMaterial({ color: tone.multiplyScalar(0.6), roughness: 0.5, emissive: this.glowColour.clone(), emissiveIntensity: 1.1 }), this.stony)
+      const pairs = (list) => (list || []).flatMap(([joint, x, y, z, r, h, rx, rz, ...bend]) => [1, -1].map((side) => [joint, x * side, y, z, r, h, rx, rz * side, side, bend]))
+      for (const [list, make] of [[f.horns, (r, h, side, [curl, out, ridges]) => horn(r, h, curl, out, side, ridges)], [f.antlers, (r, h, side, [curl, out]) => antler(r, h, curl, out, side)]]) {
+        const all = pairs(list)
+        put(all, (r, h, i) => new THREE.Mesh(make(r, h, all[i][8], all[i][9]), bone))
+      }
+    }
     for (const m of this.extras) this.cutAtFloor(m)
   }
 

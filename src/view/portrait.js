@@ -29,6 +29,11 @@ function fit(camera, beasts, w, h) {
     box.expandByPoint(new THREE.Vector2(v.x, v.y))
   }
   box.min.x -= 0.13; box.max.x += 0.13; box.min.y -= 0.1; box.max.y += 0.36 // the skin around the joints, and the ears
+  for (const { extras } of beasts) for (const m of extras) { // horns and crystals reach further than that
+    m.geometry.computeBoundingBox()
+    const b = m.geometry.boundingBox
+    for (let i = 0; i < 8; i++) { m.localToWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)).project(camera); box.expandByPoint(new THREE.Vector2(v.x, v.y + 0.03)) }
+  }
   const middle = box.getCenter(new THREE.Vector2()), size = box.getSize(new THREE.Vector2()), k = Math.max(size.x, size.y) / 2, fw = w / k, fh = h / k
   camera.setViewOffset(fw, fh, ((middle.x + 1) / 2) * fw - w / 2, ((1 - middle.y) / 2) * fh - h / 2, w, h)
 }
@@ -39,6 +44,17 @@ async function finished(gl, busy) {
   gl.flush()
   for (let i = 0; i < 600 && sign && !busy() && gl.getSyncParameter(sign, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await new Promise((ok) => setTimeout(ok, 16))
   gl.deleteSync(sign)
+}
+
+// The circle on the floor and the light reach beyond the picture: to the sides it fades out instead of being cut off.
+function soften(picture, w, h) {
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d'), fade = g.createLinearGradient(0, 0, w, 0)
+  for (const [at, alpha] of [[0, 0], [0.13, 1], [0.87, 1], [1, 0]]) fade.addColorStop(at, `rgba(0,0,0,${alpha})`)
+  g.drawImage(picture, 0, 0)
+  g.globalCompositeOperation = 'destination-in'
+  g.fillStyle = fade
+  g.fillRect(0, 0, w, h)
+  return c
 }
 
 async function draw({ renderer, environment, beasts }, models, { view, pet, foe }, busy) {
@@ -77,7 +93,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   renderer.render(scene, camera)
   await finished(gl, busy)
   if (busy() || gl.isContextLost()) return null // the phone took the memory back: better no picture than an empty one for good
-  return new Promise((ok) => renderer.domElement.toBlob((b) => ok(b && URL.createObjectURL(b))))
+  return new Promise((ok) => (view === 'wide' ? soften(renderer.domElement, w, h) : renderer.domElement).toBlob((b) => ok(b && URL.createObjectURL(b))))
 }
 
 let painter = null, turn = Promise.resolve()

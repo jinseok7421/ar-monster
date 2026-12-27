@@ -20,6 +20,7 @@ export const SPECIES = {
     leg: 0.32,
     glow: 0xff8a1e,
     stone: 0x6b6259,
+    wears: { horns: [['head', 0.075, 0.485, 0.37, 0.036, 0.4, -0.5, -0.75, 4.3, 0.55, 9]] }, // a ram's, of dark stone, embers at the tips
     attacks: ['charge', 'rocks', 'sweep'],
     opening: ['charge', 'rocks', 'charge', 'sweep'],
     // Balls the shots are tested against. The first one along the line of fire counts.
@@ -62,11 +63,12 @@ export const SPECIES = {
       thorn: { name: '가시 자람', text: '숨어들었다가 한 번이 아니라 세 번 물어요.', wild: '땅울림이 두 번 와요. 폰을 조금 더 오래 들고 있으세요.', tint: 0x8c8580,
         thorns: [['neck', 0.02, 0.71, 0.32, 0.027, 0.2, -0.7, -0.15], ['neck', -0.02, 0.7, 0.24, 0.03, 0.24, -0.75, 0.15], ['chest', 0.06, 0.66, 0.16, 0.034, 0.28, -0.8, -0.45], ['chest', -0.06, 0.66, 0.16, 0.034, 0.28, -0.8, 0.45], ['spine', 0.03, 0.655, 0.03, 0.034, 0.27, -0.9, -0.2], ['spine', -0.03, 0.65, -0.08, 0.034, 0.26, -0.95, 0.2], ['hips', 0.03, 0.64, -0.2, 0.032, 0.24, -1, -0.2], ['hips', -0.03, 0.63, -0.31, 0.03, 0.22, -1.1, 0.2], ['tail1', 0, 0.56, -0.47, 0.024, 0.16, -1.5, 0]] },
     },
-    distance: 2.05, tall: 0.92,
+    distance: 2.05, tall: 1.08,
     model: new URL('../../assets/gru.glb', import.meta.url).href,
     leg: 0.45,
     glow: 0x8dff7a,
     stone: 0x4d4030,
+    wears: { antlers: [['head', 0.045, 0.79, 0.4, 0.02, 0.36, -0.45, -0.35, 0.7, 0.35]], bone: 0x8a7558 }, // like old branches, light at the tips
     hidesCore: true,
     restless: 0.75, // later ones hardly pause between attacks: they must not grow easier than the player grows better
     throat: 1.7,
@@ -117,6 +119,8 @@ export const SPECIES = {
     model: new URL('../../assets/neoul.glb', import.meta.url).href,
     glow: 0x35d6e8,
     stone: 0x4c5560,
+    wears: { antlers: [['spine', 0.13, 1.315, -0.1, 0.03, 0.3, -0.35, -0.5, 0.5, 0.3], ['spine', 0.1, 1.27, -0.24, 0.024, 0.22, -0.75, -0.35, 0.5, 0.25], ['hips', 0.05, 1.2, -0.37, 0.018, 0.15, -1.05, -0.25, 0.4, 0.2]], bone: 0x8fb4bd, // coral on its shell
+      horns: [['head', 0.045, 1.375, 0.6, 0.021, 0.2, -1.0, -0.55, -0.5, 0.25, 6]] },
     throat: 0.72,
     restless: 0.5,
     pick: [-1.2, 0.6, 0.6],

@@ -26,7 +26,7 @@ const WARN = {
 }
 // What it says when it has seen through a habit, and what the player can do about it.
 const READ = {
-  side: (way, act) => [`늘 ${way > 0 ? '오른쪽' : '왼쪽'}으로 피했어요`, act === 'dive' ? '그림자가 옆으로 와요. 잘 보고 움직여요' : '길이 옆으로 와요. 잘 보고 움직여요'],
+  side: (way, act) => [`늘 ${way > 0 ? '오른쪽' : '왼쪽'}으로 피했어요`, act === 'dive' ? '그림자가 옆으로 와요. 잘 보고 움직여요' : act === 'still' ? '금이 옆으로 와요. 잘 보고 움직여요' : '길이 옆으로 와요. 잘 보고 움직여요'],
   look: (way) => [`늘 ${way > 0 ? '왼쪽' : '오른쪽'}을 봤어요`, '빛이 그쪽으로 따라가요'],
   break: () => ['늘 이 공격을 끊었어요', '이번엔 안 멈춰요. 직접 피해요'],
 }
@@ -105,7 +105,7 @@ export class FightMode {
     else if (cuts) { if (right) game.hud.guide('그대로!', '칼날이 옆으로 스쳐 가요'); else game.hud.guide(foe.data.slant > 0 ? '폰을 오른쪽으로 기울여요' : '폰을 왼쪽으로 기울여요', '칼날이 화면에 똑바로 서게') }
     else if (shaded) { if (dist(me, foe.data.spot) < WAYS.dive.reach) game.hud.guide('그림자에서 나와요', '배를 쏴서 떨어뜨려도 돼요'); else game.hud.guide('그대로 있어요', '여기로는 안 떨어져요') }
     else if (doing === 'creep:run' && fight.target(me) === me) { if (!foe.data.watched) game.hud.guide('다가오고 있어요', '얼른 다시 봐요'); else if (this.wisp()) game.hud.guide('혼불을 쏴요', '화살표 쪽에 있어요. 쏘고 바로 돌아봐요'); else game.hud.guide('계속 지켜봐요', '보고 있으면 못 움직여요') }
-    else if (doing === 'still:warn' && foe.data.atMe) { if (fight.offLane(me) < WAYS.still.side) game.hud.guide('금에서 비켜요', '옆으로 한 걸음'); else game.hud.guide('이제 멈춰요', '곧 눈을 떠요') }
+    else if (doing === 'still:warn' && foe.data.atMe) { if (fight.offLane(me) < WAYS.still.side) game.hud.guide('금에서 비켜요', foe.data.read ? '반대쪽으로 한 걸음' : '옆으로 한 걸음'); else game.hud.guide(foe.data.read ? '그대로 멈춰요' : '이제 멈춰요', '곧 눈을 떠요') }
     else if ((doing === 'still:stare' || doing === 'still:blink') && fight.target(me) === me) { const far = foe.data.at ? dist(me, foe.data.at) / WAYS.still.drift : 0; if (far > 0.55) game.hud.guide('멈춰요!', '움직이면 맞아요'); else game.hud.guide('가만히…', doing === 'still:blink' ? '아직 끝나지 않았어요' : '서서 쏘는 건 괜찮아요') }
     else if (ring) game.hud.guide(ring.high ? '몸을 낮춰요' : '폰을 높이 들어요', ring.high ? '물결이 머리 높이로 와요' : '물결이 바닥으로 와요')
     else if (!fight.result && fight.fires.some((r) => r.under && !r.spent)) game.hud.guide('불길에서 나와요', '옆으로 한 걸음')
@@ -315,9 +315,10 @@ export class FightMode {
       if (known) this.known = early ? known : null // the sign is being read: no second call over it
       if (act === 'blade' && this.fight.foe.data.left < (this.blades ?? 0)) { this.blades = this.fight.foe.data.left; play('flap', here); return } // the next of the same bunch
       if (act === 'blade') this.blades = this.fight.foe.data.left
-      if (known && act !== 'charge' && act !== 'dive') { play('snarl', here); return }
+      if (known && act !== 'charge' && act !== 'dive' && !(act === 'still' && known === 'side')) { play('snarl', here); return }
       if (act === 'swell') { const high = this.fight.foe.data.rings?.[0].high; hud.call(high ? '높은 물결!' : '낮은 물결!', high ? '몸을 낮춰요' : '폰을 높이 들어요', 'warn', 1.2) }
       else if (act === 'dive' && phase === 'warn') { if (known === 'side') hud.call('그림자가 옆에 있어요', '', 'warn', 1.2) }
+      else if (act === 'still' && known === 'side') hud.call('금이 간다!', '금이 옆에 있어요', 'warn', 1.2)
       else if (known === 'side' && phase === 'warn') hud.call('돌진!', '길이 옆에 있어요', 'warn', 1.2)
       else if (this.repeat) hud.call('한 번 더!', { dive: '또 내려와요', still: '또 비켜서 멈춰요' }[act] || '아직 보지 마요', 'warn', 1.2)
       else if (phase === 'warn' || act !== 'charge') hud.call(WARN[act][0], act === 'wave' && this.fight.form === 'thorn' ? '두 번 와요, 오래 들고 있어요' : WARN[act][1], 'warn', 1.2)
