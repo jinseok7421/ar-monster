@@ -40,29 +40,32 @@ const game = {
   // `make` builds the next part only after the last one has cleared its things off the screen.
   setMode(make) { this.mode?.dispose(); this.mode = null; this.mode = make ? make() : null },
 
+  arriving: {}, // bodies on their way, by species
   // The body of a keeper is only fetched for those who may meet one.
   fetchKeepers() {
     const { save } = this
-    if (this.fetched || !(open(save) || save.pets.some((p) => isKeeper(p.species)))) return
-    this.fetched = true
-    this.arriving = Promise.all(Object.keys(SPECIES).filter(isKeeper).map(async (s) => { this.models[s] = await loadModel(s); if (!this.models[s]) this.fetched = false })) // asked for again next time
+    if (!(open(save) || save.pets.some((p) => isKeeper(p.species)))) return
+    for (const s of Object.keys(SPECIES).filter(isKeeper)) {
+      if (!this.models[s]) this.arriving[s] ||= loadModel(s).then((m) => { this.models[s] = m; if (!m) this.arriving[s] = null }) // asked for again next time
+    }
   },
 
   // The gatekeeper's body comes over the net only when someone gets that far: on a weak signal it may not be here yet.
   lacking() { return [this.purpose !== 'care' && this.nextOne().species, this.pet?.species].filter((s) => s && isKeeper(s) && !this.models[s]) },
   async bring(next) {
-    const { hud } = this, turn = this.bringing = {}
+    if (!this.lacking().length) return next() // it came after all, while the page still said it had not
+    const { hud } = this, turn = this.bringing = {}, called = () => withEnd(SPECIES[this.lacking()[0]].name, '을', '를')
     const back = { text: '돌아가기', id: 'back', plain: true, do: () => { this.bringing = null; this.purpose = 'fight'; if (this.stage) this.after(); else this.home() } }
     this.state = 'sheet'
     if (this.stage) hud.fight(false)
-    hud.sheet({ solid: !this.stage, title: '돌사자를 부르는 중이에요', big: '인터넷에서 모습을 받아 오고 있어요. 잠시만 기다려 주세요.', buttons: [back] })
+    hud.sheet({ solid: !this.stage, title: `${called()} 부르는 중이에요`, big: '인터넷에서 모습을 받아 오고 있어요. 잠시만 기다려 주세요.', buttons: [back] })
     this.fetchKeepers()
-    await Promise.race([this.arriving, new Promise((ok) => setTimeout(ok, 30000))])
+    await Promise.race([Promise.all(this.lacking().map((s) => this.arriving[s])), new Promise((ok) => setTimeout(ok, 30000))])
     if (this.bringing !== turn) return
     this.bringing = null
     if (!this.lacking().length) return next()
-    const others = isKeeper(this.pet?.species) && this.save.pets.some((p) => !isKeeper(p.species))
-    hud.sheet({ solid: !this.stage, title: '돌사자를 부르지 못했어요', big: `인터넷 연결이 약한 것 같아요.${this.purpose === 'deep' ? ' 하트와 축복은 그대로 있어요.' : ''}`, buttons: [{ text: '다시 부르기', id: 'retry', do: () => this.bring(next) },
+    const others = this.lacking().includes(this.pet?.species) && !(this.purpose !== 'care' && this.lacking()[0] === this.nextOne().species) && this.save.pets.some((p) => !isKeeper(p.species))
+    hud.sheet({ solid: !this.stage, title: `${called()} 부르지 못했어요`, big: `인터넷 연결이 약한 것 같아요.${this.purpose === 'deep' ? ' 하트와 축복은 그대로 있어요.' : ''}`, buttons: [{ text: '다시 부르기', id: 'retry', do: () => this.bring(next) },
       ...(others ? [{ text: '다른 펫과 가기', id: 'swap', quiet: true, do: () => this.choose(() => next()) }] : []), back] })
   },
 
@@ -127,7 +130,7 @@ const game = {
         await this.loading
         const jobs = this.wanted.splice(0), late = jobs.filter((j) => [j.pet, j.foe].some((o) => o && isKeeper(o.species) && !this.models[o.species])), draw = (list) => (this.stage ? null : paint(this.models, list, () => this.starting))
         await draw(jobs.filter((j) => !late.includes(j)))
-        if (late.length) { await this.arriving; await draw(late.filter((j) => [j.pet, j.foe].every((o) => !o || !isKeeper(o.species) || this.models[o.species]))) } // nobody is drawn without its body
+        if (late.length) { await Promise.all(Object.values(this.arriving)); await draw(late.filter((j) => [j.pet, j.foe].every((o) => !o || !isKeeper(o.species) || this.models[o.species]))) } // nobody is drawn without its body
       }, 60)
     } }
   },
@@ -144,7 +147,7 @@ const game = {
   book() {
     const { kinds, count, all } = collection(this.save.pets, this.save.level, this.save.met, this.save.seen)
     this.hud.sheet({ solid: true, title: `모은 몬스터 ${count} / ${all}`,
-      text: count === all ? '모두 모았어요.' : `아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마지막 세 칸은 깊은 문을 지키는 문지기라서, ${nth(DEEP.claim)} 문마다 나와요.` : ''}`,
+      text: count === all ? '모두 모았어요.' : `아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마지막 여섯 칸은 깊은 문을 지키는 문지기라서, ${nth(DEEP.claim)} 문마다 나와요.` : ''}`,
       grid: kinds.map((k, i) => ({ id: `kind${i}`, title: k.met ? nature(k).name : '?', marks: k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]),
         dim: !k.owned, picture: k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, form: k.shape } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
         do: k.met && (() => this.page(k)) })),
@@ -375,6 +378,7 @@ const game = {
     const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet), form: pet.form })
     for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
     beast?.wearPlates({ head: 1, left: 1, right: 1 })
+    if (beast && isKeeper(species)) this.effects.heaven.prepare(stage.renderer)
     stage.renderer.compile(stage.scene, stage.camera)
     this.ready = { purpose, pet, beast, petBeast, foe: calledIn(foe) }
   },
@@ -769,7 +773,6 @@ const game = {
   },
 }
 
-window.__game = game
 game.save.pets.forEach(normal)
 game.obey()
 // Fetched while the first page is read, so that the tap leads straight into the room.
@@ -792,3 +795,4 @@ document.addEventListener('visibilitychange', () => {
   game.waking = setTimeout(() => { if (!document.hidden && game.stats.frames === frames) { game.waiting = true; game.hud.waiting(true) } }, 4000)
 })
 game.home()
+window.__game = game // from here on it speaks for itself: see index.html

@@ -5,6 +5,8 @@ import { leaning, WAYS } from '../game/attacks.js'
 import { angleTo, smooth } from '../game/math.js'
 import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
 import { band, circle, eye, rim } from './runes.js'
+import { Storm } from './storm.js'
+import { Heaven } from './heaven.js'
 
 const MAX = 500
 
@@ -21,6 +23,8 @@ export class Effects {
     this.makeTracers()
     this.makeSigns()
     this.makeWinds()
+    this.storm = new Storm(this)
+    this.heaven = new Heaven(world)
     this.rocks = new Map()
     this.debris = []
     this.rings = []
@@ -127,10 +131,10 @@ export class Effects {
       vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `varying vec2 u; uniform float t, span, show, near, safe;
         void main(){ float side = abs(u.x - .5) * 2.; float edge = smoothstep(.86, .93, side) * step(side, .99);
-          float arrow = fract(u.y * span * 2.6 - side * .42 - t * 1.6); float mark = smoothstep(.5, .56, arrow) * smoothstep(.98, .9, arrow);
-          float fill = smoothstep(near + .02, near, u.y);
+          float arrow = fract(u.y * span * 2.6 - side * .42 - t * 1.6); float mark = smoothstep(.5, .56, arrow) * (1. - smoothstep(.9, .98, arrow));
+          float fill = (1. - smoothstep(near, near + .02, u.y));
           vec3 c = vec3(1., .2, .08);
-          float a = edge * .95 + mark * .55 + .16 + fill * .28; a *= smoothstep(0., .05, u.y) * smoothstep(1., .93, u.y);
+          float a = edge * .95 + mark * .55 + .16 + fill * .28; a *= smoothstep(0., .05, u.y) * (1. - smoothstep(.93, 1., u.y));
           gl_FragColor = vec4(c, a * show * (1. - safe * .62)); }`,
     })
     this.lane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, 0.5), this.laneMaterial)
@@ -147,7 +151,7 @@ export class Effects {
           float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + vec2(1., 1.), vec2(127.1, 311.7)))) * 43758.5); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
           void main(){ // scorched floor with glowing cracks, its rim eaten into by noise
             vec2 p = vec2(u.x * 4., u.y * span * 6.5);
-            float rim = smoothstep(1.02, .62, abs(u.x - .5) * 2. + (n(p * 1.7) - .5) * .55) * smoothstep(0., .05, u.y) * smoothstep(1., .93, u.y);
+            float rim = (1. - smoothstep(.62, 1.02, abs(u.x - .5) * 2. + (n(p * 1.7) - .5) * .55)) * smoothstep(0., .05, u.y) * (1. - smoothstep(.93, 1., u.y));
             float c = 1. - abs(2. * n(p * 1.3 + n(p * .8) * 1.6) - 1.), fine = 1. - abs(2. * n(p * 3.1 + 7.) - 1.);
             float vein = pow(c, 7.) + pow(fine, 9.) * .55, pulse = .65 + .35 * n(p * .9 + vec2(0., t * 1.7));
             float g = clamp(vein * pulse * (.35 + heat * 1.25), 0., 1.);
@@ -198,13 +202,13 @@ export class Effects {
         float h(float x){ return fract(sin(x * 91.7 + seed) * 43758.5); }
         float zig(float y, float n){ float i = floor(y * n), f = fract(y * n); return mix(h(i), h(i + 1.), f) - .5; }
         void main(){ float x = (u.x - .5) * 2., y = u.y * span;
-          float mid = zig(y, 3.2) * .5 + zig(y, 9.) * .22, d = abs(x - mid), reach = smoothstep(k + .01, k - .02, u.y);
-          float wide = .045 + .05 * h(floor(y * 7.)) + open * .3, gap = smoothstep(wide, wide * .55, d);
-          float twig = smoothstep(.035, .0, abs(abs(x - mid) - fract(y * 2.3 + h(floor(y * 2.3)) ) * .7)) * step(.55, h(floor(y * 2.3) + 3.));
+          float mid = zig(y, 3.2) * .5 + zig(y, 9.) * .22, d = abs(x - mid), reach = (1. - smoothstep(k - .02, k + .01, u.y));
+          float wide = .045 + .05 * h(floor(y * 7.)) + open * .3, gap = (1. - smoothstep(wide * .55, wide, d));
+          float twig = (1. - smoothstep(.0, .035, abs(abs(x - mid) - fract(y * 2.3 + h(floor(y * 2.3)) ) * .7))) * step(.55, h(floor(y * 2.3) + 3.));
           float rim = exp(-max(0., d - wide) * 7.), edge = smoothstep(.9, .95, abs(x)) * step(abs(x), .995);
           vec3 c = mix(glow, vec3(.02, .01, .012), gap * (1. - open)); c = mix(c, vec3(1.), open * gap * .7);
           float a = max(gap, max(twig * .8, rim * .55)) * reach + edge * .8 + .13 * reach;
-          a *= smoothstep(1., .96, u.y);
+          a *= (1. - smoothstep(.96, 1., u.y));
           gl_FragColor = vec4(c, min(1., a) * show * (1. - safe * .5)); }`,
     })
     this.rift = new THREE.Mesh(this.lane.geometry, this.riftMaterial)
@@ -473,8 +477,8 @@ export class Effects {
       vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `varying vec2 u; uniform float k, show, safe, t;
         void main(){ float r = length(u); if (r > 1.) discard;
-          float edge = smoothstep(.88, .93, r) * smoothstep(1., .985, r), inner = smoothstep(k + .015, k, r), a = atan(u.y, u.x);
-          float marks = smoothstep(.55, .62, fract(a * 1.9099 + t * .35)) * smoothstep(.76, .8, r) * smoothstep(.88, .86, r);
+          float edge = smoothstep(.88, .93, r) * (1. - smoothstep(.985, 1., r)), inner = (1. - smoothstep(k, k + .015, r)), a = atan(u.y, u.x);
+          float marks = smoothstep(.55, .62, fract(a * 1.9099 + t * .35)) * smoothstep(.76, .8, r) * (1. - smoothstep(.86, .88, r));
           gl_FragColor = vec4(mix(vec3(1., .2, .08), vec3(.05, .02, .03), inner * .75), (edge * .95 + marks * .7 + .2 + inner * .42) * show * (1. - safe * .5)); }` }))
     this.drop.position.y = 0.013
     this.drop.scale.setScalar(WAYS.dive.reach)
@@ -539,6 +543,8 @@ export class Effects {
     this.updateFlames(dt)
     this.updateSigns(dt, foe, (fight?.kind.tall || 0.75) + (foe?.y || 0), fight?.kind.floats ? foe.mid + foe.y : 0.42)
     this.updateWinds(dt, fight, me)
+    this.storm.update(dt, fight, me)
+    this.heaven.update(dt, fight, me)
     if (fight?.snares.length || this.knots?.size) this.updateSnares(fight?.snares || [], dt)
     this.updateGate(dt)
     this.debris = this.debris.filter((d) => {

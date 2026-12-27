@@ -144,7 +144,7 @@ export function stoneMaterial(tone = 0x85807a, signs = null) {
     shader.fragmentShader = 'uniform sampler2D signs; uniform vec3 signLight;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `float grain = texture2D(map, vMapUv).g; diffuseColor.rgb *= pow(grain / .62, 1.7);
         float cut = signLight == vec3(0.) ? 0. : texture2D(signs, vMapUv).r; diffuseColor.rgb *= 1. - .75 * smoothstep(.05, .2, cut);`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= .12 + 5. * smoothstep(.42, .16, grain); totalEmissiveRadiance += signLight * smoothstep(.45, .9, cut);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= .12 + 5. * (1. - smoothstep(.16, .42, grain)); totalEmissiveRadiance += signLight * smoothstep(.45, .9, cut);')
   }
   return m
 }
@@ -451,7 +451,8 @@ export class Beast {
     this.flash = Math.max(0, this.flash - dt * 6)
     this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
     const flare = state.act === 'flash' && state.phase === 'warn' ? state.t / state.length : 0
-    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || state.phase === 'stare' || flare > 0
+    const calls = state.act === 'storm' && state.phase !== 'open'
+    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || state.phase === 'stare' || calls || flare > 0
     // A hidden weak spot folds away until it is bared.
     this.bare += ((this.kind.hidesCore && !open && !state.calm ? 0.3 : 1) - this.bare) * Math.min(1, dt * 9)
     this.gone.value += ((state.act === 'hush' && state.phase !== 'open' ? 0.94 : 0) - this.gone.value) * Math.min(1, dt * (state.phase === 'open' ? 9 : 4))
@@ -467,7 +468,7 @@ export class Beast {
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))
     this.coreMaterial.emissiveIntensity = (state.calm ? 0.25 : 0.45) + beat * (open ? 0.75 : 0.3) + this.coreFlash * 4 + flare * flare * 5
     if (this.signs) {
-      const stare = state.phase === 'stare' || state.act === 'gaze', wake = state.act === 'still' && state.phase === 'warn', quiet = state.act === 'sleep' || state.act === 'appear'
+      const stare = state.phase === 'stare' || state.act === 'gaze', wake = (state.act === 'still' && state.phase === 'warn') || calls || (state.act === 'trace' && state.phase !== 'open'), quiet = state.act === 'sleep' || state.act === 'appear'
       this.turning += ((statue || stare ? 0 : wake ? 5 : state.calm ? 0.25 : 0.7) - this.turning) * Math.min(1, dt * 6)
       this.signs.rotation.y += this.turning * dt
       const m = this.signs.material, aim = (quiet ? 0 : statue ? 0.25 : stare || wake ? 1 : state.calm ? 0.35 : 0.65) * (1 - this.stony.value * 0.7) * seen
@@ -475,7 +476,7 @@ export class Beast {
       this.signs.visible = m.opacity > 0.02
     }
     if (this.eyes.length) {
-      const aim = state.act === 'sleep' || (state.act === 'still' && (state.phase === 'warn' || state.phase === 'blink')) ? 0 : state.phase === 'stare' || state.act === 'gaze' ? 2.4 : statue ? 0.15 : 0.5
+      const aim = state.act === 'sleep' || (state.act === 'still' && (state.phase === 'warn' || state.phase === 'blink')) ? 0 : state.phase === 'stare' || state.act === 'gaze' || calls ? 2.4 : statue ? 0.15 : 0.5
       this.glare += (aim - this.glare) * Math.min(1, dt * 14)
       for (const eye of this.eyes) { eye.material.opacity = Math.min(1, this.glare) * (1 - this.stony.value * 0.8) * seen; eye.scale.setScalar(0.05 + this.glare * 0.075) }
     }

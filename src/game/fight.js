@@ -1,7 +1,7 @@
 // The rules of a fight. No drawing, no sound: it reports what happened through `events`,
 // so the same code runs on the phone and against simulated players in the tests.
 import { angleTo, clamp, dist, random, rayBall, smooth, toRoom, turn, wrap } from './math.js'
-import { SPECIES } from './species.js'
+import { SPECIES, isKeeper } from './species.js'
 import { ATTACKS, WAYS } from './attacks.js'
 import { Mind, MIND } from './mind.js'
 import { BURST, CUT, CUTS, fade, fan, known, LANCE, SNARE, SPELLS } from './spells.js'
@@ -82,7 +82,7 @@ export class Fight {
     if (fresh && level > 1) { this.haste = Math.min(1.3, this.haste * 1.3); this.rest = Math.min(1, this.rest * 1.25); this.patience = Infinity }
     this.haste *= rush
     this.rest *= rush
-    const worn = (fresh && level > 1 ? 0.8 : 1) * 0.86 ** Math.min(3, tries)
+    const worn = (fresh && level > 1 && !isKeeper(species) ? 0.8 : 1) * 0.86 ** Math.min(3, tries)
     const hp = this.kind.hp * toughness * worn * (this.habit.hp || 1), armour = this.kind.armour * toughness * (this.habit.armour || 1)
     this.foe = {
       x: anchor.x, z: anchor.z, yaw: 0, speed: 0,
@@ -145,7 +145,7 @@ export class Fight {
   // What it has learned about how the player meets this attack, if anything. The sign comes first, the answer after it.
   read(act) {
     const m = this.mind, stop = `break:${act}`, atMe = this.pet?.act !== 'taunt' && !(this.blind > 0)
-    const habit = m.knows(stop) && this.stopperReady ? stop : !atMe ? null : (act === 'charge' || act === 'dive' || act === 'still') && m.knows('side') ? 'side' : act === 'flash' && m.knows('look') ? 'look' : null
+    const habit = m.knows(stop) && this.stopperReady ? stop : !atMe ? null : (act === 'charge' || act === 'dive' || act === 'still') && m.knows('side') ? 'side' : act === 'flash' && m.knows('look') ? 'look' : act === 'storm' && m.knows('near') ? 'near' : null
     if (!habit) { // was it stopped the last time?
       if (this.open?.[act]) m.missed(stop)
       ;(this.open ||= {})[act] = this.stopperReady
@@ -344,7 +344,7 @@ export class Fight {
       const options = this.kind.attacks.filter((a) => a !== this.last)
       next = options[Math.floor(this.rand() * options.length)]
       if (this.habit.likes && this.habit.likes !== this.last && this.rand() < 0.4) next = this.habit.likes
-      if (this.angry && this.rand() < Math.min(0.85, 0.4 + this.level * 0.06)) this.queue.push(this.kind.attacks.includes('charge') ? (next === 'charge' ? 'sweep' : 'charge') : options.find((a) => a !== next))
+      if (this.angry && this.rand() < Math.min(0.85, 0.4 + this.level * 0.06)) this.queue.push(this.kind.attacks.includes('charge') && this.kind.attacks.includes('sweep') ? (next === 'charge' ? 'sweep' : 'charge') : options.find((a) => a !== next))
     }
     this.last = next
     const w = this.warnScale()
@@ -508,7 +508,8 @@ export class Fight {
       this.slow = RULES.focusTime * (1 + this.gift('still'))
       this.energy = this.energyMax
       if (this.cut === 'breath') this.brim = CUT.breath
-      if (this.tricks.has('chase') && this.pet.act !== this.pet.skills[1]) { this.pet.slamWait = 0; this.petSlam(2) }
+      const p = this.pet
+      if (this.tricks.has('chase') && p.act !== p.skills[1]) { if (p.act === p.skills[0] && p.act !== 'taunt') p.owes = true; else { p.slamWait = 0; this.petSlam(2) } } // what it is just calling up comes first
     }
     this.emit('dodge', { perfect })
   }
@@ -785,6 +786,7 @@ export class Fight {
       return d - s < 0.05
     }
     const side = (a, r) => { const y = angleTo(f, me) + a; return { x: f.x + Math.sin(y) * r, z: f.z + Math.cos(y) * r } }
+    if (p.owes && p.act === 'follow') { p.owes = false; p.slamWait = 0; this.petSlam(2) }
     if (p.act === 'follow') {
       // Keeps behind the monster as the player sees it, on whichever side is nearer, and hurries when left behind.
       const { a, r } = p.spot
@@ -842,12 +844,12 @@ export class Fight {
       p.yaw = turn(p.yaw, angleTo(p, me), dt * 9)
       p.speed = 0
       if (p.t >= 0.45) { this.surge = RULES.surge.length; this.surged = 0; this.energy = this.energyMax; this.emit('petSurge'); p.act = 'follow'; p.t = 0 }
-    } else if (p.act === 'bolt') { // turns to lightning, and stands on the other side of the monster
+    } else if (p.act === 'bolt') { // turns to lightning, and comes out on the other side of the monster
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 9)
       p.speed = 0
       if (p.t > 0.4 && !this.rushing) {
-        const broke = this.winding && this.stopped(p.force === 1), from = { x: p.x, z: p.z }, firm = this.braced?.act === f.act, a = angleTo(p, f)
-        p.x = f.x + Math.sin(a) * 0.8; p.z = f.z + Math.cos(a) * 0.8
+        const broke = this.winding && this.stopped(p.force === 1), from = { x: p.x, z: p.z }, firm = this.braced?.act === f.act
+        p.hand *= -1; Object.assign(p, side(p.spot.a * p.hand, p.spot.r)) // out on the other side, never in the player's view
         this.numb = RULES.numb.length
         this.emit('petBolt', { from, broke, firm, at: this.middle() })
         p.act = 'follow'; p.t = 0

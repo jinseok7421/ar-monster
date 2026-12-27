@@ -207,12 +207,69 @@ export const SPECIES = {
       { name: '눈 마루', tint: 0xd3e2f5, light: 5.5, glow: 0x9cc4ff, fire: 0x6f9dff, stone: 0xb4bdca, native: 'opening', hint: '자주 눈을 떠요. 금을 피한 다음에는 바로 멈추세요.', habit: { likes: 'still', hp: 1.05 } },
     ],
   },
+  // The keeper that calls the lightning: a stag with a dragon's scales. It spares only what stands at its feet, and writes signs
+  // into the air that break it when they are followed to the end.
+  ure: {
+    name: '우레',
+    hp: 345,
+    skills: [['surge', '충전'], ['bolt', '벼락 돌진']],
+    weak: '뿔 약점',
+    role: '마력을 채우는 짝',
+    armour: 54,
+    forms: {
+      sky: { name: '하늘 자람', text: '충전한 동안 세 번 맞힐 때마다 하늘에서 벼락이 떨어져요.', wild: '벼락이 자기 발밑에도 한 번 더 떨어져요. 들어갔다가 바로 나오세요.', core: 1.35, shards: [
+        ['chest', 0, 0.83, 0.17, 0.03, 0.27, -0.45, 0], ['chest', 0.03, 0.8, 0.08, 0.026, 0.21, -0.55, -0.4], ['chest', -0.03, 0.8, 0.08, 0.026, 0.21, -0.55, 0.4],
+        ['spine', 0, 0.77, -0.02, 0.028, 0.23, -0.65, 0], ['hips', 0, 0.75, -0.2, 0.026, 0.2, -0.8, 0]] },
+      rune: { name: '룬 자람', text: '벼락 돌진으로 공격을 끊으면 충전이 바로 돌아와요.', wild: '빛을 다 이으면 거꾸로 한 번 더 이어야 해요.', tint: 0xc9c4e6, horns: [
+        ['neck', 0.075, 0.76, 0.33, 0.026, 0.26, -0.75, -0.75, 0.7, 0.3, 5], ['hips', 0.07, 0.72, -0.17, 0.026, 0.24, -0.9, -0.7, 0.7, 0.25, 5]] },
+    },
+    distance: 2.1, tall: 1.2, mid: 0.6,
+    model: new URL('../../assets/ure.glb', import.meta.url).href,
+    leg: 0.5,
+    glow: 0xa98bff,
+    stone: 0x343852,
+    hidesCore: true,
+    restless: 0.6,
+    throat: 0.85,
+    coreJoint: 'head', coreTilt: 0.35,
+    attacks: ['storm', 'trace', 'charge'],
+    opening: ['storm', 'trace', 'charge', 'storm'],
+    eyes: [[0.046, 0.836, 0.616], [-0.046, 0.836, 0.616]],
+    mouth: { x: 0, y: 0.75, z: 0.68 },
+    signs: { count: 10, r: 0.3, y: 1.13, z: 0.46, size: 0.07 }, // a crown of writing round its antlers
+    // One tall crystal between the antlers, small ones along them.
+    wears: { shards: [['head', 0, 0.9, 0.5, 0.03, 0.36, -0.35, 0], ['head', 0.03, 0.9, 0.48, 0.02, 0.2, -0.45, -0.4], ['head', -0.03, 0.9, 0.48, 0.02, 0.2, -0.45, 0.4],
+      ['tail3', 0, 0.5, -0.71, 0.024, 0.2, -1.3, 0]] },
+    shape: [
+      { part: 'core', joint: 'head', x: 0, y: 0.94, z: 0.565, r: 0.1 },
+      { part: 'plate', plate: 'head', joint: 'head', x: 0, y: 0.865, z: 0.63, r: 0.1 },
+      { part: 'plate', plate: 'left', joint: 'chest', x: 0.12, y: 0.68, z: 0.25, r: 0.17 },
+      { part: 'plate', plate: 'right', joint: 'chest', x: -0.12, y: 0.68, z: 0.25, r: 0.17 },
+      { part: 'body', joint: 'chest', x: 0, y: 0.63, z: 0.26, r: 0.19 },
+      { part: 'body', joint: 'neck', x: 0, y: 0.73, z: 0.42, r: 0.15 },
+      { part: 'body', joint: 'head', x: 0, y: 0.8, z: 0.62, r: 0.11 },
+      { part: 'body', joint: 'spine', x: 0, y: 0.64, z: 0.02, r: 0.18 },
+      { part: 'body', joint: 'hips', x: 0, y: 0.65, z: -0.2, r: 0.19 },
+      { part: 'body', x: 0, y: 0.25, z: 0.26, r: 0.17 },
+      { part: 'body', x: 0, y: 0.25, z: -0.3, r: 0.17 },
+    ],
+    plates: {
+      head: { joint: 'head', slabs: [{ x: 0, y: 0.862, z: 0.612, r: 0.072, rx: 0.95, flat: 0.4 }] },
+      left: { joint: 'chest', slabs: [{ x: 0.125, y: 0.82, z: 0.2, r: 0.115, rz: -0.85 }, { x: 0.172, y: 0.64, z: 0.26, r: 0.12, rz: -1.35 }] },
+      right: { joint: 'chest', slabs: [{ x: -0.125, y: 0.82, z: 0.2, r: 0.115, rz: 0.85 }, { x: -0.172, y: 0.64, z: 0.26, r: 0.12, rz: 1.35 }] },
+    },
+    variants: [
+      { name: '우레', tint: 0xffffff, native: 'rhythm', hint: '벼락을 부르면 도망가지 말고 발밑으로 다가가세요.' },
+      { name: '노을 우레', tint: 0xffa08c, light: 1.7, glow: 0xff9a5c, fire: 0xff7a3c, stone: 0x5a3a38, native: 'heat', hint: '자주 벼락을 불러요. 다가설 틈을 노리세요.', habit: { likes: 'storm', armour: 1.1 } },
+      { name: '서리 우레', tint: 0xf2f4ff, light: 7, glow: 0x8fe3ff, fire: 0x58c8ff, stone: 0x8d9db5, native: 'chase', hint: '자주 빛을 그려요. 화면 가운데로 끝까지 따라가세요.', habit: { likes: 'trace', hp: 1.05 } },
+    ],
+  },
 }
 
 // Who comes, in this order; afterwards anyone.
 export const ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['neoul', 0], ['bau', 2], ['gru', 1], ['neoul', 1], ['bau', 3], ['gru', 2], ['neoul', 2]]
 // Those who only wait behind the deep gates, one at every fifth.
-export const KEEPERS = [['maru', 0], ['maru', 1], ['maru', 2]]
+export const KEEPERS = [['maru', 0], ['ure', 0], ['maru', 1], ['ure', 1], ['maru', 2], ['ure', 2]]
 export const isKeeper = (species) => KEEPERS.some(([s]) => s === species)
 // The order before the third kind came: what an older save counts by.
 export const OLD_ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru', 1], ['bau', 3], ['gru', 2]]

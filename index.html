@@ -47,9 +47,24 @@
   <div id="waiting" hidden><b>카메라를 기다리는 중</b><span>조금 있어도 그대로면 다시 여세요. 펫과 단계는 남아 있고, 하던 싸움만 처음부터 해요.</span><button class="go plain" onclick="location.reload()">다시 열기</button></div>
 </div>
 
-<section id="sheet" class="sheet"></section>
+<section id="sheet" class="sheet solid"></section>
+<script>
+// All the rest is fetched. If a part of it never comes, this says so instead of leaving the page dark.
+function lost(why) {
+  if (window.__game || (lost.said && lost.said !== 'slow')) return
+  lost.said = why
+  const old = !(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')), s = document.getElementById('sheet')
+  const [title, text] = old ? ['iOS가 오래됐어요', '아이폰 설정의 일반, 소프트웨어 업데이트에서 iOS 16.4 이상으로 올리면 열려요.']
+    : why === 'missing' ? ['다 받지 못했어요', '인터넷이 되는지 보고 다시 여세요. 펫과 단계는 그대로 남아 있어요.']
+    : why === 'broken' ? ['열지 못했어요', '다시 여세요. 펫과 단계는 그대로 남아 있어요.']
+    : ['여는 중이에요', why ? '오래 걸리네요. 조금 더 기다리거나, 인터넷을 보고 다시 여세요.' : '인터넷이 느리면 조금 걸려요.']
+  s.innerHTML = '<h1></h1><p class="big"></p>' + (why && !old ? '<button class="go" onclick="location.reload()">다시 열기</button>' : '')
+  s.children[0].textContent = title; s.children[1].textContent = text
+}
+setTimeout(lost, 2500); setTimeout(lost, 30000, 'slow'); addEventListener('error', (e) => e.message && (e.filename || '').startsWith(location.origin) && lost('broken')) // only what comes from our own files
+</script>
 <script async crossorigin="anonymous" data-preload-chunks="slam"
   src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js"></script>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js" onerror="lost('missing')"></script>
 </body>
 </html>

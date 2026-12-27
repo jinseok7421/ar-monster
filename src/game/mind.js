@@ -1,11 +1,12 @@
 // What a monster learns about the player while they fight. It only learns where there was a choice:
-// a sweep can only be ducked, so ducking is no habit. Three things can be read:
+// a sweep can only be ducked, so ducking is no habit. Four things can be read:
 //   side  - always stepping out of a charge to the same side
 //   look  - always turning the same way from the light
+//   near  - always coming to its feet when the lightning is called (there it strikes next, and says so)
 //   break - always stopping the same attack with the pet (`break:charge`, ...)
 // Doing something else surprises it: it forgets, and has to learn anew.
 export const MIND = {
-  need: { side: 2, look: 2, break: 1.5 },
+  need: { side: 2, look: 2, near: 2, break: 1.5 },
   fade: 0.5, // an attack that was not stopped this time makes that habit weaker
   notice: 0.95, // seconds between the sign and the lane
   aside: 0.48, // how far beside the player the lane then runs: whoever stays where they are is safe

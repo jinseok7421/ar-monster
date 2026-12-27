@@ -19,11 +19,11 @@ export const WAYS = {
   creep: { warn: 1.1, least: 0.9, speed: 0.62, more: 0.03, reach: 0.95, push: 0.07, first: 0.2, next: 1.7, burst: 3.6, side: [0.8, 1.35], far: 1.5, open: 2.4, swipe: 0.5 },
   // warn: a crack runs to where the player stands while its eyes are shut; stare: they are open; settle: time to come to rest; drift: moving
   still: { warn: 1.35, least: 1.1, second: 0.95, stare: 1.75, settle: 0.5, drift: 0.19, side: 0.33, blink: 0.75, past: 0.4, open: 1.8 },
-  // step: how much closer the player must come; near: never closer than this; second: grown by the sky, it then strikes right round itself; back: how far away then
-  storm: { warn: 2.0, least: 1.65, step: 0.6, near: 0.8, second: 1.7, back: 0.42, open: 2.2 },
+  // step: how much closer the player must come; near: never closer than this; stay: so far inside where the player stood it ends when it has seen through them; second: grown by the sky, it then strikes right round itself; back: how far away then
+  storm: { warn: 2.0, least: 1.65, step: 0.6, near: 0.8, stay: 0.3, second: 1.7, back: 0.42, open: 2.2 },
   // A sign of lights in the air, to be followed with the middle of the screen. show: they light up one after the other; each, spare: time for it;
   // wide, tall: its size as angles from the player; catch: how near the middle must come; lefts over strike
-  trace: { show: 0.95, each: 0.8, spare: 1.5, wide: 0.23, tall: 0.3, catch: 0.1, far: 1.2, open: 2.4, brisk: 0.4 },
+  trace: { show: 0.95, each: 0.8, spare: 1.5, wide: 0.16, tall: 0.29, catch: 0.1, far: 1.2, open: 2.4, brisk: 0.4 },
   swell: { warn: 1.15, least: 0.85, speed: 2.1, life: 1.7, gap: 1.25, wall: 3, open: 1.6 }, // wall: where the echo turns back
 }
 // Whether the phone is tilted along with a blade. The blade then stands upright on the screen and passes by its edge.
@@ -199,8 +199,11 @@ export const ATTACKS = {
   // Calls the lightning down on everything but itself: come inside the circle at its feet. Its horn, its weak spot, glows meanwhile.
   storm: {
     start(g, w) {
+      if (g.read('storm')?.kind === 'near') return g.go('storm', MIND.notice, 'notice', { from: dist(g.foe, g.me) }) // the sign first
+      this.call(g, w)
+    },
+    call(g, w) {
       const S = WAYS.storm, me = g.me, target = g.target(me)
-      g.read('storm')
       g.go('storm', Math.max(S.least, S.warn * w), 'warn', { atMe: target === me, safe: Math.max(S.near * Math.max(0.85, g.space), dist(g.foe, target) - S.step), out: g.time })
       g.emit('clouds', { x: g.foe.x, z: g.foe.z, safe: g.foe.data.safe, length: g.foe.length })
     },
@@ -208,17 +211,29 @@ export const ATTACKS = {
       const f = g.foe, S = WAYS.storm, d = f.data
       if (f.phase === 'open') { if (done) g.go('circle', 0.6 * g.rest); return }
       f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
+      if (f.phase === 'notice') {
+        if (!done) return
+        if (target !== me) return this.call(g, g.warnScale())
+        // Whoever always comes to its feet is awaited there. Where they stood when the sign showed they are safe.
+        g.go('storm', S.second, 'back', { atMe: true, read: true, safe: Math.min(2.4, Math.max(Math.min(0.5, d.from * 0.7), d.from - S.stay)), out: g.time }) // however near that was
+        return g.emit('clouds', { x: f.x, z: f.z, safe: f.data.safe, length: f.length, back: true })
+      }
       const back = f.phase === 'back', well = back ? dist(me, f) > d.safe : dist(me, f) <= d.safe
       if (!well) d.out = g.time
       if (!done) return
       g.emit('thunder', { x: f.x, z: f.z, safe: d.safe, back })
-      if (d.atMe && target === me) { if (well) g.dodged(g.time - d.out < 0.4); else g.hurt('storm') }
+      const struck = d.atMe && target === me && !well
+      if (d.atMe && target === me) {
+        if (well) { g.dodged(g.time - d.out < 0.4); if (d.read) g.surprised('near'); else if (!back) g.mind.saw('near') }
+        else { const { hearts } = g; g.hurt('storm', d.read ? 'near' : null); if (back && g.hearts < hearts) g.stats.back = (g.stats.back || 0) + 1 }
+      }
       if (g.result) return
       if (g.form === 'sky' && !back) { // and once more, this time at its own feet
         g.emit('again', { act: 'storm' })
         g.go('storm', S.second, 'back', { atMe: target === me, safe: Math.max(S.near, Math.min(d.safe + 0.3, dist(me, f) + S.back)), out: g.time })
         return g.emit('clouds', { x: f.x, z: f.z, safe: f.data.safe, length: f.length, back: true })
       }
+      if (struck) return g.go('circle', 0.8 * g.rest) // only who dodged it finds it spent
       g.go('storm', S.open * g.haste, 'open')
     },
   },
@@ -238,7 +253,6 @@ export const ATTACKS = {
     },
     update(g, dt, me, target, done) {
       const f = g.foe, T = WAYS.trace, d = f.data
-      if (f.phase === 'open') { if (done) g.go('circle', 0.6 * g.rest); return }
       f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
       if (f.phase === 'warn') { if (done) g.go('trace', (T.spare + d.nodes.length * T.each) * Math.max(0.8, g.warnScale()), 'run', d); return }
       const last = d.last || me.look // between two pictures the phone may have swept right across a light
@@ -256,15 +270,15 @@ export const ATTACKS = {
           g.emit('again', { act: 'trace' }); g.go('trace', T.show * 0.7, 'warn', { nodes, next: 0, atMe: d.atMe, second: true })
           return g.emit('sign', { nodes, length: T.show * 0.7 })
         }
-        g.emit('traced', { nodes: d.nodes })
         g.dodged(brisk)
         g.energy = g.energyMax
-        return g.stagger(T.open)
+        g.stagger(T.open)
+        return g.emit('traced', { nodes: d.nodes })
       }
       if (!done) return
       g.emit('signBurst', { nodes: d.nodes.filter((n) => !n.lit) })
       if (d.atMe && target === me) g.hurt('trace')
-      if (!g.result) g.go('trace', T.open * 0.5, 'open')
+      if (!g.result) g.go('circle', 0.8 * g.rest)
     },
   },
   // Rings that run out along the floor or at the height of the head: up with the phone for the one, down for the other.

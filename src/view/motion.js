@@ -84,6 +84,14 @@ export class Motion {
       case 'hush:warn': p.drop = 0.11; p.headX = 0.3; p.tailX = -0.4; quick = 5; break
       case 'hush:listen': p.drop = 0.12; p.headX = 0.1 + Math.sin(time * 1.6) * 0.12; p.headZ = Math.sin(time * 1.1) * 0.3; p.tailX = -0.3; quick = 5; break
       case 'hush:open': p.pitch = -0.16; p.headX = -0.35; p.headY = Math.sin(time * 2.2) * 0.8; p.headZ = 0.15; quick = 7; break // stretches up and looks for the player
+      case 'storm:notice': case 'storm:warn': case 'storm:back': { // rears its horn to the sky, and throws it down at the end
+        const strike = s.t > s.length - 0.16
+        p.pitch = strike ? 0.16 : -0.34 * smooth(k * 1.6); p.headX = strike ? 0.55 : -0.5 * smooth(k * 1.6); p.headY = 0; p.shiver = strike ? 0 : k; p.tailX = 0.8; p.jaw = 0.35 * k; quick = strike ? 34 : 7; this.breath = 2 + k * 2
+        break
+      }
+      case 'storm:open': p.pitch = 0.1; p.front = 0.08; p.headX = 0.45; p.headY = Math.sin(time * 2.4) * 0.2; p.tailX = -0.3; this.breath = 3; break // spent, its horn hangs low
+      case 'trace:warn': p.headX = -0.15 + Math.sin(s.t * 9) * 0.25; p.headY = Math.sin(s.t * 6.5) * 0.7; p.scrape = 0.6; p.tailX = 0.5; quick = 12; break // draws with its antlers
+      case 'trace:run': p.drop = 0.03; p.headX = 0.05; p.headY = 0; p.shiver = k * 0.7; p.tailX = 0.6; this.breath = 2 + k * 2; break
       case 'hop': p.lift = Math.sin(k * Math.PI) * 0.22; p.pitch = -0.2 * Math.cos(k * Math.PI); quick = 20; break
       case 'stagger': p.front = 0.13; p.pitch = 0.2; p.headX = 0.6; p.headY = Math.sin(time * 5) * 0.35; p.headZ = Math.cos(time * 5) * 0.3; p.tailX = -0.5; p.roll = Math.sin(time * 3.3) * 0.07; p.jaw = 0.25; this.breath = 3
         if (s.data?.toss) { p.front = 0; p.pitch = -0.5; p.headX = -0.35; p.jaw = 0.6; p.tailX = 0.4; p.kick = (s.y || 0) > 0.05 ? 1 : 0; quick = 9 } // hangs in the air, its chest to the player
@@ -98,6 +106,7 @@ export class Motion {
       case 'taunt': p.drop = 0.03; p.headX = -0.35; p.jaw = 0.4 + Math.sin(time * 16) * 0.3; p.tailX = 0.7; p.tailY = Math.sin(time * 12) * 0.4; this.breath = 3; break
       case 'slam': p.gallop = 1; p.headX = 0.5; quick = 20; break
       case 'leap': p.pitch = -0.35 + k * 0.7; p.headX = 0.3; p.kick = 0.4; p.tailX = 0.7; p.jaw = 0.4; quick = 18; break
+      case 'rear': p.pitch = -0.55 * smooth(k * 2.4); p.lift = -0.1 * smooth(k * 2.4); p.headX = -0.45; p.kick = 0.5; p.tailX = 0.9; p.jaw = 0.4; quick = 20; break
       case 'gaze': p.pitch = -0.14; p.headX = 0; p.tailX = 0.8; p.shiver = 0.4; quick = 16; break
     }
 
