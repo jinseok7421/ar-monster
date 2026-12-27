@@ -17,6 +17,7 @@ export class Effects {
     this.bright = 1 // light of the room
     this.makeSparks()
     this.makeLane()
+    this.makeRift()
     this.makeTracers()
     this.makeSigns()
     this.makeWinds()
@@ -187,6 +188,53 @@ export class Effects {
     }
   }
 
+  // A crack that runs from under its paws to the player's feet, with the width that is not safe on both sides of it.
+  makeRift() {
+    this.riftMaterial = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { t: { value: 0 }, span: { value: 1 }, k: { value: 0 }, show: { value: 0 }, safe: { value: 0 }, open: { value: 0 }, seed: { value: 0 }, glow: { value: new THREE.Color(0xff4a5c) } },
+      vertexShader: this.laneMaterial.vertexShader,
+      fragmentShader: `varying vec2 u; uniform float t, span, k, show, safe, open, seed; uniform vec3 glow;
+        float h(float x){ return fract(sin(x * 91.7 + seed) * 43758.5); }
+        float zig(float y, float n){ float i = floor(y * n), f = fract(y * n); return mix(h(i), h(i + 1.), f) - .5; }
+        void main(){ float x = (u.x - .5) * 2., y = u.y * span;
+          float mid = zig(y, 3.2) * .5 + zig(y, 9.) * .22, d = abs(x - mid), reach = smoothstep(k + .01, k - .02, u.y);
+          float wide = .045 + .05 * h(floor(y * 7.)) + open * .3, gap = smoothstep(wide, wide * .55, d);
+          float twig = smoothstep(.035, .0, abs(abs(x - mid) - fract(y * 2.3 + h(floor(y * 2.3)) ) * .7)) * step(.55, h(floor(y * 2.3) + 3.));
+          float rim = exp(-max(0., d - wide) * 7.), edge = smoothstep(.9, .95, abs(x)) * step(abs(x), .995);
+          vec3 c = mix(glow, vec3(.02, .01, .012), gap * (1. - open)); c = mix(c, vec3(1.), open * gap * .7);
+          float a = max(gap, max(twig * .8, rim * .55)) * reach + edge * .8 + .13 * reach;
+          a *= smoothstep(1., .96, u.y);
+          gl_FragColor = vec4(c, min(1., a) * show * (1. - safe * .5)); }`,
+    })
+    this.rift = new THREE.Mesh(this.lane.geometry, this.riftMaterial)
+    this.rift.position.y = 0.011
+    this.rift.visible = false
+    this.group.add(this.rift)
+  }
+  showRift({ from, yaw, run }, colour) {
+    const u = this.riftMaterial.uniforms
+    this.rift.position.set(from.x, 0.011, from.z)
+    this.rift.rotation.y = yaw
+    this.rift.scale.set(WAYS.still.side * 2, 1, run)
+    u.span.value = run; u.k.value = 0; u.open.value = 0; u.show.value = 0; u.safe.value = 0; u.seed.value = Math.random() * 50; u.glow.value.copy(colour)
+    this.rift.visible = true
+    this.riftOpen = false
+  }
+  openRift({ from, yaw, run }, colour) {
+    this.riftOpen = true
+    this.riftMaterial.uniforms.open.value = 1
+    for (let i = 1; i <= 7; i++) { const k = (i / 7) * run; this.burst({ x: from.x + Math.sin(yaw) * k, y: 0.04, z: from.z + Math.cos(yaw) * k }, { count: 9, colour: i % 2 ? colour : 0xb8ab99, speed: 1.5, size: 0.045, life: 0.6, up: 1.4 }) }
+  }
+  updateRift(dt, fight, me) {
+    if (!this.rift.visible) return
+    const u = this.riftMaterial.uniforms, foe = fight?.foe, warn = foe?.act === 'still' && foe.phase === 'warn' && !fight.result
+    if (warn) {
+      u.k.value = Math.min(1, (foe.t / foe.length) * 1.7); u.show.value = Math.min(1, u.show.value + dt * 9)
+      u.safe.value += ((foe.data.atMe && fight.offLane(me) > WAYS.still.side ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
+    } else { u.open.value = Math.max(0, u.open.value - dt * 2.4); u.safe.value = 0; u.show.value -= dt * (this.riftOpen ? 1.7 : 6); if (u.show.value <= 0) this.rift.visible = false }
+  }
+
   showLane({ from, yaw, run }) {
     this.lane.position.set(from.x, 0.012, from.z)
     this.lane.rotation.y = yaw
@@ -267,6 +315,24 @@ export class Effects {
     for (const r of list) {
       alive.add(r.id)
       let v = this.rocks.get(r.id)
+      if (r.wisp) { // a light that hangs in the air; the ring round it closes, and then it strikes
+        if (!v) {
+          const make = (map, colour) => new THREE.Sprite(new THREE.SpriteMaterial({ map, color: colour, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+          const mesh = new THREE.Group(), glow = make(glowTexture(), this.windColour || WHITE), core = make(glowTexture(), 0xffffff), aim = make(ringTexture(), 0xffd36b)
+          glow.scale.setScalar(0.62); core.scale.setScalar(0.24); mesh.add(glow, core); aim.material.depthTest = false
+          this.group.add(mesh, aim)
+          v = { mesh, aim, parts: [glow, core], wisp: true, drip: 0 }
+          this.rocks.set(r.id, v)
+        }
+        const k = Math.min(1, r.t / r.length), late = k > 0.62
+        v.mesh.position.set(r.x, r.y + Math.sin(this.time * 2.6 + r.id) * 0.02, r.z)
+        v.mesh.scale.setScalar(Math.min(1, r.t * 4) * (1 + 0.1 * Math.sin(this.time * (late ? 26 : 7))))
+        v.aim.position.copy(v.mesh.position)
+        v.aim.scale.setScalar(0.72 - k * 0.42)
+        v.aim.material.color.setHex(late ? 0xff5a3c : 0xffd36b)
+        if ((v.drip -= dt) <= 0) { v.drip = 0.07; this.burst(v.mesh.position, { count: 1, colour: this.windColour || 0xffffff, speed: 0.12, size: 0.05, life: 0.7, fall: -0.5, up: 0.4, spread: 0.06 }) }
+        continue
+      }
       if (!v) {
         const mesh = new THREE.Mesh(this.rockGeometry, this.rockMaterial)
         mesh.castShadow = true
@@ -285,7 +351,7 @@ export class Effects {
       v.aim.scale.setScalar(0.5 - k * 0.24)
       v.spot.material.opacity = 0.35 + k * 0.6
     }
-    for (const [id, v] of this.rocks) if (!alive.has(id)) { this.group.remove(v.mesh, v.aim, v.spot); v.aim.material.dispose(); v.spot.material.dispose(); this.rocks.delete(id) }
+    for (const [id, v] of this.rocks) if (!alive.has(id)) { this.group.remove(v.mesh, v.aim); v.aim.material.dispose(); if (v.spot) { this.group.remove(v.spot); v.spot.material.dispose() } for (const p of v.parts || []) p.material.dispose(); this.rocks.delete(id) }
   }
 
   throwPieces(pieces, from) {
@@ -467,6 +533,7 @@ export class Effects {
       u.safe.value += ((fight.offLane(me) > RULES.lane ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
     } else { u.safe.value = 0; if (u.show.value < 0.02) this.lane.visible = false }
 
+    this.updateRift(dt, fight, me)
     this.updateRocks(fight?.rocks || [], dt)
     if (!fight?.fires.length) for (const f of this.flames) f.fire = null
     this.updateFlames(dt)

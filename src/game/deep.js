@@ -1,7 +1,7 @@
 // The deep gates: one monster after another with the same hearts, and after every gate one gift out of three.
 // The gifts last as long as the way down does. They are small rules that pile up with the runes, their carvings
 // and what the pet has learned, so that every way down is put together differently.
-import { ROUTE, SPECIES } from './species.js'
+import { KEEPERS, ROUTE, SPECIES } from './species.js'
 
 export const GIFTS = {
   heart: { name: '굳센 마음', text: '하트가 한 칸 늘고, 하나 더 돌아와요.', most: 3 },
@@ -28,7 +28,8 @@ export const rushAt = (gate) => Math.max(0.58, DEEP.rush ** Math.max(0, gate - D
 export function drawFoe(run, pets, rand = Math.random) {
   const last = run.beaten.at(-1)?.species, grown = run.gate >= DEEP.grown && rand() < (run.gate >= 8 ? 0.7 : 0.4)
   const owned = (o) => pets.some((p) => p.species === o.species && p.variant === o.variant && (p.form || null) === o.form)
-  const all = ROUTE.filter(([species]) => species !== last).flatMap(([species, variant]) => (grown ? Object.keys(SPECIES[species].forms) : [null]).map((form) => ({ species, variant, form })))
+  const keeper = run.gate % DEEP.claim === 0 // every fifth is guarded
+  const all = (keeper ? KEEPERS : ROUTE).filter(([species]) => keeper || species !== last).flatMap(([species, variant]) => (grown ? Object.keys(SPECIES[species].forms) : [null]).map((form) => ({ species, variant, form })))
   // Each kind equally often, whatever is still missing twice as often.
   const weight = (o) => (owned(o) ? 1 : 2) / all.filter((q) => q.species === o.species).reduce((n, q) => n + (owned(q) ? 1 : 2), 0)
   let left = rand() * all.reduce((n, o) => n + weight(o), 0)

@@ -1,5 +1,6 @@
 // Attacks of the forest creature and of the one that swims through the air. Each asks the player's body for something
 // the stone one never does: look away, lift the phone, stand perfectly still, tilt the phone, tell high from low.
+// The keeper of the deep gates turns looking itself round: it moves only unseen, and nobody may move while it looks.
 import { angleTo, clamp, dist, smooth, toRoom, turn, wrap } from './math.js'
 import { MIND } from './mind.js'
 
@@ -12,6 +13,11 @@ export const WAYS = {
   blade: { warn: 1.15, next: 0.85, least: 0.7, fly: 0.68, slant: 0.56, from: 0.28, to: 1.1, aside: 0.42, open: 1.7 },
   // high: above its usual place; near: how far in front of the player it hangs; struck: hits on the belly that bring it down
   dive: { rise: 0.85, warn: 1.4, least: 1.1, fall: 0.3, high: 0.85, near: 1.05, reach: 0.48, struck: 4, low: -0.8, open: 2.1 },
+  // speed: how fast it comes while nobody looks; reach: where it strikes; push: how far a hit throws it back;
+  // first, next: when the lights appear; burst: how long one waits before it strikes the player; side: how far to the side they hang
+  creep: { warn: 1.1, least: 0.9, speed: 0.62, more: 0.03, reach: 0.95, push: 0.07, first: 0.2, next: 1.7, burst: 3.6, side: [0.8, 1.35], far: 1.5, open: 2.4, swipe: 0.5 },
+  // warn: a crack runs to where the player stands while its eyes are shut; stare: they are open; settle: time to come to rest; drift: moving
+  still: { warn: 1.35, least: 1.1, second: 0.95, stare: 1.75, settle: 0.5, drift: 0.19, side: 0.33, blink: 0.75, past: 0.4, open: 1.8 },
   swell: { warn: 1.15, least: 0.85, speed: 2.1, life: 1.7, gap: 1.25, wall: 3, open: 1.6 }, // wall: where the echo turns back
 }
 // Whether the phone is tilted along with a blade. The blade then stands upright on the screen and passes by its edge.
@@ -22,8 +28,8 @@ const crossing = (r, d) => r.at + (r.back ? 2 * WAYS.swell.wall - d : d) / WAYS.
 
 // Whether the light in its chest is on the player's screen. The page asks the camera (`me.sees`);
 // without one, a phone held upright shows about 19 degrees to each side and 32 up and down.
-export function watches(g, me) {
-  const f = g.foe, chest = g.where?.(g.chest) || toRoom(f, g.chest)
+export function watches(g, me, spot = g.chest) {
+  const f = g.foe, chest = g.where?.(spot) || toRoom(f, spot)
   if (me.sees) return me.sees(chest)
   if (!me.look) return true
   const flat = Math.hypot(chest.x - me.x, chest.z - me.z)
@@ -211,6 +217,85 @@ export const ATTACKS = {
         if (g.result) return
       }
       if (done) g.go('swell', S.open * g.haste, 'open')
+    },
+  },
+  // A statue as long as it is seen. Lights to both sides want to be shot meanwhile, and behind the player's back it comes.
+  creep: {
+    start(g, w) {
+      g.read('creep')
+      g.go('creep', Math.max(WAYS.creep.least, WAYS.creep.warn * w), 'warn')
+    },
+    update(g, dt, me, target, done) {
+      const f = g.foe, C = WAYS.creep, d = f.data
+      if (f.phase === 'open' || f.phase === 'swipe') { if (done) g.go('circle', 0.6 * g.rest); return }
+      if (f.phase === 'warn') {
+        f.yaw = turn(f.yaw, angleTo(f, target), dt * 5)
+        if (!done) return
+        const count = 2 + (g.angry && g.level > 3 ? 1 : 0), side = g.rand() < 0.5 ? -1 : 1
+        return g.go('creep', C.first + (count - 1) * C.next + C.burst + 0.6, 'run', { side, count, sent: 0, watched: true, eyes: g.kind.shape.find((s) => s.eyes) || g.chest })
+      }
+      while (d.sent < d.count && f.t >= C.first + d.sent * C.next) {
+        const a = angleTo(me, f) + d.side * (d.sent % 2 ? -1 : 1) * (C.side[0] + g.rand() * (C.side[1] - C.side[0])), r = C.far * g.space
+        const at = { x: me.x + Math.sin(a) * r, y: (me.usual ?? me.y) - 0.1 + (g.rand() - 0.5) * 0.4, z: me.z + Math.cos(a) * r }
+        g.rocks.push({ id: g.time + d.sent, wisp: true, from: at, to: at, ...at, t: 0, length: C.burst * Math.min(1, g.warnScale() + 0.12), near: 0 })
+        d.sent++
+        g.emit('wisp', { rock: g.rocks.at(-1) })
+      }
+      const atMe = target === me, seen = atMe && watches(g, me, d.eyes)
+      if (seen !== d.watched) { d.watched = seen; g.emit('watched', { seen }) }
+      f.speed = 0
+      if (!seen) {
+        f.yaw = turn(f.yaw, angleTo(f, target), dt * 6)
+        g.walk(dt, target, (atMe ? C.speed + C.more * Math.min(8, g.level) : 1.5) * g.space)
+        if (dist(f, target) < (atMe ? C.reach * g.space : 0.7)) {
+          g.emit('swipe', { atMe })
+          if (atMe) g.hurt('creep')
+          g.rocks = g.rocks.filter((r) => !r.wisp)
+          if (!g.result) g.go('creep', C.swipe + (atMe ? 0 : 1.6), atMe ? 'swipe' : 'open')
+          return
+        }
+      }
+      if (!g.rocks.some((r) => r.wisp) && d.sent >= d.count) { if (atMe && !d.struck) g.dodged(dist(f, me) < (C.reach + 0.3) * g.space); g.go('creep', C.open * g.haste, 'open') }
+      else if (done) g.go('creep', C.open * g.haste, 'open')
+    },
+  },
+  // Shuts its eyes, and a crack runs along the floor: step aside. Then it opens them: whoever moves is struck.
+  still: {
+    start(g, w) { g.read('still'); this.crack(g, Math.max(WAYS.still.least, WAYS.still.warn * w), { left: g.angry && g.level > 4 ? 1 : 0 }) },
+    crack(g, length, data) {
+      const f = g.foe, target = g.target(g.me), yaw = angleTo(f, target)
+      f.yaw = yaw
+      g.go('still', length, 'warn', { ...data, from: { x: f.x, z: f.z }, yaw, run: dist(f, target) + WAYS.still.past, atMe: target === g.me, inLane: 0 })
+      g.emit('crack', { from: f.data.from, yaw, run: f.data.run, length, atMe: f.data.atMe })
+    },
+    update(g, dt, me, target, done) {
+      const f = g.foe, S = WAYS.still, d = f.data, w = g.warnScale()
+      if (f.phase === 'open') { if (done) g.go('circle', 0.6 * g.rest); return }
+      if (f.phase === 'blink') { if (done) g.go('still', S.stare, 'stare', { ...d, at: null }); return }
+      if (f.phase === 'warn') {
+        const inside = d.atMe && g.offLane(me) < S.side
+        if (inside) d.inLane = g.time
+        if (!done) return
+        g.emit('split', { from: d.from, yaw: d.yaw, run: d.run })
+        if (inside) g.hurt('crack'); else if (d.atMe) g.dodged(g.time - d.inLane < 0.4 && d.inLane > 0)
+        if (g.result) return
+        if (g.form === 'quake' && !d.second) { g.emit('again', { act: 'still' }); return this.crack(g, Math.max(S.second, S.second * w), { left: d.left, second: true }) }
+        return g.go('still', S.stare, 'stare', { left: d.left, atMe: d.atMe && g.target(me) === me, at: null })
+      }
+      // Its eyes are open, and so is its weak spot. Shooting is no moving.
+      f.yaw = turn(f.yaw, angleTo(f, target), dt * 3)
+      if (f.t < S.settle || d.grace > 0 || !d.at || d.breaks !== me.breaks) { d.at = { x: me.x, z: me.z }; d.breaks = me.breaks; d.grace -= dt }
+      if (d.atMe && target === me && dist(me, d.at) > S.drift) {
+        g.emit('caught')
+        g.hurt('still')
+        if (!g.result) g.go('still', 0.7, 'open')
+        return
+      }
+      if (!done) return
+      if (d.atMe) g.dodged(false)
+      if (g.form === 'gaze' && !d.twice) { g.emit('again', { act: 'still' }); return g.go('still', S.blink, 'blink', { ...d, twice: true }) }
+      if (d.left > 0) return this.crack(g, Math.max(S.least, S.warn * w), { left: d.left - 1 })
+      g.go('still', S.open * g.haste, 'open')
     },
   },
 }

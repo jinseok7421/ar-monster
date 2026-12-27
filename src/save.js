@@ -1,6 +1,6 @@
 // What is kept between visits, on this phone only.
 import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
-import { normal } from './game/tricks.js'
+import { normal, TRICKS } from './game/tricks.js'
 import { sound } from './game/deep.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
 
@@ -37,6 +37,11 @@ export function pack(save) {
 export const atRisk = ({ pets, level, safe }) => pets.length > 1 && (!safe || pets.length - safe.pets > 2 || level - safe.level > 3)
 export const kept = (save) => { save.safe = { pets: save.pets.length, level: save.level } }
 
+// What a pet may still choose to learn, as it was dealt.
+function lessons(p) {
+  const offered = [...new Set(Array.isArray(p.offered) ? p.offered : [])].filter((t) => typeof t === 'string' && Object.hasOwn(TRICKS, t) && !p.tricks?.includes?.(t)).slice(0, 3)
+  return offered.length ? { offered, more: Math.min(9, Math.max(0, Math.floor(Number(p.more)) || 0)) } : {}
+}
 // Returns a save that is safe to play with, or null. The text comes from outside: nothing in it is trusted.
 export function unpack(text) {
   let raw
@@ -49,7 +54,7 @@ export function unpack(text) {
   const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 99).map((k) => [k, true]))
   const pets = raw.pets.slice(0, 200).filter((p) => p && Object.hasOwn(SPECIES, p.species) && SPECIES[p.species].variants[p.variant]).map((p) => normal({
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
-    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [],
+    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
   }))
   const one = {}
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)

@@ -10,7 +10,7 @@ import { Swim } from './swim.js'
 import { JOINTS, Rig } from './rig.js'
 import { SPECIES } from '../game/species.js'
 import { random } from '../game/math.js'
-import { carved } from './runes.js'
+import { carved, row } from './runes.js'
 
 const models = new Map()
 
@@ -20,7 +20,7 @@ export function loadModel(species) {
   if (!models.has(species)) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     const get = (tries) => loader.loadAsync(url).then((g) => g.scene).catch(async (err) => {
-      if (!tries) { console.warn('model', species, err); return null } // a plain body stands in
+      if (!tries) { console.warn('model', species, err); models.delete(species); return null } // a plain body stands in; asked again, it tries again
       await new Promise((r) => setTimeout(r, 700))
       return get(tries - 1)
     })
@@ -160,23 +160,24 @@ export class Beast {
       o.receiveShadow = false
       o.frustumCulled = false
       o.material = o.material.clone()
-      if (kind.variants?.[variant]) o.material.color.multiply(new THREE.Color(kind.variants[variant].tint))
+      if (kind.variants?.[variant]) o.material.color.multiply(new THREE.Color(kind.variants[variant].tint)).multiplyScalar(kind.variants[variant].light || 1)
       // A blow lights up the whole skin, on top of whatever glows by itself.
-      const flash = { value: new THREE.Color(0, 0, 0) }, gone = this.gone ||= { value: 0 }
+      const flash = { value: new THREE.Color(0, 0, 0) }, gone = this.gone ||= { value: 0 }, stony = this.stony ||= { value: 0 }
       // Another fire: whatever is orange (or mossy, see `pick`) in the picture of the skin takes the variant's colour.
       const other = kind.variants?.[variant]?.fire, fire = { value: new THREE.Color(other ?? 0xffffff) }, turned = { value: other === undefined ? 0 : 1 }, pick = { value: new THREE.Vector3(...(kind.pick || [1, 0, -1.15])) }
       o.material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, { flash, fire, turned, gone, pick })
-        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone;\n' + shader.fragmentShader
+        Object.assign(shader.uniforms, { flash, fire, turned, gone, pick, stony })
+        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone, stony;\n' + shader.fragmentShader
           // Fading by leaving out dots needs no second way of drawing, so nothing stutters.
           .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (gone > 0. && fract(sin(dot(floor(gl_FragCoord.xy / 2.), vec2(12.9898, 78.233))) * 43758.5453) < gone) discard;')
           .replace('#include <map_fragment>', `#include <map_fragment>
             { float hot = clamp(dot(diffuseColor.rgb, pick) * 14., 0., 1.) * turned;
               float light = dot(diffuseColor.rgb, vec3(.35, .5, .15));
-              diffuseColor.rgb = mix(diffuseColor.rgb, light * (fire * 2.1 + .1), hot); }`)
+              diffuseColor.rgb = mix(diffuseColor.rgb, light * (fire * 2.1 + .1), hot);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .475, .44) * (.16 + 1.5 * sqrt(clamp(light, 0., .3)) * .55), stony * .9); }`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             { float e = max(totalEmissiveRadiance.r, totalEmissiveRadiance.g);
-              totalEmissiveRadiance = mix(totalEmissiveRadiance, e * fire * 1.6, turned) + flash; }`)
+              totalEmissiveRadiance = mix(totalEmissiveRadiance, e * fire * 1.6, turned) * (1. - stony * .94) + flash; }`)
       }
       if (o.material.emissiveMap) o.material.emissive.set(0xffffff)
       this.skins.push({ material: o.material, flash: flash.value })
@@ -201,6 +202,8 @@ export class Beast {
     const m = kind.mouth || { x: 0, y: 0.27, z: 0.57 }
     this.lips = this.pin(new THREE.Object3D(), 'head', m.x, m.y, m.z)
     this.bare = kind.hidesCore ? 0.3 : 1
+    this.makeEyes()
+    this.makeSigns()
     this.anchors = new Map(kind.shape.map((s) => [s, this.pin(new THREE.Object3D(), s.joint, s.x, s.y, s.z)]))
     this.cutAtFloor(this.root)
     this.plates = {}
@@ -210,6 +213,7 @@ export class Beast {
     this.time = 0
     this.coreSize = 1
     this.extras = []
+    if (kind.wears) this.dress(kind.wears, true, false)
     if (form) this.grow(form, true, wild)
   }
 
@@ -256,6 +260,37 @@ export class Beast {
     this.halo = halo
   }
 
+  // Eyes that can be seen to open and shut from two metres away.
+  makeEyes() {
+    this.eyes = (this.kind.eyes || []).map(([x, y, z]) => {
+      const eye = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: this.glowColour.clone().lerp(new THREE.Color(0xffffff), 0.25), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }))
+      eye.renderOrder = 3
+      this.pin(eye, 'head', x, y, z)
+      return eye
+    })
+    this.glare = 0.4
+  }
+
+  // Signs that circle its neck. They stand still when it does, and burn when it looks.
+  makeSigns() {
+    const S = this.kind.signs
+    if (!S) return
+    const each = Array.from({ length: S.count }, (_, i) => {
+      const g = new THREE.PlaneGeometry(S.size, S.size), uv = g.attributes.uv, n = i % 12
+      for (let k = 0; k < uv.count; k++) uv.setX(k, (n * 42.66 + uv.getX(k) * 42.66) / 512)
+      return g.translate(0, (i % 2) * 0.03, S.r).rotateY((i / S.count) * 6.2832)
+    })
+    this.signs = new THREE.Mesh(mergeGeometries(each), new THREE.MeshBasicMaterial({ map: row(), color: this.glowColour.clone().lerp(new THREE.Color(0xffffff), 0.2), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }))
+    this.signs.renderOrder = 2
+    this.signs.position.set(0, S.y, S.z || 0)
+    this.signs.frustumCulled = false
+    this.root.add(this.signs)
+    this.turning = 0.5
+  }
+
+  // Grey and dull, as a statue is: `aim` 1 is stone all through. Goes on also while the time of the body stands still.
+  harden(dt, aim) { const s = this.stony; s.value += (aim - s.value) * Math.min(1, dt * (aim > s.value ? 11 : 5)); if (Math.abs(s.value - aim) < 0.01) s.value = aim }
+
   // The soft dark patch every body has right under it, whatever lamp there is. It is what ties the feet to the floor.
   makeShade() {
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.5), new THREE.MeshBasicMaterial({ map: shadeTexture(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }))
@@ -293,6 +328,12 @@ export class Beast {
     this.form = form
     this.coreAim = f.core || 1
     if (f.tint) for (const { material } of this.skins) material.color.multiply(new THREE.Color(f.tint))
+    this.dress(f, atOnce, wild)
+    if (atOnce) this.coreSize = this.coreAim
+  }
+
+  // Stone, crystals and thorns that belong to it: { slabs, shards, thorns }, each [joint, x, y, z, radius, height, turn x, turn z].
+  dress(f, atOnce, wild) {
     const stone = stoneMaterial(this.stone, this.signLight), thorn = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.stone).multiplyScalar(0.42), roughness: 0.55, flatShading: true })
     const gem = glassy(this.coreMaterial.clone())
     gem.color.multiplyScalar(0.75)
@@ -309,7 +350,6 @@ export class Beast {
     put(f.shards, (r, h) => new THREE.Mesh(crystal(r, h).translate(0, h * 0.34, 0), gem))
     put(f.thorns, (r, h) => new THREE.Mesh(new THREE.ConeGeometry(r, h, 5).translate(0, h * 0.4, 0), thorn))
     for (const m of this.extras) this.cutAtFloor(m)
-    if (atOnce) this.coreSize = this.coreAim
   }
 
   // Broken armour comes back: the stones rise from the floor.
@@ -351,11 +391,12 @@ export class Beast {
     this.root.position.set(state.x, state.y || 0, state.z)
     this.shade.position.y = 0.003 - (state.y || 0) / this.root.scale.x // stays on the floor
     this.root.rotation.y = state.yaw
-    this.motion.update(dt, state, look)
+    const statue = state.act === 'creep' && state.phase === 'run' && !state.speed // no breath, no tail
+    this.motion.update(statue ? 0 : dt, state, look)
     this.flash = Math.max(0, this.flash - dt * 6)
     this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
     const flare = state.act === 'flash' && state.phase === 'warn' ? state.t / state.length : 0
-    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || flare > 0
+    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || state.phase === 'stare' || flare > 0
     // A hidden weak spot folds away until it is bared.
     this.bare += ((this.kind.hidesCore && !open && !state.calm ? 0.3 : 1) - this.bare) * Math.min(1, dt * 9)
     this.gone.value += ((state.act === 'hush' && state.phase !== 'open' ? 0.94 : 0) - this.gone.value) * Math.min(1, dt * (state.phase === 'open' ? 9 : 4))
@@ -370,6 +411,19 @@ export class Beast {
     if (this.form) this.coreSize += (this.coreAim - this.coreSize) * Math.min(1, dt * 2)
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))
     this.coreMaterial.emissiveIntensity = (state.calm ? 0.25 : 0.45) + beat * (open ? 0.75 : 0.3) + this.coreFlash * 4 + flare * flare * 5
+    if (this.signs) {
+      const stare = state.phase === 'stare' || state.act === 'gaze', wake = state.act === 'still' && state.phase === 'warn', quiet = state.act === 'sleep' || state.act === 'appear'
+      this.turning += ((statue || stare ? 0 : wake ? 5 : state.calm ? 0.25 : 0.7) - this.turning) * Math.min(1, dt * 6)
+      this.signs.rotation.y += this.turning * dt
+      const m = this.signs.material, aim = (quiet ? 0 : statue ? 0.25 : stare || wake ? 1 : state.calm ? 0.35 : 0.65) * (1 - this.stony.value * 0.7) * seen
+      m.opacity += (aim - m.opacity) * Math.min(1, dt * 8)
+      this.signs.visible = m.opacity > 0.02
+    }
+    if (this.eyes.length) {
+      const aim = state.act === 'sleep' || (state.act === 'still' && (state.phase === 'warn' || state.phase === 'blink')) ? 0 : state.phase === 'stare' || state.act === 'gaze' ? 2.4 : statue ? 0.15 : 0.5
+      this.glare += (aim - this.glare) * Math.min(1, dt * 14)
+      for (const eye of this.eyes) { eye.material.opacity = Math.min(1, this.glare) * (1 - this.stony.value * 0.8) * seen; eye.scale.setScalar(0.05 + this.glare * 0.075) }
+    }
     this.halo.material.opacity = (state.calm ? 0.12 : 0.3) + beat * (open ? 0.45 : 0.12) + this.coreFlash * 0.4 + flare * 0.5
     this.core.scale.setScalar(this.bare * this.coreSize * (1 + this.coreFlash * 0.35 + flare * flare * 0.9))
     for (const { material, flash } of this.skins) {

@@ -146,10 +146,70 @@ export const SPECIES = {
       { name: '별 너울', tint: 0x7f86b0, glow: 0xffd75e, fire: 0xffc22e, stone: 0x2e3348, native: 'rhythm', hint: '칼바람을 한 번 더 날려요. 기울기를 잘 보세요.', habit: { likes: 'blade', blades: 1, armour: 1.1 } },
     ],
   },
+  // The keeper of the deep gates: a lion of stone. It moves only while nobody looks, and nobody may move while it looks.
+  maru: {
+    name: '마루',
+    hp: 340,
+    skills: [['petrify', '굳히기'], ['stomp', '내리밟기']],
+    weak: '이마 약점',
+    role: '갑옷을 깨는 짝',
+    armour: 58,
+    forms: {
+      gaze: { name: '눈빛 자람', text: '굳은 상대를 맞힐 때마다 굳은 시간이 조금씩 늘어요. 2초까지 늘어요.', wild: '감은 눈을 바로 한 번 더 떠요. 끝났다고 움직이지 마세요.', core: 1.4, shards: [
+        ['head', 0, 0.98, 0.37, 0.034, 0.2, -0.45, 0], ['head', 0.05, 0.97, 0.35, 0.026, 0.15, -0.5, -0.35], ['head', -0.05, 0.97, 0.35, 0.026, 0.15, -0.5, 0.35],
+        ['chest', 0.03, 0.92, 0.17, 0.03, 0.19, -0.6, -0.2], ['chest', -0.03, 0.86, 0.1, 0.028, 0.17, -0.7, 0.2], ['spine', 0, 0.8, 0.02, 0.026, 0.15, -0.8, 0]] },
+      quake: { name: '지진 자람', text: '내리밟으면 갑옷 두 개가 한꺼번에 절반쯤 깨지고, 갑옷이 없으면 넘어져요.', wild: '금이 한 번 더 따라와요. 비켜선 자리에서 또 비켜서세요.', tint: 0xb9b0a8, slabs: [
+        ['hips', 0.1, 0.72, -0.2, 0.12, 0.55, 0.1, -0.7], ['hips', -0.1, 0.72, -0.2, 0.12, 0.55, 0.1, 0.7], ['spine', 0, 0.76, -0.03, 0.12, 0.5, -0.1, 0],
+        ['FL2', 0.16, 0.3, 0.2, 0.075, 0.6, 0, -1.3], ['FR2', -0.16, 0.3, 0.2, 0.075, 0.6, 0, 1.3], ['BL1', 0.17, 0.44, -0.23, 0.09, 0.55, 0, -1.2], ['BR1', -0.17, 0.44, -0.23, 0.09, 0.55, 0, 1.2]] },
+    },
+    distance: 2.05, tall: 0.97, mid: 0.52,
+    model: new URL('../../assets/maru.glb', import.meta.url).href,
+    leg: 0.4,
+    glow: 0xffb32e,
+    stone: 0x55524e,
+    hidesCore: true,
+    restless: 0.6,
+    throat: 0.6,
+    coreJoint: 'head',
+    attacks: ['creep', 'still', 'sweep'],
+    opening: ['creep', 'still', 'sweep', 'creep'],
+    eyes: [[0.075, 0.829, 0.5], [-0.067, 0.829, 0.5]],
+    mouth: { x: 0, y: 0.735, z: 0.54 },
+    signs: { count: 12, r: 0.43, y: 0.56, z: 0.16, size: 0.085 },
+    // Crystals between the ridges of its mane and at the tip of its tail.
+    wears: { shards: [['chest', 0, 0.9, 0.19, 0.024, 0.13, -0.55, 0], ['chest', 0, 0.84, 0.115, 0.022, 0.12, -0.7, 0], ['chest', 0, 0.78, 0.045, 0.02, 0.1, -0.8, 0],
+      ['tail3', 0, 0.53, -0.765, 0.03, 0.15, -2.6, 0], ['tail3', 0.02, 0.56, -0.75, 0.02, 0.1, -2.3, -0.5], ['tail3', -0.015, 0.56, -0.75, 0.02, 0.1, -2.3, 0.5]] },
+    shape: [
+      { part: 'core', joint: 'head', x: 0, y: 0.87, z: 0.475, r: 0.1, eyes: true },
+      { part: 'plate', plate: 'head', joint: 'head', x: 0, y: 0.94, z: 0.385, r: 0.12 },
+      { part: 'plate', plate: 'left', joint: 'chest', x: 0.15, y: 0.55, z: 0.14, r: 0.17 },
+      { part: 'plate', plate: 'right', joint: 'chest', x: -0.15, y: 0.55, z: 0.14, r: 0.17 },
+      { part: 'body', joint: 'chest', x: 0, y: 0.56, z: 0.2, r: 0.19 },
+      { part: 'body', joint: 'neck', x: 0, y: 0.7, z: 0.32, r: 0.17 },
+      { part: 'body', joint: 'head', x: 0, y: 0.76, z: 0.48, r: 0.13 },
+      { part: 'body', joint: 'spine', x: 0, y: 0.59, z: -0.04, r: 0.16 },
+      { part: 'body', joint: 'hips', x: 0, y: 0.56, z: -0.24, r: 0.18 },
+      { part: 'body', x: 0, y: 0.2, z: 0.21, r: 0.18 },
+      { part: 'body', x: 0, y: 0.2, z: -0.25, r: 0.17 },
+    ],
+    plates: {
+      head: { joint: 'head', slabs: [{ x: 0, y: 0.925, z: 0.395, r: 0.088, rx: 0.55, flat: 0.42 }] },
+      left: { joint: 'chest', slabs: [{ x: 0.12, y: 0.68, z: 0.09, r: 0.12, rz: -0.8 }, { x: 0.165, y: 0.5, z: 0.16, r: 0.11, rz: -1.35 }] },
+      right: { joint: 'chest', slabs: [{ x: -0.12, y: 0.68, z: 0.09, r: 0.12, rz: 0.8 }, { x: -0.165, y: 0.5, z: 0.16, r: 0.11, rz: 1.35 }] },
+    },
+    variants: [
+      { name: '마루', tint: 0xffffff, native: 'spark', hint: '보고 있으면 못 와요. 눈을 뜨면 가만히 서세요.' },
+      { name: '옥 마루', tint: 0xa9d8bb, light: 1.35, glow: 0x6dffc4, fire: 0x37e59b, stone: 0x5f7f70, native: 'tear', hint: '자주 안 볼 때 다가와요. 혼불을 쏘고 얼른 다시 보세요.', habit: { likes: 'creep', armour: 1.15 } },
+      { name: '눈 마루', tint: 0xd3e2f5, light: 5.5, glow: 0x9cc4ff, fire: 0x6f9dff, stone: 0xb4bdca, native: 'opening', hint: '자주 눈을 떠요. 금을 피한 다음에는 바로 멈추세요.', habit: { likes: 'still', hp: 1.05 } },
+    ],
+  },
 }
 
 // Who comes, in this order; afterwards anyone.
 export const ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['neoul', 0], ['bau', 2], ['gru', 1], ['neoul', 1], ['bau', 3], ['gru', 2], ['neoul', 2]]
+// Those who only wait behind the deep gates, one at every fifth.
+export const KEEPERS = [['maru', 0], ['maru', 1], ['maru', 2]]
+export const isKeeper = (species) => KEEPERS.some(([s]) => s === species)
 // The order before the third kind came: what an older save counts by.
 export const OLD_ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru', 1], ['bau', 3], ['gru', 2]]
 // From here on some have already grown, and fight accordingly.

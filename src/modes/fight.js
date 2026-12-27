@@ -21,6 +21,8 @@ const WARN = {
   blade: ['칼바람!', '칼날을 따라 폰을 기울여요'],
   dive: ['날아올랐다!', '그림자에서 비키거나 배를 쏴요'],
   swell: ['물결!', ''],
+  creep: ['돌이 됐다!', '안 볼 때만 다가와요'],
+  still: ['금이 간다!', '옆으로 비켜서 멈춰요'],
 }
 // What it says when it has seen through a habit, and what the player can do about it.
 const READ = {
@@ -73,6 +75,7 @@ export class FightMode {
     const pace = body.steady ? fight.pace : 0
     if (fight.result) { fight.foe.y *= Math.max(0, 1 - dt * 5); fight.foe.tip *= Math.max(0, 1 - dt * 5) } // the rules have stopped: come down gently
     this.beast.update(dt * pace, fight.foe, body)
+    this.beast.harden(dt, fight.result ? 0 : fight.stone > 0 ? 1 : fight.foe.act === 'creep' && fight.foe.phase === 'run' && fight.foe.data.watched ? 0.85 : 0)
     if (this.petBeast) this.showPet(body.steady ? dt * (fight.slow > 0 ? RULES.focusSlow : 1) : 0)
     this.footsteps(dt * pace)
     this.gathering(dt)
@@ -101,6 +104,9 @@ export class FightMode {
     else if (doing === 'hush:listen' && fight.target(me) === me) game.hud.guide('가만히…', '그림자가 보여도 쏘지 마요')
     else if (cuts) { if (right) game.hud.guide('그대로!', '칼날이 옆으로 스쳐 가요'); else game.hud.guide(foe.data.slant > 0 ? '폰을 오른쪽으로 기울여요' : '폰을 왼쪽으로 기울여요', '칼날이 화면에 똑바로 서게') }
     else if (shaded) { if (dist(me, foe.data.spot) < WAYS.dive.reach) game.hud.guide('그림자에서 나와요', '배를 쏴서 떨어뜨려도 돼요'); else game.hud.guide('그대로 있어요', '여기로는 안 떨어져요') }
+    else if (doing === 'creep:run' && fight.target(me) === me) { if (!foe.data.watched) game.hud.guide('다가오고 있어요', '얼른 다시 봐요'); else if (this.wisp()) game.hud.guide('혼불을 쏴요', '화살표 쪽에 있어요. 쏘고 바로 돌아봐요'); else game.hud.guide('계속 지켜봐요', '보고 있으면 못 움직여요') }
+    else if (doing === 'still:warn' && foe.data.atMe) { if (fight.offLane(me) < WAYS.still.side) game.hud.guide('금에서 비켜요', '옆으로 한 걸음'); else game.hud.guide('이제 멈춰요', '곧 눈을 떠요') }
+    else if ((doing === 'still:stare' || doing === 'still:blink') && fight.target(me) === me) { const far = foe.data.at ? dist(me, foe.data.at) / WAYS.still.drift : 0; if (far > 0.55) game.hud.guide('멈춰요!', '움직이면 맞아요'); else game.hud.guide('가만히…', doing === 'still:blink' ? '아직 끝나지 않았어요' : '서서 쏘는 건 괜찮아요') }
     else if (ring) game.hud.guide(ring.high ? '몸을 낮춰요' : '폰을 높이 들어요', ring.high ? '물결이 머리 높이로 와요' : '물결이 바닥으로 와요')
     else if (!fight.result && fight.fires.some((r) => r.under && !r.spent)) game.hud.guide('불길에서 나와요', '옆으로 한 걸음')
     else if (!fight.result) { const tip = this.coach(); game.hud.guide(tip?.[0] || '', tip?.[1]) }
@@ -109,8 +115,13 @@ export class FightMode {
     const at = sees(0)
     if (sees(0.45).inside || sees(-0.4).inside) at.inside = true // some of it is still in view
     // While hiding from the light or listening, nothing should call the player to turn.
-    game.hud.arrow(fight.result || doing === 'flash:warn' || doing === 'hush:listen' ? null : at, danger)
+    // The lights of the statue: the arrow goes to one of them while the statue is in view, and back to it from there.
+    const light = doing === 'creep:run' && !fight.result && this.wisp(), there = light && game.stage.onScreen(light, light.y)
+    game.hud.arrow(fight.result || doing === 'flash:warn' || doing === 'hush:listen' ? null : there && !there.inside && (at.inside || light.length - light.t < 1.2) ? there : at, danger)
   }
+
+  // The light that strikes next.
+  wisp() { return this.fight.rocks.filter((r) => r.wisp).sort((a, b) => a.length - a.t - (b.length - b.t))[0] }
 
   // The first fights say what to do, one thing at a time, and each only until it has been done once.
   coach() {
@@ -134,9 +145,11 @@ export class FightMode {
 
   showPet(dt) {
     const p = this.fight.pet, won = this.fight.result === 'won'
-    const crouch = (p.act === 'slam' && p.t <= 0.4) || (p.act === 'lift' && p.t <= 0.35), hidden = p.act === 'ambush' && p.t < 1
-    const act = won ? 'happy' : crouch ? 'charge' : hidden ? 'hush' : { follow: 'idle', taunt: 'taunt', slam: 'slam', ambush: 'slam', blind: 'flash', veil: 'sing', lift: 'slam' }[p.act]
-    this.petBeast.update(dt, { x: p.x, z: p.z, yaw: p.yaw, speed: p.speed || 0, act, phase: crouch || hidden || act === 'flash' ? 'warn' : '', t: p.t, length: crouch ? 0.4 : act === 'flash' || act === 'sing' ? 0.5 : 1, calm: act !== 'flash' }, this.fight.foe)
+    const crouch = (p.act === 'slam' && p.t <= 0.4) || (p.act === 'lift' && p.t <= 0.35) || (p.act === 'stomp' && p.t <= 0.35), hidden = p.act === 'ambush' && p.t < 1, leap = p.act === 'stomp' && p.t > 0.35
+    if (p.act === 'stomp' && !leap) this.leap = Math.max(0.6, dist(p, this.fight.foe) - 0.4)
+    const over = leap ? 1 - Math.min(1, Math.max(0, dist(p, this.fight.foe) - 0.4) / this.leap) : 0
+    const act = won ? 'happy' : crouch ? 'charge' : hidden ? 'hush' : { follow: 'idle', taunt: 'taunt', slam: 'slam', ambush: 'slam', blind: 'flash', veil: 'sing', lift: 'slam', petrify: 'gaze', stomp: 'leap' }[p.act]
+    this.petBeast.update(dt, { x: p.x, z: p.z, y: Math.sin(over * Math.PI) * 0.5, yaw: p.yaw, speed: p.speed || 0, act, phase: crouch || hidden || act === 'flash' ? 'warn' : '', t: leap ? over : p.t, length: crouch ? 0.4 : act === 'flash' || act === 'sing' ? 0.5 : 1, calm: act !== 'flash' && act !== 'gaze' }, this.fight.foe)
   }
 
   footsteps(dt) {
@@ -208,7 +221,7 @@ export class FightMode {
       case 'fooled': effects.warded = false; effects.ring(here, 0x7fe9ff, 1.5); effects.burst(here, { count: 34, colour: 0x7fe9ff, speed: 2.2, size: 0.05, life: 0.6 }); play('perfect'); hud.call('허를 찔렀다!', '다음 세 발이 강해요', 'power', 1.5); break
       case 'rock': play('throw', here); break
       case 'rockLand': play('rockLand', e); effects.dust(e, 8, 0.14); break
-      case 'rockBreak': play('rockBreak', e.at); effects.burst(e.at, { count: 22, colour: 0xa79c8e, speed: 1.5, size: 0.06 }); hud.mark(...PARTS.rock); break
+      case 'rockBreak': if (e.wisp) { play('burst', e.at); effects.burst(e.at, { count: 34, colour: this.beast.glowColour, speed: 1.9, size: 0.06, life: 0.6, fall: -0.2 }); hud.mark('껐다', '#ffd36b'); break } play('rockBreak', e.at); effects.burst(e.at, { count: 22, colour: 0xa79c8e, speed: 1.5, size: 0.06 }); hud.mark(...PARTS.rock); break
       case 'shot': if (e.hit.part === 'miss') break; if (e.hit.part !== 'rock') { const [word, colour] = PARTS[e.hit.part]; if (word) hud.mark(word, colour) } break
       case 'wound':
         if (e.part === 'echo') { this.beast.hit('core', true); effects.burst(e.at, { count: 60, colour: this.petBeast.glowColour, speed: 2.8, size: 0.07, life: 0.8 }); effects.ring(here, this.petBeast.glowColour, 2, 0.8); play('echo', here); hud.call('메아리!', '장막 안의 상처가 다시 울려요', 'power', 1.4); break }
@@ -250,6 +263,17 @@ export class FightMode {
       case 'flash': play('burst', here); hud.white(watches(fight, body) && fight.target(body) === body ? 1 : 0.3); break
       case 'wave': effects.wave(e, this.beast.glowColour); effects.dust(here, 24); play('stomp', here); break
       case 'again': this.repeat = true; break
+      case 'wisp': play('wisp', e.rock); break
+      case 'wispBurst': play('burst', e); effects.burst(e, { count: 40, colour: this.beast.glowColour, speed: 3, size: 0.06, life: 0.5, fall: 0 }); break
+      case 'watched': play('grind', here); if (!e.seen) play('growl', here); break
+      case 'swipe': play('roar', here); effects.dust(here, 16); break
+      case 'crack': effects.showRift(e, this.beast.glowColour); play('stomp', here); play('tremble', here); effects.dust(here, 18); break
+      case 'split': effects.openRift(e, this.beast.glowColour); play('crack', { x: e.from.x + Math.sin(e.yaw) * e.run * 0.7, y: 0.05, z: e.from.z + Math.cos(e.yaw) * e.run * 0.7 }); break
+      case 'caught': hud.call('움직였다!', '눈을 뜬 동안에는 멈춰요', 'warn', 1.3); break
+      case 'petGaze': play('growl', { ...fight.pet, y: 0.5 }); break
+      case 'petStone': effects.ring(here, this.petBeast.glowColour, 1.4); effects.burst(here, { count: 30, colour: 0xc9c2b6, speed: 0.8, size: 0.05, life: 0.9, spread: 0.6 }); play('grind', here); play('glare', here); hud.call('굳었다!', fight.coreOpen ? `${fight.kind.weak}이 드러난 채예요` : '갑옷이 잘 깨져요', 'good', 1.4); break
+      case 'unstone': effects.burst(here, { count: 26, colour: 0xb8ab99, speed: 1.6, size: 0.05, life: 0.6, spread: 0.4 }); play('rockBreak', here); break
+      case 'petStomp': play('stomp', here); play('plate', here); effects.dust(here, 28); effects.ring(here, this.petBeast.glowColour, 1.5); this.beast.crack(foe.plates); if (e.broke) hud.call('끊었다!', '공격이 멈췄어요', 'good'); break
       case 'blade': play('slice', here); break
       case 'shadow': play('locked', { x: e.at.x, y: 0.1, z: e.at.z }); break
       case 'crash': play('stomp', { ...e, y: 0 }); play('skid', { ...e, y: 0 }); effects.dust(e, 34); effects.ring(e, this.beast.glowColour, 1.5); break
@@ -295,17 +319,19 @@ export class FightMode {
       if (act === 'swell') { const high = this.fight.foe.data.rings?.[0].high; hud.call(high ? '높은 물결!' : '낮은 물결!', high ? '몸을 낮춰요' : '폰을 높이 들어요', 'warn', 1.2) }
       else if (act === 'dive' && phase === 'warn') { if (known === 'side') hud.call('그림자가 옆에 있어요', '', 'warn', 1.2) }
       else if (known === 'side' && phase === 'warn') hud.call('돌진!', '길이 옆에 있어요', 'warn', 1.2)
-      else if (this.repeat) hud.call('한 번 더!', act === 'dive' ? '또 내려와요' : '아직 보지 마요', 'warn', 1.2)
+      else if (this.repeat) hud.call('한 번 더!', { dive: '또 내려와요', still: '또 비켜서 멈춰요' }[act] || '아직 보지 마요', 'warn', 1.2)
       else if (phase === 'warn' || act !== 'charge') hud.call(WARN[act][0], act === 'wave' && this.fight.form === 'thorn' ? '두 번 와요, 오래 들고 있어요' : WARN[act][1], 'warn', 1.2)
       this.repeat = false
       if (first) this.warned.add(act)
       if (act === 'dive' && phase === 'warn') return play('growl', here)
-      play({ rocks: 'growl', flash: 'glare', hush: 'fade', dive: 'whoosh' }[act] || 'snarl', here)
+      play({ rocks: 'growl', flash: 'glare', hush: 'fade', dive: 'whoosh', creep: 'grind', still: 'growl' }[act] || 'snarl', here)
     } else if (act === 'charge' && phase === 'run') { play('charge', here); effects.dust(here, 18) }
     else if (act === 'charge' && phase === 'open') { play('skid', here); effects.dust(here, 14); hud.mark('지금!', '#ffb04d') }
+    else if (act === 'still' && phase === 'stare') { this.repeat = false; effects.seen(0.7, this.beast.glowColour); play('read', here) }
+    else if (act === 'still' && phase === 'blink') { this.repeat = false; hud.call('한 번 더!', '아직 움직이지 마요', 'warn', 1.1) }
     else if (act === 'sweep' && phase === 'open') play('whoosh', here)
     else if (act === 'hush' && phase === 'open') { hud.call('찾았다!', '지금 가슴을 쏴요', 'good'); play('growl', here) }
-    else if (['flash', 'blade', 'dive', 'swell'].includes(act) && phase === 'open') hud.mark('지금!', '#ffb04d')
+    else if (['flash', 'blade', 'dive', 'swell', 'creep', 'still'].includes(act) && phase === 'open') hud.mark('지금!', '#ffb04d')
     else if (act === 'dive' && phase === 'fall') play('whoosh', here)
     if (phase === 'open' && this.warned.delete(act)) save.seen[act] = true
   }
