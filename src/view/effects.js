@@ -36,9 +36,13 @@ export class Effects {
   // What needs the pictures of stone and broken floor, which may come after the camera has started.
   dress() {
     this.rockMaterial = stoneMaterial(0x77706a)
-    const sample = new THREE.Mesh(this.rockGeometry, this.rockMaterial) // so that its material is ready before the first throw
-    sample.visible = false
-    this.group.add(sample)
+    // Never seen: with these the graphics chip is ready before the first throw, the first ring and the first wave (see Stage.ready).
+    const flat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+    for (const material of [this.rockMaterial, flat(null), flat(glowTexture())]) {
+      const sample = new THREE.Mesh(this.rockGeometry, material)
+      sample.visible = false
+      this.group.add(sample)
+    }
     this.hole = new THREE.Mesh(new THREE.CircleGeometry(surfaces.hole ? 0.8 : 0.62, 40), new THREE.MeshBasicMaterial({ map: surfaces.hole || holeTexture(), transparent: true, opacity: 0, depthWrite: false }))
     this.hole.rotation.x = -Math.PI / 2
     this.hole.position.y = 0.004

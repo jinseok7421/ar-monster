@@ -22,6 +22,7 @@ export function unlockSound() {
     noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const d = noiseBuffer.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+    place({ x: 0, y: 1, z: -1 }) // the browser gets its tables for sounds with a place now, not when the first monster comes
   }
   return ctx.resume()
 }

@@ -378,7 +378,7 @@ const game = {
     const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet), form: pet.form })
     for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
     beast?.wearPlates({ head: 1, left: 1, right: 1 })
-    if (beast && isKeeper(species)) this.effects.heaven.prepare()
+    if (beast && isKeeper(species)) this.effects.heaven.prepare(stage.renderer)
     stage.ready([beast, petBeast].filter(Boolean).map((b) => b.root))
     this.ready = { purpose, pet, beast, petBeast, foe: calledIn(foe) }
   },
@@ -559,6 +559,8 @@ const game = {
         hud.crosshair('off')
         hud.call(f.name, '', 'good', 2.4)
         body.grow(id)
+        this.stage.ready([body.root])
+        body.wait = () => this.stage.queue.length > 0
         body.sizeAim = bodySize(pet)
         const at = { x: body.root.position.x, y: 0.5, z: body.root.position.z }
         effects.ring(at, body.glowColour, 1.4)

@@ -327,6 +327,8 @@ export class Beast {
     this.signs.renderOrder = 2
     this.signs.position.set(0, S.y, S.z || 0)
     this.signs.frustumCulled = false
+    this.signsAt = S.y
+    this.cutAtFloor(this.signs)
     this.root.add(this.signs)
     this.turning = 0.5
   }
@@ -463,17 +465,19 @@ export class Beast {
       p.group.visible = seen
       if (p.rise) { p.rise = Math.min(1, p.rise + dt * 2.2); p.group.scale.setScalar(p.rise); if (p.rise === 1) p.rise = 0 }
     }
-    for (const m of this.extras) { m.visible = seen; if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 0.9)) }
+    if (this.wait && (!this.wait() || (this.waited = (this.waited || 0) + dt) > 1)) this.wait = null // what it grows is still being got ready
+    for (const m of this.extras) { m.visible = seen && !this.wait; if (m.visible && m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 0.9)) }
     if (this.form) this.coreSize += (this.coreAim - this.coreSize) * Math.min(1, dt * 2)
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))
     this.coreMaterial.emissiveIntensity = (state.calm ? 0.25 : 0.45) + beat * (open ? 0.75 : 0.3) + this.coreFlash * 4 + flare * flare * 5
     if (this.signs) {
-      const stare = state.phase === 'stare' || state.act === 'gaze', wake = (state.act === 'still' && state.phase === 'warn') || calls || (state.act === 'trace' && state.phase !== 'open'), quiet = state.act === 'sleep' || state.act === 'appear'
+      const stare = state.phase === 'stare' || state.act === 'gaze', wake = (state.act === 'still' && state.phase === 'warn') || calls || (state.act === 'trace' && state.phase !== 'open'), quiet = state.act === 'sleep' || state.act === 'appear' || state.act === 'dig'
       this.turning += ((statue || stare ? 0 : wake ? 5 : state.calm ? 0.25 : 0.7) - this.turning) * Math.min(1, dt * 6)
       this.signs.rotation.y += this.turning * dt
+      this.signs.position.y = this.signsAt + this.motion.now.lift - (this.motion.now.drop || 0) // sinks with the body
       const m = this.signs.material, aim = (quiet ? 0 : statue ? 0.25 : stare || wake ? 1 : state.calm ? 0.35 : 0.65) * (1 - this.stony.value * 0.7) * seen
       m.opacity += (aim - m.opacity) * Math.min(1, dt * 8)
-      this.signs.visible = m.opacity > 0.02
+      this.signs.visible = m.opacity > 0.02 && !this.wait
     }
     if (this.eyes.length) {
       const aim = state.act === 'sleep' || (state.act === 'still' && (state.phase === 'warn' || state.phase === 'blink')) ? 0 : state.phase === 'stare' || state.act === 'gaze' || calls ? 2.4 : statue ? 0.15 : 0.5

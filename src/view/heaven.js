@@ -60,7 +60,11 @@ export class Heaven {
   }
 
   // Made before it is needed: at the moment a keeper appears nothing may stall.
-  prepare() { if (!this.dome) this.make() }
+  prepare(renderer) {
+    if (!this.dome) this.make()
+    // Stage.warm() sends the pictures along, except in WebXR.
+    if (renderer.xr.isPresenting) for (const { value } of [this.dome.material.uniforms.soft, this.dome.material.uniforms.sign]) renderer.initTexture(value)
+  }
 
   // The keeper is at `at`, the player at `me`: the circle rises behind it.
   open(species, colour, at, me) {

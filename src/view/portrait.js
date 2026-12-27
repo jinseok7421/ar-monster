@@ -34,6 +34,12 @@ function fit(camera, beasts, w, h) {
     const b = m.geometry.boundingBox
     for (let i = 0; i < 8; i++) { m.localToWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)).project(camera); box.expandByPoint(new THREE.Vector2(v.x, v.y + 0.03)) }
   }
+  // The ring of signs whole from top to bottom. To the sides it may fade out like the circle on the floor.
+  for (const { signs } of beasts) if (signs?.visible) {
+    signs.geometry.computeBoundingBox()
+    const b = signs.geometry.boundingBox
+    for (let i = 0; i < 8; i++) { signs.localToWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)).project(camera); box.min.y = Math.min(box.min.y, v.y); box.max.y = Math.max(box.max.y, v.y + 0.02) }
+  }
   const middle = box.getCenter(new THREE.Vector2()), size = box.getSize(new THREE.Vector2()), k = Math.max(size.x, size.y) / 2, fw = w / k, fh = h / k
   camera.setViewOffset(fw, fh, ((middle.x + 1) / 2) * fw - w / 2, ((1 - middle.y) / 2) * fh - h / 2, w, h)
 }
@@ -81,6 +87,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
     }
   }
   scene.updateMatrixWorld(true)
+  if (view === 'face') for (const { signs } of made) if (signs) signs.visible = false // they would run across the face
   if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
   else { camera.lookAt(pet ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h) }
   beasts.push(...made)

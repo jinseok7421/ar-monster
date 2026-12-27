@@ -74,13 +74,18 @@ export class Stage {
     renderer.setScissor(0, 0, 0, 0)
     renderer.setScissorTest(true)
     camera.layers.set(ASIDE)
-    do {
-      const o = queue.shift(), hidden = [], { frustumCulled } = o
-      let top = o
-      for (let p = o; p; p = p.parent) { top = p; if (!p.visible) { p.visible = true; hidden.push(p) } }
-      if (top === scene) { o.frustumCulled = false; o.layers.enable(ASIDE); renderer.render(scene, camera); o.layers.disable(ASIDE); o.frustumCulled = frustumCulled } // else it is gone already
-      for (const p of hidden) p.visible = false
-    } while (queue.length && performance.now() < until)
+    try {
+      do {
+        const o = queue.shift(), hidden = [], { frustumCulled } = o
+        let top = o
+        for (let p = o; p; p = p.parent) top = p
+        if (top !== scene) continue // gone already
+        for (let p = o; p; p = p.parent) if (!p.visible) { p.visible = true; hidden.push(p) }
+        o.frustumCulled = false
+        o.layers.enable(ASIDE)
+        try { renderer.render(scene, camera) } finally { o.layers.disable(ASIDE); o.frustumCulled = frustumCulled; for (const p of hidden) p.visible = false }
+      } while (queue.length && performance.now() < until)
+    } catch (error) { console.warn('warm', error); queue.length = 0; renderer.setRenderTarget(null) } // only a head start: the game goes on without it
     camera.layers.mask = mask
     renderer.setScissor(cut)
     renderer.setScissorTest(cutting)
