@@ -4,6 +4,7 @@ import { RULES } from '../game/fight.js'
 import { WAYS } from '../game/attacks.js'
 import { angleTo } from '../game/math.js'
 import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
+import { circle, eye, rim } from './runes.js'
 
 const MAX = 500
 
@@ -17,6 +18,7 @@ export class Effects {
     this.makeSparks()
     this.makeLane()
     this.makeTracers()
+    this.makeSigns()
     this.rocks = new Map()
     this.debris = []
     this.rings = []
@@ -276,6 +278,39 @@ export class Effects {
     this.ring({ x, z }, colour, 0.9, 0.5)
   }
 
+  // ---- what the monster has learned ------------------------------------------
+
+  makeSigns() {
+    const sprite = (map, order) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity: 0, depthTest: false, depthWrite: false })); s.visible = false; s.renderOrder = order; this.group.add(s); return s }
+    this.eye = sprite(eye(), 7) // opens over its head: it has seen through a habit
+    this.ward = sprite(rim(), 4) // stands around it as long as nothing will stop it, half hidden by the body
+    this.ward.material.depthTest = true
+    this.under = this.floorSign(circle(), 0.75)
+    this.eyeLeft = 0; this.eyeLength = 1; this.warded = false
+  }
+  // Something written on the floor.
+  floorSign(map, radius) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, depthWrite: false }))
+    m.position.y = 0.008; m.visible = false; this.group.add(m); return m
+  }
+  seen(length, colour) { this.eyeLeft = this.eyeLength = length; this.eye.material.color.set(colour).lerp(WHITE, 0.35); this.ward.material.color.copy(this.eye.material.color); this.under.material.color.copy(this.eye.material.color) }
+
+  updateSigns(dt, foe, high) {
+    this.eyeLeft = Math.max(0, this.eyeLeft - dt)
+    const gone = 1 - this.eyeLeft / this.eyeLength, open = Math.min(1, gone * this.eyeLength / 0.22), m = this.eye.material
+    this.eye.visible = this.eyeLeft > 0
+    if (this.eye.visible && foe) {
+      const size = 0.42 * (1 + (1 - open) * 0.9)
+      this.eye.position.set(foe.x, high + 0.12, foe.z); this.eye.scale.set(size, size * (0.15 + 0.85 * open), 1)
+      m.opacity = open * Math.min(1, this.eyeLeft / 0.3)
+    }
+    const w = this.ward.material
+    w.opacity += ((this.warded && foe ? 0.85 : 0) - w.opacity) * Math.min(1, dt * 9)
+    this.ward.visible = this.under.visible = w.opacity > 0.02
+    this.under.material.opacity = w.opacity
+    if (this.ward.visible && foe) { this.ward.position.set(foe.x, 0.42, foe.z); this.ward.scale.setScalar(1.02 + Math.sin(this.time * 5) * 0.02); w.rotation = this.time * 0.5; this.under.position.x = foe.x; this.under.position.z = foe.z; this.under.rotation.y = -this.time * 0.4 }
+  }
+
   // ---- every frame -----------------------------------------------------------
 
   update(dt, fight, me) {
@@ -296,6 +331,7 @@ export class Effects {
     this.updateRocks(fight?.rocks || [], dt)
     if (!fight?.fires.length) for (const f of this.flames) f.fire = null
     this.updateFlames(dt)
+    this.updateSigns(dt, foe, fight?.kind.tall || 0.75)
     this.debris = this.debris.filter((d) => {
       d.age += dt
       d.vy -= 7 * dt
@@ -325,6 +361,7 @@ export class Effects {
   closeHole() { this.holeTarget = 0 }
 }
 
+const WHITE = new THREE.Color(0xffffff)
 const canvas = (size, draw) => { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t }
 
 let ringMap = null

@@ -40,7 +40,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .cell{display:grid;gap:4px;justify-items:stretch;padding:6px 6px 8px;border-radius:14px;background:#2a2620;border:1px solid var(--line);text-align:center}
 .cell:active{background:#3a342b}
-.shot{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:9px;background:#1c1915;opacity:0;transition:opacity .4s;font:800 30px/1 inherit;color:var(--line)}.shot.on{opacity:1}
+.shot{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:9px;background:#1c1915;opacity:0;transition:opacity .4s;font-weight:800;font-size:30px;line-height:1;color:var(--line)}.shot.on{opacity:1}
 .cell b{font-size:14.5px;line-height:1.25;white-space:nowrap}.cell.dim b{color:var(--dim);font-weight:700}
 .cell span{display:flex;gap:4px}.cell em{flex:1;font-style:normal;font-size:12px;line-height:1.6;border-radius:6px;color:#8d836f;background:#1c1915}.cell em.on{background:var(--ember);color:#231302;font-weight:800}
 .links{display:flex;flex-wrap:wrap;gap:0 20px;margin:-4px 0}
@@ -71,7 +71,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 #call{position:absolute;left:16px;right:16px;top:calc(86px + var(--top));text-align:center;opacity:0;transform:scale(1.18);transition:opacity .25s,transform .12s}
 #call.on{opacity:1;transform:none;transition:opacity .05s,transform .12s}
 #call b{display:block;font-size:42px;line-height:1.1;font-weight:900;letter-spacing:-.03em;color:#fff;-webkit-text-stroke:1px #0006}
-#call.warn b{color:var(--blood)}#call.good b{color:var(--safe)}#call.power b{color:#8cecff}
+#call.warn b{color:var(--blood)}#call.good b{color:var(--safe)}#call.power b{color:#8cecff}#call.read b{color:#d3b4ff}
 #call span{font-size:17px;font-weight:700}
 #aim{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px;overflow:visible;filter:drop-shadow(0 1px 2px #000b)}
 #aim circle{fill:#fff}

@@ -66,8 +66,8 @@ const game = {
 
   // Pictures are drawn after the page is there, and never while the camera starts or runs.
   portrait(job, alt) {
-    return { alt, into: (show) => {
-      this.wanted.push({ ...job, show })
+    return { alt, into: (show, gone) => {
+      this.wanted.push({ ...job, show, gone })
       clearTimeout(this.painting)
       this.painting = setTimeout(async () => { await this.loading; const jobs = this.wanted.splice(0); if (!this.stage) await paint(this.models, jobs, () => this.starting) }, 60)
     } }
@@ -193,9 +193,11 @@ const game = {
       let sound = Promise.resolve()
       try { sound = unlockSound() } catch (error) { console.warn('sound', error) }
       const motion = DESKTOP || webxr ? null : askMotionPermission()
-      putAway()
+      const cleared = putAway()
       this.lighten()
       await motion
+      // The camera wants the memory the pictures had. WebXR must not wait: it needs the tap.
+      if (!DESKTOP && !webxr) await Promise.race([cleared, new Promise((ok) => setTimeout(ok, 1500))])
       sound.catch(() => {})
       await (DESKTOP ? startDesktop : webxr ? startXR : startAR)(document.getElementById('view'), {
         onReady: (world) => {

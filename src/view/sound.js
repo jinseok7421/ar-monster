@@ -141,6 +141,7 @@ const recipes = {
   rustle: (o) => { for (let i = 0; i < 3; i++) hiss(o, { type: 'bandpass', from: 2100 + Math.random() * 900, q: 1.6, length: 0.07, volume: 0.4, wait: i * 0.09 + Math.random() * 0.05 }) },
   hurt: (o) => { hiss(o, { from: 900, end: 90, length: 0.3, volume: 0.9 }); tone(o, { type: 'sawtooth', from: 170, end: 48, length: 0.34, volume: 0.5 }) },
   dodge: (o) => hiss(o, { type: 'bandpass', from: 700, end: 2200, length: 0.18, volume: 0.35, rise: 0.05 }),
+  read: (o) => { tone(o, { type: 'triangle', from: 196, end: 185, length: 1.1, volume: 0.3, wobble: 5, rate: 5 }); tone(o, { type: 'triangle', from: 277, end: 262, length: 1.1, volume: 0.24, wait: 0.07, wobble: 5, rate: 6 }); tone(o, { from: 1480, end: 740, length: 0.7, volume: 0.1, wait: 0.12 }) },
   perfect: (o) => { tone(o, { from: 620, end: 1240, length: 0.5, volume: 0.25 }); tone(o, { from: 930, end: 1860, length: 0.6, volume: 0.18, wait: 0.05 }) },
   thud: (o) => { tone(o, { from: 90, end: 36, length: 0.4, volume: 1.2 }); hiss(o, { from: 380, end: 80, length: 0.25, volume: 1 }) },
   beat: (o) => { tone(o, { from: 72, end: 42, length: 0.2, volume: 1.1 }); tone(o, { from: 62, end: 38, length: 0.22, volume: 0.8, wait: 0.2 }) },

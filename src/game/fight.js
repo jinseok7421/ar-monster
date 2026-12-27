@@ -3,6 +3,7 @@
 import { angleTo, clamp, dist, random, rayBall, toRoom, turn, wrap } from './math.js'
 import { SPECIES } from './species.js'
 import { ATTACKS } from './attacks.js'
+import { Mind, MIND } from './mind.js'
 
 export const RULES = {
   hearts: 5,
@@ -88,6 +89,9 @@ export class Fight {
     this.burnWait = 0
     this.blind = 0 // seconds during which the monster cannot see the player
     this.ghost = { x: 0, y: 1.28, z: 0 } // where it believes them to be
+    // The first fight teaches the moves, and so does the first one with a new kind; after that it watches the player.
+    this.mind = new Mind(level > 1 && !fresh)
+    this.braced = null // the attack it will not be stopped in this time
     this.started = false
   }
 
@@ -95,8 +99,48 @@ export class Fight {
   drain() { const e = this.events; this.events = []; return e }
 
   go(act, length, phase = '', data = {}) {
+    if (this.braced && act !== this.braced.act) this.unbrace()
     Object.assign(this.foe, { act, length, phase, t: 0, data })
     this.emit('act', { act, phase, length })
+  }
+
+  // What it has learned about how the player meets this attack, if anything. The sign comes first, the answer after it.
+  read(act) {
+    const m = this.mind, stop = `break:${act}`
+    const habit = m.knows(stop) ? stop : act === 'charge' && m.knows('side') ? 'side' : act === 'flash' && m.knows('look') ? 'look' : null
+    if (!habit) { // was it stopped the last time?
+      if (this.open?.[act]) m.missed(stop)
+      ;(this.open ||= {})[act] = true
+      return null
+    }
+    m.reads++
+    const way = m.knows(habit), kind = habit.split(':')[0]
+    if (kind === 'break') this.braced = { act, habit, hurt: this.stats.hurt, used: false }
+    this.emit('read', { habit: kind, act, way })
+    return { kind, way }
+  }
+
+  // The pet stopped it in the middle of an attack, or tried to. False if it was ready for that.
+  stopped(byPlayer = true) {
+    const act = this.foe.act
+    if (this.braced?.act === act) { this.braced.used = true; this.emit('braced', { act }); return false }
+    if (byPlayer) { this.mind.saw(`break:${act}`); if (this.open) this.open[act] = false }
+    return true
+  }
+
+  // The attack it was ready for is over. Whoever came through it without the pet has surprised it.
+  unbrace() {
+    const b = this.braced
+    this.braced = null
+    if (!b.used && b.hurt === this.stats.hurt && !this.result) this.surprised(b.habit)
+  }
+
+  surprised(habit) {
+    this.mind.forget(habit)
+    this.mind.fooled++
+    this.focus = RULES.focusShots
+    this.energy = RULES.energy
+    this.emit('fooled', { habit: habit.split(':')[0] })
   }
 
   // Getting ready to strike: the moment in which it can still be stopped.
@@ -226,7 +270,9 @@ export class Fight {
     }
     this.last = next
     const w = this.warnScale()
-    if (next === 'charge') { this.again = this.level > 1 && this.rand() < Math.min(0.7, (this.habit.again || 0) + (this.level - 2) * 0.12); this.go('charge', RULES.charge.aim * w, 'aim') }
+    if (next === 'charge') { this.again = this.level > 1 && this.rand() < Math.min(0.7, (this.habit.again || 0) + (this.level - 2) * 0.12); const read = this.read('charge'); this.go('charge', read ? Math.max(MIND.notice, RULES.charge.aim * w) : RULES.charge.aim * w, 'aim', { read }) }
+    if (next === 'sweep') this.read('sweep')
+    if (next === 'rocks') this.read('rocks')
     if (next === 'sweep') this.go('sweep', Math.max(1, RULES.sweep.warn * w * (this.habit.sweep || 1)), 'warn')
     ATTACKS[next]?.start(this, w)
     if (next === 'rocks') this.go('rocks', RULES.rocks.warn * w, 'warn', { left: Math.min(6, (this.angry ? 4 : 3) + (this.level > 4 ? 1 : 0) + (this.habit.rocks || 0)) })
@@ -239,13 +285,15 @@ export class Fight {
       if (!done) return
       // From here on the path is fixed: this is the moment to step aside.
       const d = dist(f, target)
-      const yaw = angleTo(f, target)
+      // Someone who always steps to the same side finds the path there, and none where they stand.
+      const read = f.data.read?.kind === 'side' && target === me ? f.data.read.way : 0
+      const yaw = angleTo(f, target) + (read ? Math.asin(clamp((MIND.aside * read) / Math.max(d, 0.5), -0.8, 0.8)) : 0)
       f.yaw = yaw
       // However close and fierce it is, a person needs a second to see it and step aside.
       this.go('charge', Math.max(C.warn * this.warnScale(), 1.05 - Math.max(0, d - 0.35) / C.speed), 'warn', {
-        from: { x: f.x, z: f.z }, yaw, run: d + C.past, atPet: target === this.pet, passed: false, inLane: 0,
+        from: { x: f.x, z: f.z }, yaw, run: d + C.past, atPet: target === this.pet, atMe: target === me, read, passed: false, inLane: 0,
       })
-      this.emit('lane', { from: f.data.from, yaw, run: f.data.run, length: f.length })
+      this.emit('lane', { from: f.data.from, yaw, run: f.data.run, length: f.length, read })
     } else if (f.phase === 'warn') {
       if (this.offLane(me) < RULES.lane) f.data.inLane = this.time
       if (done) { f.phase = 'run'; f.t = 0; f.length = f.data.run / C.speed; this.emit('act', { act: 'charge', phase: 'run', length: f.length }) }
@@ -261,7 +309,11 @@ export class Fight {
       if (!f.data.passed && along > before - 0.35 && along < way + 0.45) {
         f.data.passed = true
         if (off < RULES.lane) this.hurt('charge')
-        else this.dodged(this.time - f.data.inLane < 0.45 && f.data.inLane > 0)
+        else {
+          this.dodged(this.time - f.data.inLane < 0.45 && f.data.inLane > 0)
+          if (f.data.read) this.surprised('side')
+          else if (f.data.atMe && f.data.inLane > 0) this.mind.saw('side', this.sideOf(me) > 0 ? 1 : -1)
+        }
       }
       if (done && this.form === 'ember') { this.fires.push({ from: f.data.from, yaw: f.data.yaw, run: f.data.run, t: 0 }); this.emit('fire', { fire: this.fires.at(-1) }) }
       if (done && this.again) { this.again = false; this.emit('turn'); this.go('charge', C.aim, 'aim') } // whirls round for a second run
@@ -280,10 +332,12 @@ export class Fight {
     this.fires = this.fires.filter((r) => r.t < F.length)
   }
 
-  offLane(me, lane = this.foe.data) {
+  // How far beside the lane; more than 0 is the player's right as they face the monster.
+  sideOf(me, lane = this.foe.data) {
     const { from, yaw } = lane
-    return Math.abs((me.x - from.x) * Math.cos(yaw) - (me.z - from.z) * Math.sin(yaw))
+    return (me.x - from.x) * Math.cos(yaw) - (me.z - from.z) * Math.sin(yaw)
   }
+  offLane(me, lane) { return Math.abs(this.sideOf(me, lane)) }
 
   alongLane(me, lane = this.foe.data) {
     const { from, yaw } = lane
@@ -534,7 +588,7 @@ export class Fight {
         // It strikes well beside the player, on the side away from the pet.
         const a = angleTo(f, me), s = (p.x - me.x) * Math.cos(a) - (p.z - me.z) * Math.sin(a) > 0 ? -1 : 1
         Object.assign(this.ghost, { x: me.x + Math.cos(a) * s * 0.95, z: me.z - Math.sin(a) * s * 0.95 })
-        const broke = this.winding
+        const broke = this.winding && this.stopped()
         this.blind = 5
         this.emit('petFlash', { broke })
         if (broke) this.go('circle', 0.9 * this.rest)
@@ -558,12 +612,12 @@ export class Fight {
       if (p.t > 0.4) run(f, 3.4) // crouches first, so the player sees it coming
       else p.speed = 0
       if (d < 0.55) {
-        const winding = this.winding
+        const winding = this.winding && this.stopped(p.force === 1)
         this.emit('petSlam', { broke: winding, at: toRoom(f, { x: 0, y: 0.45, z: 0 }) })
         this.damage((p.slam || 8) * (p.force || 1), { part: 'body', at: toRoom(f, { x: 0, y: 0.45, z: 0 }), strong: winding })
         if (p.form === 'ember') { this.burn = 5; this.emit('burn') }
         if (winding) this.stagger(RULES.stagger)
-        else { f.poise += 35; if (f.poise >= RULES.poise) this.stagger(RULES.stagger) }
+        else if (this.braced?.act !== f.act) { f.poise += 35; if (f.poise >= RULES.poise) this.stagger(RULES.stagger) }
         p.act = 'follow'; p.t = 0
       }
     }
@@ -615,7 +669,7 @@ export class Fight {
       ['이긴 것만으로', 0.15],
       ['빨리 끝내서', 0.3 * clamp((100 - this.time) / 55, 0, 1)],
       ['하트를 지켜서', 0.04 * Math.max(0, this.hearts)],
-      ['아슬아슬하게 피하고 갑옷을 깨서', Math.min(0.1, s.perfect * 0.02 + s.broken * 0.02)],
+      ['아슬아슬하게 피하고, 갑옷을 깨고, 허를 찔러서', Math.min(0.1, (s.perfect + s.broken + this.mind.fooled) * 0.02)],
       ['지난번에 놓쳐서', failedBefore * 0.2],
     ]
   }

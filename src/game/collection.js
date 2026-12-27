@@ -5,7 +5,7 @@ const has = (pets, species, variant, form) => pets.some((p) => p.species === spe
 
 export function collection(pets, level) {
   const kinds = ROUTE.map(([species, variant], i) => ({
-    species, variant, owned: has(pets, species, variant), shape: pets.find((p) => p.species === species && p.variant === variant)?.form, met: i < level || has(pets, species, variant),
+    species, variant, owned: has(pets, species, variant), shape: pets.find((p) => p.species === species && p.variant === variant && p.form)?.form, met: i < level || has(pets, species, variant),
     forms: Object.keys(SPECIES[species].forms).map((form) => ({ form, owned: has(pets, species, variant, form) })),
   }))
   return { kinds, count: kinds.reduce((n, k) => n + k.owned + k.forms.filter((f) => f.owned).length, 0), all: kinds.reduce((n, k) => n + 1 + k.forms.length, 0) }

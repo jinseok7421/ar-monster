@@ -33,10 +33,10 @@ function fit(camera, beasts, w, h) {
 }
 
 // Using what the graphics part has not finished yet would stop the whole page until it has, seconds on a slow phone.
-async function finished(gl) {
+async function finished(gl, busy) {
   const sign = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
   gl.flush()
-  for (let i = 0; i < 600 && sign && gl.getSyncParameter(sign, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await new Promise((ok) => setTimeout(ok, 16))
+  for (let i = 0; i < 600 && sign && !busy() && gl.getSyncParameter(sign, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await new Promise((ok) => setTimeout(ok, 16))
   gl.deleteSync(sign)
 }
 
@@ -62,12 +62,13 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   else { camera.lookAt(pet ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h) }
   beasts.push(...made)
   renderer.compile(scene, camera)
-  await finished(renderer.getContext())
+  const gl = renderer.getContext()
+  await finished(gl, busy)
   if (busy()) return null
   renderer.setSize(w, h, false)
   renderer.render(scene, camera)
-  await finished(renderer.getContext())
-  if (busy()) return null
+  await finished(gl, busy)
+  if (busy() || gl.isContextLost()) return null // the phone took the memory back: better no picture than an empty one for good
   return new Promise((ok) => renderer.domElement.toBlob((b) => ok(b && URL.createObjectURL(b))))
 }
 
@@ -81,11 +82,12 @@ function open() {
 }
 
 // Must be called before the camera starts: a phone gives a page only little memory for pictures.
+// The answer comes when everything is really gone.
 export function putAway() {
-  if (!painter) return
+  if (!painter) return turn
   const { renderer, environment, beasts } = painter
   painter = null
-  turn = turn.then(() => { // the picture on the easel is given up first
+  return turn = turn.then(() => { // the picture on the easel is given up first
     for (const beast of beasts) beast.dispose()
     environment.dispose()
     renderer.dispose()
@@ -100,6 +102,8 @@ export function paint(models, jobs, busy) {
     try {
       for (const job of missing) {
         if (busy()) return
+        if (job.gone?.()) continue // the page it was for has been left
+        if (painter?.renderer.getContext().isContextLost()) { for (const b of painter.beasts) b.dispose(); painter = null }
         const url = urls.get(keyOf(job)) || await draw(painter ||= open(), models, job, busy)
         if (url) { urls.set(keyOf(job), url); job.show(url) }
         await new Promise((ok) => setTimeout(ok))

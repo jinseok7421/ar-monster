@@ -18,6 +18,12 @@ const WARN = {
   hush: ['숨었다', '움직이지도 쏘지도 마요'],
   mend: ['웅크렸다!', '약점을 몰아 쏴요'],
 }
+// What it says when it has seen through a habit, and what the player can do about it.
+const READ = {
+  side: (way) => [`늘 ${way > 0 ? '오른쪽' : '왼쪽'}으로 피했어요`, '길이 옆으로 와요. 잘 보고 움직여요'],
+  look: (way) => [`늘 ${way > 0 ? '왼쪽' : '오른쪽'}을 봤어요`, '빛이 그쪽으로 따라가요'],
+  break: () => ['늘 이 공격을 끊었어요', '이번엔 안 멈춰요. 직접 피해요'],
+}
 const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
@@ -77,6 +83,7 @@ export class FightMode {
     else if (doing === 'wave:warn' || (doing === 'wave:run' && (fight.foe.data.reach < dist(me, fight.foe) || (fight.form === 'thorn' && !fight.foe.data.over)))) game.hud.duck(Math.max(0, lifted(fight.foe, me)) / WAYS.wave.lift, true)
     else game.hud.duck(null)
     if (doing === 'flash:warn' && fight.target(me) === me) { if (watches(fight, me)) game.hud.guide('딴 데를 봐요', '빛이 화면에 보이면 눈이 부셔요'); else game.hud.guide('그대로!', '빛이 지나갈 때까지') }
+    else if (doing === 'charge:warn' && fight.foe.data.read && this.teach) { if (fight.offLane(me) > RULES.lane) game.hud.guide('그대로 있어요', '여기로는 안 와요'); else game.hud.guide('길에서 나와요', '반대쪽으로 한 걸음') }
     else if (doing === 'hush:listen' && fight.target(me) === me) game.hud.guide('가만히…', '그림자가 보여도 쏘지 마요')
     else if (!fight.result && fight.fires.some((r) => r.under && !r.spent)) game.hud.guide('불길에서 나와요', '옆으로 한 걸음')
     else if (!fight.result) game.hud.guide('')
@@ -121,6 +128,15 @@ export class FightMode {
     switch (e.type) {
       case 'act': return this.actStarted(e, here)
       case 'lane': effects.showLane(e); play('locked', here); break
+      case 'read': {
+        const [what, how] = READ[e.habit](e.way), first = !game.save.seen.read
+        this.teach ||= first
+        effects.seen(first ? 1.9 : 1.5, this.beast.glowColour); effects.warded = e.habit === 'break'
+        this.known = e.habit; hud.call('읽혔다!', first ? how : what, 'read', 1.7); play('read', here); game.save.seen.read = true
+        break
+      }
+      case 'braced': effects.ring(here, this.beast.glowColour, 1.4); play('plate', here); hud.call('버텼다!', '늘 하던 대로는 안 통해요', 'warn', 1.4); break
+      case 'fooled': effects.warded = false; effects.ring(here, 0x7fe9ff, 1.5); effects.burst(here, { count: 34, colour: 0x7fe9ff, speed: 2.2, size: 0.05, life: 0.6 }); play('perfect'); hud.call('허를 찔렀다!', '다음 세 발이 강해요', 'power', 1.5); break
       case 'rock': play('throw', here); break
       case 'rockLand': play('rockLand', e); effects.dust(e, 8, 0.14); break
       case 'rockBreak': play('rockBreak', e.at); effects.burst(e.at, { count: 22, colour: 0xa79c8e, speed: 1.5, size: 0.06 }); hud.mark(...PARTS.rock); break
@@ -176,10 +192,15 @@ export class FightMode {
 
   actStarted({ act, phase }, here) {
     const { hud, effects, save } = this.game
+    if (!this.fight.braced) effects.warded = false
     if (act === 'appear') { play('dig', here); effects.dust(here, 30); this.later(1.3, () => { play('roar', here); effects.closeHole() }); return }
     const first = !save.seen[act] && WARN[act]
     if (WARN[act] && (phase === 'warn' || (act === 'charge' && phase === 'aim'))) {
-      if (this.repeat) hud.call('한 번 더!', '아직 보지 마요', 'warn', 1.2)
+      const known = this.known
+      if (known) this.known = act === 'charge' && phase === 'aim' ? known : null // the sign is being read: no second call over it
+      if (known && act !== 'charge') { play('snarl', here); return }
+      if (known === 'side' && phase === 'warn') hud.call('돌진!', '길이 옆에 있어요', 'warn', 1.2)
+      else if (this.repeat) hud.call('한 번 더!', '아직 보지 마요', 'warn', 1.2)
       else if (phase === 'warn' || act !== 'charge') hud.call(WARN[act][0], act === 'wave' && this.fight.form === 'thorn' ? '두 번 와요, 오래 들고 있어요' : WARN[act][1], 'warn', 1.2)
       this.repeat = false
       if (first) this.warned.add(act)
@@ -193,6 +214,7 @@ export class FightMode {
   }
 
   dispose() {
+    this.game.effects.warded = false; this.game.effects.eyeLeft = 0
     this.beast?.dispose()
     this.petBeast?.dispose()
     this.game.hud.fight(false)

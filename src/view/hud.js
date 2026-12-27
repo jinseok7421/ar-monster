@@ -30,7 +30,7 @@ export class Hud {
     s.className = 'sheet' + (parts.solid ? ' solid' : '')
     const add = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; s.append(e); return e }
     // A picture that comes when it is drawn; its place is kept, so nothing jumps.
-    const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls; i.alt = one.alt || ''; parent.append(i); one.into((url) => { i.src = url; i.classList.add('on') }) }
+    const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls; i.alt = one.alt || ''; parent.append(i); one.into((url) => { i.src = url; i.classList.add('on') }, () => !i.isConnected) }
     if (parts.picture) picture(s, parts.picture, 'portrait')
     if (parts.chance !== undefined) add('div', parts.chance, 'chance')
     if (parts.title) add('h1', parts.title)
@@ -53,7 +53,7 @@ export class Hud {
         e.className = c.dim ? 'cell dim' : 'cell'; e.id = c.id; e.disabled = !c.do; e.onclick = c.do || null
         if (c.picture) picture(e, c.picture, 'shot'); else { const q = document.createElement('i'); q.className = 'shot on'; q.textContent = '?'; e.append(q) }
         b.textContent = c.title
-        for (const [name, on] of c.marks) { const t = document.createElement('em'); t.textContent = name; if (on) t.className = 'on'; m.append(t) }
+        for (const [name, on] of c.marks) { const t = document.createElement('em'); t.textContent = name; if (on) t.className = 'on'; if (name !== '?') { t.setAttribute('role', 'img'); t.setAttribute('aria-label', `${name} 자람 ${on ? '모았어요' : '아직'}`) } m.append(t) }
         e.append(b, m); g.append(e)
       }
     }
