@@ -32,7 +32,7 @@ export const RULES = {
 const ORDER = ['head', 'left', 'right']
 
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide' }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1 }) {
     this.kind = SPECIES[species]
     this.species = species
     this.form = this.kind.forms[form] ? form : null // how this monster has grown
@@ -53,10 +53,13 @@ export class Fight {
     this.time = 0
     this.events = []
     this.result = null // 'won' | 'lost'
-    this.hearts = RULES.hearts
+    this.gifts = gifts // from the deep gates, see deep.js
+    this.hearts = hearts?.now || RULES.hearts
     this.mercy = 0
-    this.energy = RULES.energy
+    this.energyMax = RULES.energy + 2 * this.gift('well')
+    this.energy = this.energyMax
     this.energyWait = 0
+    this.unhurt = 0 // seconds since the last heart was lost
     this.shotWait = 0
     this.focus = 0
     this.slow = 0
@@ -70,6 +73,8 @@ export class Fight {
     this.haste = level === 1 ? 1.15 : Math.max(0.72, 1 - (level - 1) * 0.08) // warning times shrink with level
     // Nobody knows the moves of a kind they have never beaten: it gives more time. One that has won before is tired.
     if (fresh && level > 1) { this.haste = Math.min(1.3, this.haste * 1.3); this.rest = Math.min(1, this.rest * 1.25); this.patience = Infinity }
+    this.haste *= rush
+    this.rest *= rush
     const worn = (fresh && level > 1 ? 0.8 : 1) * 0.86 ** Math.min(3, tries)
     const hp = this.kind.hp * toughness * worn * (this.habit.hp || 1), armour = this.kind.armour * toughness * (this.habit.armour || 1)
     this.foe = {
@@ -82,7 +87,7 @@ export class Fight {
       data: {},
     }
     this.plateMax = armour
-    this.heartsMax = this.hearts
+    this.heartsMax = hearts?.max || this.hearts
     this.chest = this.kind.shape.find((s) => s.part === 'core')
     this.rocks = []
     this.queue = [...this.kind.opening]
@@ -110,6 +115,7 @@ export class Fight {
     this.started = false
   }
 
+  gift(id) { return this.gifts[id] || 0 }
   emit(type, data = {}) { this.events.push({ type, ...data }) }
   drain() { const e = this.events; this.events = []; return e }
 
@@ -161,7 +167,7 @@ export class Fight {
     this.mind.forget(habit)
     this.mind.fooled++
     this.focus = RULES.focusShots
-    this.energy = RULES.energy
+    this.energy = this.energyMax
     this.emit('fooled', { habit: habit.split(':')[0] })
   }
 
@@ -170,6 +176,7 @@ export class Fight {
     const f = this.foe
     return (f.act === 'charge' && f.phase !== 'run' && f.phase !== 'open') || (f.act === 'rocks' && f.phase !== 'open') || (f.act === 'hush' && f.phase !== 'open') || (['sweep', 'flash', 'wave', 'mend', 'blade', 'swell'].includes(f.act) && f.phase === 'warn') || (f.act === 'dive' && (f.phase === 'rise' || f.phase === 'warn'))
   }
+  get warmth() { return this.gift('warm') * 0.1 * Math.min(5, Math.floor(this.unhurt / 10)) }
   get angry() { return this.foe.hp < this.foe.hpMax * this.temper || this.time > this.patience }
   // How fast the monster's time runs beside the player's.
   get pace() { return (this.slow > 0 ? RULES.focusSlow : 1) * (this.veil > 0 ? RULES.veil.pace : 1) }
@@ -191,9 +198,9 @@ export class Fight {
     this.mercy = Math.max(0, this.mercy - dt)
     this.shotWait = Math.max(0, this.shotWait - dt)
     this.energyWait -= dt
-    if (this.energyWait <= 0 && this.energy < RULES.energy) {
+    if (this.energyWait <= 0 && this.energy < this.energyMax) {
       this.energy++
-      this.energyWait = RULES.energyEvery
+      this.energyWait = RULES.energyEvery / (1 + this.gift('spring') / 3)
     }
     this.slow = Math.max(0, this.slow - dt)
     if (this.veil > 0 && (this.veil = Math.max(0, this.veil - dt)) === 0) this.unveil()
@@ -204,6 +211,7 @@ export class Fight {
     if (this.result) return // the fire was the last of it
     const step = dt * this.pace
     this.time += step
+    if (this.gift('warm')) { const was = this.warmth; this.unhurt += step; if (this.warmth > was) this.emit('warm', { more: Math.round(this.warmth * 100) }) }
     this.updateRocks(step, me)
     this.updateFires(step, me)
     this.updatePet(this.veil > 0 ? step / RULES.veil.pace : step, me) // the veil is not for the pet
@@ -444,7 +452,7 @@ export class Fight {
     if (this.mercy > 0) return
     const p = this.pet
     if (this.tricks.has('guard') && p.act === 'follow' && p.tauntWait <= 0) {
-      p.tauntWait = p.tauntEvery = 17 // a blow taken costs more than the skill itself
+      p.tauntWait = p.tauntEvery = 17 * 0.75 ** this.gift('haste') // a blow taken costs more than the skill itself
       this.mercy = RULES.mercy
       this.emit('petGuard', { by })
       return
@@ -452,6 +460,8 @@ export class Fight {
     this.hearts--
     this.mercy = RULES.mercy
     this.focus = 0
+    this.unhurt = 0
+    if (this.gift('spite') && this.hearts > 0) { this.energy = this.energyMax; this.focus = 5; this.emit('spite') }
     this.stats.hurt++
     this.mind.caught = habit // of the last heart lost
     this.stats.by[by] = (this.stats.by[by] || 0) + 1
@@ -463,9 +473,9 @@ export class Fight {
     this.stats.dodged++
     if (perfect) {
       this.stats.perfect++
-      this.focus = RULES.focusShots
-      this.slow = RULES.focusTime
-      this.energy = RULES.energy
+      this.focus = RULES.focusShots + 2 * this.gift('still')
+      this.slow = RULES.focusTime * (1 + this.gift('still'))
+      this.energy = this.energyMax
       if (this.cut === 'breath') this.brim = CUT.breath
       if (this.tricks.has('chase') && this.pet.act !== this.pet.skills[1]) { this.pet.slamWait = 0; this.petSlam(2) }
     }
@@ -511,7 +521,7 @@ export class Fight {
       hit.rock.gone = true
       this.rocks = this.rocks.filter((r) => r !== hit.rock)
       this.stats.rocksShot++
-      this.energy = Math.min(RULES.energy, this.energy + 2)
+      this.energy = Math.min(this.energyMax, this.energy + 2)
       this.emit('rockBreak', { at: hit.at })
     } else if (hit.part !== 'miss') this.wound(hit)
     this.lastHit = hit.part
@@ -599,7 +609,7 @@ export class Fight {
       this.emit('snared', { at, run })
       this.damage(SNARE.damage * (s.drawn ? CUT.pulled : 1) * this.power * (this.blind > 0 ? 1.5 : 1), { part: 'snare', at, strong: run })
       if (this.result) return
-      if (this.cut === 'tie') { this.energy = Math.min(RULES.energy, this.energy + CUT.back); this.focus = Math.max(this.focus, CUT.strong) }
+      if (this.cut === 'tie') { this.energy = Math.min(this.energyMax, this.energy + CUT.back); this.focus = Math.max(this.focus, CUT.strong) }
       if (run) this.go('charge', RULES.charge.open + 0.4, 'open')
       f.poise += SNARE.poise
       if (f.poise >= RULES.poise) this.stagger(RULES.stagger)
@@ -610,11 +620,11 @@ export class Fight {
   wound(hit) {
     const f = this.foe
     if (f.data.toss && this.pet?.form === 'storm') hit.part = 'core' // hangs in the storm: every spot is a weak one
-    const power = (hit.strong ? RULES.focusPower : 1) * (this.heat > 0 ? 1.4 : 1) * (this.blind > 0 ? 1.5 : 1) * this.power * (hit.force || 1)
+    const power = (hit.strong ? RULES.focusPower : 1) * (this.heat > 0 ? 1.4 : 1) * (this.blind > 0 ? 1.5 : 1) * this.power * (hit.force || 1) * (1 + this.warmth) * (hit.part === 'core' && this.coreOpen ? 1 + 0.25 * this.gift('edge') : 1)
     if (hit.strong && this.tricks.has('rhythm') && !(hit.one && this.sniffed)) { this.pet.slamWait -= 2.5; if (!this.boundless) this.pet.tauntWait -= 2.5 } // or the light would never end
     if (hit.part === 'plate' && f.plates[hit.plate] > 0) {
       this.stats.plate++
-      f.plates[hit.plate] -= RULES.plateDamage * power
+      f.plates[hit.plate] -= RULES.plateDamage * power * 1.5 ** this.gift('hammer')
       this.damage(RULES.damage.plate * power, hit)
       if (f.plates[hit.plate] <= 0) this.breakPlate(hit.plate, hit.at)
       return
@@ -642,7 +652,8 @@ export class Fight {
     this.foe.plates[plate] = 0
     this.stats.broken++
     this.emit('break', { plate, at })
-    if (this.tricks.has('spark')) { this.energy = RULES.energy; this.focus = RULES.focusShots; this.emit('spark') }
+    if (this.tricks.has('spark')) { this.energy = this.energyMax; this.focus = RULES.focusShots; this.emit('spark') }
+    if (this.gift('ember')) { if (this.burn <= 0) this.emit('burn'); this.burn = Math.max(this.burn, 4) }
     this.stagger(1.8)
   }
 
@@ -660,7 +671,7 @@ export class Fight {
       if (worn && (f.plates[worn] -= this.plateMax * 0.2) <= 0.01) this.breakPlate(worn, at)
       else if (worn) this.emit('petTear', { plate: worn })
     }
-    this.damage((p.nip || 2) * force, { part: 'body', at, strong: false })
+    this.damage((p.nip || 2) * force * 1.5 ** this.gift('fang'), { part: 'body', at, strong: false })
   }
 
   // Some hide their weak spot except while they strike or reel.
@@ -830,7 +841,7 @@ export class Fight {
   petTaunt() {
     const p = this.pet
     if (!p || p.act !== 'follow' || p.tauntWait > 0 || this.result) return false
-    p.act = p.skills[0]; p.t = 0; p.tauntWait = p.tauntEvery = 13; p.parried = false
+    p.act = p.skills[0]; p.t = 0; p.tauntWait = p.tauntEvery = 13 * 0.75 ** this.gift('haste'); p.parried = false
     this.drawKnot()
     if (this.braced) this.braced.used = true // left it to the pet after all
     this.emit({ blind: 'petGlow', veil: 'petSing' }[p.act] || 'petTaunt'); return true
@@ -841,7 +852,7 @@ export class Fight {
     const p = this.pet
     if (!p || (p.act !== 'follow' && force === 1) || p.slamWait > 0 || this.result) return false
     p.bites = p.form === 'thorn' ? 3 : 1
-    p.act = p.skills[1]; p.t = 0; p.force = force; p.slamWait = p.slamEvery || 11
+    p.act = p.skills[1]; p.t = 0; p.force = force; p.slamWait = p.slamEvery = 11 * 0.75 ** this.gift('haste')
     this.drawKnot()
     this.emit(p.act === 'ambush' ? 'petHide' : 'petCharge'); return true
   }

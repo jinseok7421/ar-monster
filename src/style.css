@@ -32,12 +32,14 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 .go:disabled{opacity:.55}
 .go:active{transform:translateY(1px);filter:brightness(.92)}
 .quiet{color:var(--dim);font-size:14px;min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.quiet.marked{color:#ffcf7d;font-weight:800}
 .card{display:block;text-align:left;padding:13px 16px;border-radius:7px;background:#211a2f;border:1px solid var(--gold);box-shadow:inset 0 0 0 3px #211a2f,inset 0 0 0 4px var(--line);color:var(--dim);line-height:1.4;white-space:pre-line}
 .card b{display:block;color:var(--bone);font-size:18px;font-weight:800}
 .card:active{background:#352a4d}
 .portrait{flex:1 1 260px!important;min-height:min(170px,26vh);width:calc(100% + 44px);margin:-10px -22px -58px;object-fit:contain;object-position:50% 100%;opacity:0;transition:opacity .7s;
   -webkit-mask-image:linear-gradient(#000 62%,transparent 96%);mask-image:linear-gradient(#000 62%,transparent 96%)}
 .portrait.on{opacity:1}.portrait+h1{position:relative;text-shadow:0 2px 12px #110d18,0 0 3px #110d18}
+.photo{display:block;align-self:center;width:auto!important;max-width:100%;max-height:58vh;border-radius:5px;box-shadow:0 12px 40px #000a}
 .card.faced{padding-left:104px;position:relative;min-height:104px}
 .face{position:absolute;left:8px;top:8px;width:84px;height:84px;border-radius:4px;background:#161020;opacity:0;transition:opacity .4s}.face.on{opacity:1}
 .long{display:grid;gap:12px;margin:0}.long dt{font-weight:800}.long dd{margin:0;color:var(--dim);font-size:15.5px;line-height:1.4}
@@ -49,7 +51,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 .cell span{display:flex;gap:4px}.cell em{flex:1;font-style:normal;font-size:12px;line-height:1.6;border-radius:6px;color:#9488a8;background:#161020}.cell em.on{background:var(--ember);color:#231302;font-weight:800}
 .links{display:flex;flex-wrap:wrap;gap:0 20px;margin:-4px 0}
 .sheet small{color:var(--dim);font-size:12.5px}
-.facts{display:grid;grid-template-columns:1fr auto;gap:0 16px;margin:0}
+.facts{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto);gap:0 16px;margin:0}
 .facts dt,.facts dd{margin:0;padding:8px 0;border-bottom:1px solid var(--line)}
 .facts dt{color:var(--dim)}.facts dd{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
 .chance{font-size:64px;font-weight:900;line-height:1;letter-spacing:-.03em;color:var(--ember);font-variant-numeric:tabular-nums}
@@ -138,6 +140,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
   .sheet{padding-left:calc(22px + env(safe-area-inset-left));padding-right:calc(22px + env(safe-area-inset-right));align-items:center}
   .sheet>*{width:min(100%,560px)}
   .portrait{display:none}
+  .photo{max-height:52vh}
   #foe{right:auto;left:calc(18px + env(safe-area-inset-left));width:min(38%,320px);justify-items:start}
   #call{top:calc(12px + var(--top));left:46%;right:calc(16px + env(safe-area-inset-right));text-align:right}
   #call b{font-size:30px}#call span{font-size:15px}

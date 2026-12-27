@@ -31,14 +31,14 @@ const READ = {
 const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
-  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', seed = (Math.random() * 1e9) | 0 }) {
+  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, seed = (Math.random() * 1e9) | 0 }) {
     this.game = game
     this.over = 0
     this.variant = variant
     this.steps = 0
     this.warned = new Set()
     this.plans = [] // things to do a little later, in fight time
-    this.fight = new Fight({ species, variant, form, level, anchor, seed, fresh, tries, spell, cut, first, room, pet: pet && strength(pet) })
+    this.fight = new Fight({ species, variant, form, level, anchor, seed, fresh, tries, spell, cut, first, room, ...(deep && { power: deep.power, rush: deep.rush, gifts: deep.gifts, hearts: deep.hearts }), pet: pet && strength(pet) })
     this.gather = null // how far the lance has come while the finger is down
     setThroat(this.fight.kind.throat)
     this.name = calledIn({ species, variant, form })
@@ -56,7 +56,7 @@ export class FightMode {
     }
     game.effects.openHole(anchor, this.beast.glowColour)
     game.effects.windColour = this.beast.glowColour
-    game.hud.fight(true, { name: `${this.name} ${level > 1 ? `· ${level}단계` : ''}`.trim(), pet: pet && SPECIES[pet.species].skills })
+    game.hud.fight(true, { name: deep ? `깊은 문 ${deep.gate} · ${this.name}` : `${this.name} ${level > 1 ? `· ${level}단계` : ''}`.trim(), pet: pet && SPECIES[pet.species].skills })
     game.hud.weapon(this.fight.spell)
     this.show()
   }
@@ -235,11 +235,13 @@ export class FightMode {
         break
       }
       case 'stagger': effects.calmRings(); play('pain', here); if (this.fell) this.fell = false; else if (e.length >= RULES.stagger && !foe.data.toss) hud.call('비틀거린다', `${fight.kind.weak}을 노려요`, 'good'); break
-      case 'hurt': hud.hurt(); play('hurt'); navigator.vibrate?.(120); if (e.hearts === 1) hud.call('조심해요', '하트가 하나 남았어요', 'warn'); break
+      case 'hurt': game.bleed(); hud.hurt(); play('hurt'); navigator.vibrate?.(120); if (e.hearts === 1) hud.call('조심해요', '하트가 하나 남았어요', 'warn'); break
       case 'dodge':
-        if (e.perfect) { play('perfect'); hud.call('아슬아슬!', fight.brim ? '다음 창 세 번은 바로 나가요' : '다음 세 발이 강해요', 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
+        if (e.perfect) { play('perfect'); hud.call('아슬아슬!', fight.brim ? '다음 창 세 번은 바로 나가요' : `다음 ${fight.focus > 3 ? '다섯' : '세'} 발이 강해요`, 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
         break
       case 'empty': play('empty'); break
+      case 'warm': play('gathered'); hud.mark(`달아오름 +${e.more}%`, '#ffb45a'); break
+      case 'spite': hud.mark('되갚기!', '#ffb45a'); break
       case 'knot': play('knot', { ...e.snare, y: 0 }); break
       case 'snared': play('burst', e.at); effects.burst(e.at, { count: 40, colour: 0x7dffb0, speed: 2.4, size: 0.06, life: 0.7 }); effects.ring(e.at, 0x7dffb0, 1.3); hud.call(e.run ? '덫에 걸려 멈췄다!' : '덫이 터졌다', e.run ? '지금 쏴요' : '', 'good', 1.2); break
       case 'petNip': play(e.force > 1 ? 'thud' : 'body', here); effects.burst(here, { count: 8 * Math.min(5, e.force), colour: fight.heat > 0 ? 0xff7a2a : 0xffe0b0, speed: 1 + Math.min(5, e.force) * 0.2 }); break

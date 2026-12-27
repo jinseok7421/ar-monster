@@ -22,12 +22,12 @@ export const CUTS = {
     call: { name: '부르는 불씨', text: '약점을 맞힐 때마다 펫이 더 빨리 물어요.', goes: ['tear', 'heat', 'spark'] },
   },
   lance: {
-    brand: { name: '낙인 창', text: '창이 약점에 꽂히면 펫이 그 자리를 바로 세게 물어요.', goes: ['heat', 'tear', 'spark'] },
+    brand: { name: '낙인 창', text: '창이 약점에 꽂히면, 곁을 따르던 펫이 그 자리를 바로 세게 물어요.', goes: ['heat', 'tear', 'spark'] },
     breath: { name: '찰나의 창', text: '아슬아슬하게 피하면 다음 창 세 번은 모으지 않아도 다 모여 있고, 마력도 안 들어요.', goes: ['chase', 'rhythm'] },
   },
   burst: {
-    kindle: { name: '번지는 불꽃', text: '가까이서 세 갈래 넘게 맞히면 불이 붙어요. 이어서 맞히면 계속 타요.', goes: ['ember', 'spark'] },
-    shove: { name: '밀치는 불꽃', text: '가까이서 세 갈래 넘게 맞힐 때마다 상대가 휘청거려요. 이어서 맞히면 비틀거려요.', goes: ['opening', 'thorn'] },
+    kindle: { name: '번지는 불꽃', text: '가까이서 세 갈래 이상 맞히면 불이 붙어요. 이어서 맞히면 계속 타요.', goes: ['ember', 'spark'] },
+    shove: { name: '밀치는 불꽃', text: '가까이서 세 갈래 이상 맞힐 때마다 상대가 휘청거려요. 이어서 맞히면 비틀거려요.', goes: ['opening', 'thorn'] },
   },
   snare: {
     draw: { name: '끌려가는 덫', text: '펫이 기술을 쓰면 놓아 둔 덫 하나가 몬스터에게 미끄러져 가서 더 세게 터져요.', goes: ['chase', 'rhythm'] },

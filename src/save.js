@@ -1,13 +1,14 @@
 // What is kept between visits, on this phone only.
 import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
 import { normal } from './game/tricks.js'
+import { sound } from './game/deep.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
 
 const KEY = 'ar-monster', MARK = 'ARM1.'
 const fresh = () => ({ version: 2, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
 
 export function load() {
-  try { const kept = JSON.parse(localStorage.getItem(KEY) || 'null'); return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
+  try { const kept = JSON.parse(localStorage.getItem(KEY) || 'null'); if (kept?.run && !sound(kept.run)) delete kept.run; return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
 }
 const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
 // Version 1 knew two kinds, and the order in which they come has changed. Whoever was already past the place
@@ -27,10 +28,14 @@ export function store(save) { try { localStorage.setItem(KEY, JSON.stringify(sav
 // Safari may delete what a page keeps when it is not opened for a week, and a copy on the home
 // screen starts with nothing. So the pets can be written out as text and read back in.
 export function pack(save) {
-  const { last, light, set, ...rest } = save // these are about this phone, not about the pets
+  const { last, light, set, run, safe, ...rest } = save // these are about this phone, not about the pets
   const bytes = new TextEncoder().encode(JSON.stringify(rest))
   return MARK + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
+
+// Whether there is something to lose that no kept text holds. `safe` is what there was when the text was last taken.
+export const atRisk = ({ pets, level, safe }) => pets.length > 1 && (!safe || pets.length - safe.pets > 2 || level - safe.level > 3)
+export const kept = (save) => { save.safe = { pets: save.pets.length, level: save.level } }
 
 // Returns a save that is safe to play with, or null. The text comes from outside: nothing in it is trusted.
 export function unpack(text) {
@@ -47,6 +52,7 @@ export function unpack(text) {
     met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [],
   }))
   const one = {}
+  if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
   const each = (o, f) => Object.fromEntries(Object.keys(SPELLS).filter((id) => Object.hasOwn(Object(o), id)).map((id) => [id, f(o[id], id)]).filter(([, v]) => v !== null))
   if (raw.won && typeof raw.won === 'object') one.won = each(raw.won, (v) => whole(v, 0, 1e6))
   if (raw.cut && typeof raw.cut === 'object') one.cut = each(raw.cut, (v, id) => (typeof v === 'string' && Object.hasOwn(CUTS[id], v) ? v : null))

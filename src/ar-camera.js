@@ -37,7 +37,7 @@ function fit(canvas) {
   if (canvas.height !== h) canvas.height = h
 }
 
-export async function startAR(canvas, { onReady, onFrame, onTracking, onError, onStep, onPicture }) {
+export async function startAR(canvas, { onReady, onFrame, onTracking, onError, onStep, onPicture, onDrawn }) {
   onStep('engine')
   const XR8 = await engine()
   onStep('camera')
@@ -74,6 +74,7 @@ export async function startAR(canvas, { onReady, onFrame, onTracking, onError, o
         if (pixels) onPicture(pixels, dt)
         onFrame(dt)
       },
+      onRender: () => onDrawn(canvas), // last in the row: the camera and the monsters are both in the picture now
       onCameraStatusChange: ({ status }) => { if (status === 'failed') onError(new Error('camera-failed')) },
       onException: (error) => onError(error),
       listeners: [{
@@ -150,7 +151,7 @@ export async function startXR(canvas, { onReady, onFrame, onTracking, onError })
 }
 
 // PC stand-in: WASD to walk, right-drag to look, click to tap; C crouches, space lifts the phone, Q and E tilt it.
-export async function startDesktop(canvas, { onReady, onFrame, onTracking }) {
+export async function startDesktop(canvas, { onReady, onFrame, onTracking, onDrawn }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0x8d9296)
@@ -193,6 +194,7 @@ export async function startDesktop(canvas, { onReady, onFrame, onTracking }) {
     camera.updateMatrixWorld()
     onFrame(dt)
     renderer.render(scene, camera)
+    onDrawn(canvas)
   })
   return { recenter: () => { camera.position.set(0, VIEW_HEIGHT, 0) }, camera }
 }

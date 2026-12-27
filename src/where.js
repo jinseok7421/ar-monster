@@ -5,6 +5,8 @@ export function place(ua, touch = false) {
   if (/Mobi|Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && touch)) return 'phone'
   return 'computer'
 }
+// Opened from the home screen: it keeps its own pets, apart from Safari's, and on some phones it gets no camera.
+export const alone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
 export const browserName = (ua) => (/Android/i.test(ua) ? '크롬' : '사파리')
 // Kakao's own way out of its browser. Not in its public papers and said to fail on some paths, so the page offers the address as well.
 export const outOfKakao = (url) => `kakaotalk://web/openExternal?url=${encodeURIComponent(url)}`

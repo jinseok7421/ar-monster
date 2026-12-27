@@ -14,6 +14,7 @@ export class CareMode {
     this.thing = null // {kind, mesh, x, y, z, vx, vy, vz, state}
     this.joys = new Set()
     this.rub = 0
+    this.smiling = 0
     this.still = 0
     this.time = 0
     this.steps = 0
@@ -35,8 +36,20 @@ export class CareMode {
     hud.buttons([
       { text: '먹이', id: 'food', off, do: () => this.give('food') },
       { text: '공', id: 'ball', off, do: () => this.give('ball') },
+      ...(this.game.canPhoto ? [{ text: '사진', id: 'photo', off: off || this.smiling > 0, do: () => this.smile() }] : []),
       { text: '싸우러 가기', id: 'leave', main: true, do: () => this.game.careOver() },
     ])
+  }
+
+  // Turns to the player and is pleased; then the picture is taken.
+  smile() {
+    if (this.game.body.resting) return this.game.body.wake()
+    if (this.thing || this.smiling > 0) return
+    this.goal = null
+    this.act('happy', 1.4)
+    this.smiling = 0.75
+    play('chirp', { ...this.at, y: 0.3 })
+    this.buttons()
   }
 
   // Height of its back.
@@ -129,7 +142,11 @@ export class CareMode {
       at.speed = 0
       this.rub = Math.max(0, this.rub - dt * 0.8)
       this.moveThing(dt)
-      if (!this.withThing(dt)) this.idle(dt, body)
+      if (this.smiling > 0) {
+        at.yaw = turn(at.yaw, angleTo(at, body), dt * 7)
+        this.still = 0
+        if ((this.smiling -= dt) <= 0) { this.buttons(); game.photo() }
+      } else if (!this.withThing(dt)) this.idle(dt, body)
       this.steps += at.speed * dt
       if (this.steps > (beast.kind.floats ? 0.6 : 0.2)) { this.steps = 0; play(beast.kind.floats ? 'flap' : 'step', { x: at.x, y: 0, z: at.z }) }
       this.guide()

@@ -3,15 +3,7 @@ const $ = (id) => document.getElementById(id)
 
 export class Hud {
   constructor() {
-    this.energyArcs = []
-    const n = 6, gap = 0.16
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.283 - 1.571 + gap / 2, b = ((i + 1) / n) * 6.283 - 1.571 - gap / 2
-      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      p.setAttribute('d', `M${Math.cos(a) * 26} ${Math.sin(a) * 26}A26 26 0 0 1 ${Math.cos(b) * 26} ${Math.sin(b) * 26}`)
-      $('energy').append(p)
-      this.energyArcs.push(p)
-    }
+    this.vessel(6)
     this.callTimer = 0
     this.markTimer = 0
     this.guided = ''
@@ -33,6 +25,7 @@ export class Hud {
     // A picture that comes when it is drawn; its place is kept, so nothing jumps.
     const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls; i.alt = one.alt || ''; parent.append(i); one.into((url) => { i.src = url; i.classList.add('on') }, () => !i.isConnected) }
     if (parts.picture) picture(s, parts.picture, 'portrait')
+    if (parts.photo) { const i = add('img', undefined, 'photo'); i.src = parts.photo.url; i.alt = parts.photo.alt }
     if (parts.chance !== undefined) add('div', parts.chance, 'chance')
     if (parts.title) add('h1', parts.title)
     if (parts.big) add('p', parts.big, 'big')
@@ -63,7 +56,7 @@ export class Hud {
       b.textContent = c.title; t.textContent = c.text; if (c.picture) { e.classList.add('faced'); picture(e, c.picture, 'face') } e.append(b, t); e.onclick = () => c.do(e); if (c.id) e.id = c.id
     }
     let links = null // small ones stand side by side
-    for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' : 'go' + (b.plain ? ' plain' : '')); if (b.quiet) (links ||= add('div', undefined, 'links')).append(e); else links = null; e.onclick = () => b.do(e); if (b.id) e.id = b.id }
+    for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' + (b.marked ? ' marked' : '') : 'go' + (b.plain ? ' plain' : '')); if (b.quiet) (links ||= add('div', undefined, 'links')).append(e); else links = null; e.onclick = () => b.do(e); if (b.id) e.id = b.id }
     if (parts.small) add('small', parts.small)
     s.scrollTop = 0
     // The second half of a double tap must not choose something on a page nobody has read yet.
@@ -80,6 +73,17 @@ export class Hud {
     c.firstElementChild.textContent = text
     c.lastElementChild.textContent = sub
     this.callTimer = seconds
+  }
+  // The ring round the aim: one piece for every shot it can hold.
+  vessel(n) {
+    if (this.energyArcs?.length === n) return
+    const gap = 0.16
+    $('energy').replaceChildren(...(this.energyArcs = Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * 6.283 - 1.571 + gap / 2, b = ((i + 1) / n) * 6.283 - 1.571 - gap / 2
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      p.setAttribute('d', `M${Math.cos(a) * 26} ${Math.sin(a) * 26}A26 26 0 0 1 ${Math.cos(b) * 26} ${Math.sin(b) * 26}`)
+      return p
+    })))
   }
   mark(text, colour = '#fff') { const m = $('mark'); m.textContent = text; m.style.color = colour; m.classList.add('on'); this.markTimer = 0.5 }
   guide(title, text = '') {
@@ -112,6 +116,7 @@ export class Hud {
     const left = f.foe.hp / f.foe.hpMax
     $('foeFill').style.transform = $('foeTrail').style.transform = `scaleX(${left})`
     for (const e of $('plates').children) e.style.setProperty('--left', Math.max(0, f.foe.plates[e.dataset.plate] / f.plateMax))
+    this.vessel(f.energyMax)
     this.energyArcs.forEach((p, i) => p.classList.toggle('full', i < f.energy))
     $('aim').classList.toggle('strong', f.focus > 0)
     $('aim').classList.toggle('hot', f.heat > 0)
