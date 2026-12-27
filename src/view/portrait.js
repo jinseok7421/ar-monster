@@ -68,9 +68,10 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
   else { camera.lookAt(pet ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h) }
   beasts.push(...made)
+  const gl = renderer.getContext(), known = renderer.info.programs.length
   renderer.compile(scene, camera)
-  const gl = renderer.getContext()
-  await finished(gl, busy)
+  // Only when there is something to wait for: asked after no work at all, Safari's engine answers five seconds late.
+  if (renderer.info.programs.length > known) await finished(gl, busy)
   if (busy()) return null
   renderer.setSize(w, h, false)
   renderer.render(scene, camera)

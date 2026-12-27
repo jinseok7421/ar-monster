@@ -77,6 +77,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 #call b{display:block;font-size:42px;line-height:1.1;font-weight:900;letter-spacing:-.03em;color:#fff;-webkit-text-stroke:1px #0006}
 #call.warn b{color:var(--blood)}#call.good b{color:var(--safe)}#call.power b{color:#8cecff}#call.read b{color:#d3b4ff}
 #call span{font-size:17px;font-weight:700}
+/* the sign over its head may stand right behind these words */
+#call.read span:not(:empty){display:inline-block;margin-top:5px;padding:3px 10px;border-radius:4px;background:#0e0918c4}
 #aim{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px;overflow:visible;filter:drop-shadow(0 1px 2px #000b)}
 #aim circle{fill:#fff}
 #aim #energy path{fill:none;stroke:#fff;stroke-width:3.4;opacity:.24}
