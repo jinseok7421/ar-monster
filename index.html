@@ -52,8 +52,10 @@
 // All the rest is fetched. If a part of it never comes, this says so instead of leaving the page dark.
 function lost(why) {
   if (window.__game || (lost.said && lost.said !== 'slow')) return
-  lost.said = why
   const old = !(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')), s = document.getElementById('sheet')
+  // A single file gets lost easily on the way to a phone: as long as the page itself can be reached, it is opened once more without a word.
+  if (why === 'missing' && !old && !again()) return fetch(location.href, { cache: 'no-store' }).then((r) => r.ok ? location.reload() : lost(why), () => lost(why))
+  lost.said = why
   const [title, text] = old ? ['iOS가 오래됐어요', '아이폰 설정의 일반, 소프트웨어 업데이트에서 iOS 16.4 이상으로 올리면 열려요.']
     : why === 'missing' ? ['다 받지 못했어요', '인터넷이 되는지 보고 다시 여세요. 펫과 단계는 그대로 남아 있어요.']
     : why === 'broken' ? ['열지 못했어요', '다시 여세요. 펫과 단계는 그대로 남아 있어요.']
@@ -61,6 +63,7 @@ function lost(why) {
   s.innerHTML = '<h1></h1><p class="big"></p>' + (why && !old ? '<button class="go" onclick="location.reload()">다시 열기</button>' : '')
   s.children[0].textContent = title; s.children[1].textContent = text
 }
+function again() { try { const before = sessionStorage.getItem('again'); sessionStorage.setItem('again', 1); return before } catch { return true } } // main.js takes the mark away when all is there
 setTimeout(lost, 2500); setTimeout(lost, 30000, 'slow'); addEventListener('error', (e) => e.message && (e.filename || '').startsWith(location.origin) && lost('broken')) // only what comes from our own files
 </script>
 <script async crossorigin="anonymous" data-preload-chunks="slam"

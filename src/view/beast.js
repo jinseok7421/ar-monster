@@ -315,10 +315,9 @@ export class Beast {
     this.glare = 0.4
   }
 
-  // Signs that circle its neck. They stand still when it does, and burn when it looks.
-  makeSigns() {
-    const S = this.kind.signs
-    if (!S) return
+  // Signs that circle a gatekeeper, or whatever has grown. They stand still when it does, and burn when it looks.
+  makeSigns(S = this.kind.signs) {
+    if (!S || this.signs) return
     const each = Array.from({ length: S.count }, (_, i) => {
       const g = new THREE.PlaneGeometry(S.size, S.size), uv = g.attributes.uv, n = i % 12
       for (let k = 0; k < uv.count; k++) uv.setX(k, (n * 42.66 + uv.getX(k) * 42.66) / 512)
@@ -373,6 +372,7 @@ export class Beast {
     this.coreAim = f.core || 1
     if (f.tint) for (const { material } of this.skins) material.color.multiply(new THREE.Color(f.tint))
     this.dress(f, atOnce, wild)
+    this.makeSigns(f.signs)
     if (atOnce) this.coreSize = this.coreAim
   }
 

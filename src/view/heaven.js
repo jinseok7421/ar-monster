@@ -59,12 +59,8 @@ export class Heaven {
     this.world.add(this.dome)
   }
 
-  // Made and sent to the graphics chip before it is needed: at the moment a keeper appears nothing may stall.
-  prepare(renderer) {
-    if (!this.dome) this.make()
-    const { soft, sign } = this.dome.material.uniforms
-    for (const { value } of [soft, sign]) renderer.initTexture(value)
-  }
+  // Made before it is needed: at the moment a keeper appears nothing may stall.
+  prepare() { if (!this.dome) this.make() }
 
   // The keeper is at `at`, the player at `me`: the circle rises behind it.
   open(species, colour, at, me) {

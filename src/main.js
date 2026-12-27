@@ -370,7 +370,7 @@ const game = {
   mercy() { return { fresh: !this.save.met[this.nextOne().species], tries: this.purpose === 'deep' ? 0 : this.save.tries } },
 
   // Builds and draws the monster out of sight while the player looks for a place. Doing it at the
-  // moment it appears would freeze the picture, and a freeze can cost the phone its place.
+  // moment it appears would freeze the picture, and a freeze can cost the phone its place; see Stage.ready.
   prepare(purpose) {
     const { stage, pet } = this
     const foe = this.nextOne(), { species, variant, form } = foe
@@ -378,8 +378,8 @@ const game = {
     const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet), form: pet.form })
     for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
     beast?.wearPlates({ head: 1, left: 1, right: 1 })
-    if (beast && isKeeper(species)) this.effects.heaven.prepare(stage.renderer)
-    stage.renderer.compile(stage.scene, stage.camera)
+    if (beast && isKeeper(species)) this.effects.heaven.prepare()
+    stage.ready([beast, petBeast].filter(Boolean).map((b) => b.root))
     this.ready = { purpose, pet, beast, petBeast, foe: calledIn(foe) }
   },
 
@@ -796,3 +796,4 @@ document.addEventListener('visibilitychange', () => {
 })
 game.home()
 window.__game = game // from here on it speaks for itself: see index.html
+try { sessionStorage.removeItem('again') } catch { /* only a mark */ }

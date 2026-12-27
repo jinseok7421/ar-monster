@@ -3,6 +3,8 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
+const ASIDE = 31 // a layer that nothing is seen on
+
 export class Stage {
   constructor({ scene, camera, renderer }, light = 0) {
     Object.assign(this, { scene, camera, renderer })
@@ -39,6 +41,11 @@ export class Stage {
     this.colour = new THREE.Color(1, 1, 1)
     this.lamps = null
 
+    this.queue = []
+    this.known = new WeakSet()
+    for (const light of [this.sky, this.sun]) light.layers.enable(ASIDE)
+    scene.onBeforeRender = () => this.warm()
+
     this.aim = new THREE.Vector3()
     this.eye = new THREE.Vector3()
   }
@@ -47,6 +54,39 @@ export class Stage {
   follow(body) { this.world.position.set(body.shift.x, 0, body.shift.z) }
 
   lit(lamps) { this.lamps = lamps }
+
+  // Whatever the graphics chip meets for the first time stops the picture: its program is built, its pictures and points are sent.
+  // At the moment a monster appears that can cost the phone its place. So all that hangs in the room, seen or not, is drawn once
+  // beforehand onto no part of the screen, a few things with every picture. (renderer.compile() builds other programs than those
+  // that are used in the end, as it knows nothing of what is cut off at the floor.)
+  ready(first = []) {
+    const { renderer, scene, camera } = this
+    if (renderer.xr.isPresenting) return renderer.compile(scene, camera) // draws to a picture of its own
+    for (const root of [...first, this.world]) root.traverse((o) => { if (o.material && !this.known.has(o)) { this.known.add(o); this.queue.push(o) } })
+  }
+
+  warm() {
+    const { queue, renderer, scene, camera } = this
+    if (this.warming || !queue.length) return
+    this.warming = true
+    const until = performance.now() + 5, { mask } = camera.layers, cut = renderer.getScissor(new THREE.Vector4()), cutting = renderer.getScissorTest(), { autoClear } = renderer
+    renderer.autoClear = false
+    renderer.setScissor(0, 0, 0, 0)
+    renderer.setScissorTest(true)
+    camera.layers.set(ASIDE)
+    do {
+      const o = queue.shift(), hidden = [], { frustumCulled } = o
+      let top = o
+      for (let p = o; p; p = p.parent) { top = p; if (!p.visible) { p.visible = true; hidden.push(p) } }
+      if (top === scene) { o.frustumCulled = false; o.layers.enable(ASIDE); renderer.render(scene, camera); o.layers.disable(ASIDE); o.frustumCulled = frustumCulled } // else it is gone already
+      for (const p of hidden) p.visible = false
+    } while (queue.length && performance.now() < until)
+    camera.layers.mask = mask
+    renderer.setScissor(cut)
+    renderer.setScissorTest(cutting)
+    renderer.autoClear = autoClear
+    this.warming = false
+  }
 
   // Glides to the light of the room, a little every frame.
   dim(dt) {
