@@ -45,11 +45,11 @@ export const ATTACKS = {
       if (!done) return
       g.emit('flash')
       if (target === me) {
-        if (blind) g.hurt('flash')
+        if (blind) { if (f.data.read) g.mind.caught = 'look'; g.hurt('flash') }
         else {
           g.dodged(g.time - (f.data.seen ?? -9) < 0.5)
           const away = me.look ? wrap(Math.atan2(me.look.x, me.look.z) - angleTo(me, f)) : 0
-          if (f.data.read) g.surprised('look')
+          if (f.data.read) { if (away * f.data.read < 0) g.surprised('look') } // turning even further the usual way is no surprise
           else if (!f.data.second) { if (Math.abs(away) > 0.25) g.mind.saw('look', Math.sign(away)); else g.mind.forget('look') }
         }
       }

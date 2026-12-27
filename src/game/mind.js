@@ -19,6 +19,7 @@ export class Mind {
     this.habits = {}
     this.reads = 0 // how often it acted on what it had learned
     this.fooled = 0 // how often the player did something else then
+    this.caught = null // the habit that cost a heart last
   }
 
   // The player did it again. `way`: 1 or -1.

@@ -104,13 +104,19 @@ export class Fight {
     this.emit('act', { act, phase, length })
   }
 
+  // Could the pet stop an attack at this moment? Only then is letting it pass a choice, and only then does it brace itself.
+  get stopperReady() {
+    const p = this.pet
+    return !!p && p.act === 'follow' && (p.skills[1] === 'slam' ? p.slamWait : p.tauntWait) <= 0
+  }
+
   // What it has learned about how the player meets this attack, if anything. The sign comes first, the answer after it.
   read(act) {
-    const m = this.mind, stop = `break:${act}`
-    const habit = m.knows(stop) ? stop : act === 'charge' && m.knows('side') ? 'side' : act === 'flash' && m.knows('look') ? 'look' : null
+    const m = this.mind, stop = `break:${act}`, atMe = this.pet?.act !== 'taunt' && !(this.blind > 0)
+    const habit = m.knows(stop) && this.stopperReady ? stop : !atMe ? null : act === 'charge' && m.knows('side') ? 'side' : act === 'flash' && m.knows('look') ? 'look' : null
     if (!habit) { // was it stopped the last time?
       if (this.open?.[act]) m.missed(stop)
-      ;(this.open ||= {})[act] = true
+      ;(this.open ||= {})[act] = this.stopperReady
       return null
     }
     m.reads++
@@ -308,7 +314,7 @@ export class Fight {
       if (off < RULES.lane) f.data.inLane = this.time
       if (!f.data.passed && along > before - 0.35 && along < way + 0.45) {
         f.data.passed = true
-        if (off < RULES.lane) this.hurt('charge')
+        if (off < RULES.lane) { if (f.data.read) this.mind.caught = 'side'; this.hurt('charge') }
         else {
           this.dodged(this.time - f.data.inLane < 0.45 && f.data.inLane > 0)
           if (f.data.read) this.surprised('side')
