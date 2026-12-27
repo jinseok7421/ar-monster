@@ -31,14 +31,14 @@ const READ = {
 const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
-  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', first = false, room = 'wide', seed = (Math.random() * 1e9) | 0 }) {
+  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', seed = (Math.random() * 1e9) | 0 }) {
     this.game = game
     this.over = 0
     this.variant = variant
     this.steps = 0
     this.warned = new Set()
     this.plans = [] // things to do a little later, in fight time
-    this.fight = new Fight({ species, variant, form, level, anchor, seed, fresh, tries, spell, first, room, pet: pet && strength(pet) })
+    this.fight = new Fight({ species, variant, form, level, anchor, seed, fresh, tries, spell, cut, first, room, pet: pet && strength(pet) })
     this.gather = null // how far the lance has come while the finger is down
     setThroat(this.fight.kind.throat)
     this.name = calledIn({ species, variant, form })
@@ -170,7 +170,8 @@ export class FightMode {
     if (!body.steady) return
     if (this.loosed) return this.release()
     const before = this.gather
-    if (fight.energy >= SPELLS.lance.cost || fight.boundless) this.gather = Math.min(1, before + dt / LANCE.gather)
+    if (fight.brim) this.gather = 1
+    else if (fight.energy >= SPELLS.lance.cost || fight.boundless) this.gather = Math.min(1, before + dt / LANCE.gather)
     if (before < 1 && this.gather >= 1) { play('gathered'); navigator.vibrate?.(30) }
     game.hud.hold(this.gather)
     game.effects.glimpse(fight.coreOpen ? this.beast.partAt(fight.chest, game.stage.world) : null, this.gather, this.beast.glowColour)
@@ -236,7 +237,7 @@ export class FightMode {
       case 'stagger': effects.calmRings(); play('pain', here); if (this.fell) this.fell = false; else if (e.length >= RULES.stagger && !foe.data.toss) hud.call('비틀거린다', `${fight.kind.weak}을 노려요`, 'good'); break
       case 'hurt': hud.hurt(); play('hurt'); navigator.vibrate?.(120); if (e.hearts === 1) hud.call('조심해요', '하트가 하나 남았어요', 'warn'); break
       case 'dodge':
-        if (e.perfect) { play('perfect'); hud.call('아슬아슬!', '다음 세 발이 강해요', 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
+        if (e.perfect) { play('perfect'); hud.call('아슬아슬!', fight.brim ? '다음 창 세 번은 바로 나가요' : '다음 세 발이 강해요', 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
         break
       case 'empty': play('empty'); break
       case 'knot': play('knot', { ...e.snare, y: 0 }); break

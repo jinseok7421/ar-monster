@@ -14,6 +14,35 @@ export const owned = (save) => Object.keys(SPELLS).filter((id) => id === 'spark'
 export const held = (save) => (owned(save).includes(save.spell) ? save.spell : 'spark')
 export const known = (spell) => (Object.hasOwn(SPELLS, spell) ? spell : 'spark')
 
+// Whoever has won a few times with a rune may carve it, in one of two ways, and carve it anew before every fight.
+// Each hands something on to the pet or takes something from it: `goes` names the tricks and ways of growing it plays into.
+export const CUTS = {
+  spark: {
+    chain: { name: '잇는 불씨', text: '빗맞히지 않고 이어서 맞히면 다섯 발째마다 강한 마법탄이 나가요.', goes: ['rhythm', 'opening'] },
+    call: { name: '부르는 불씨', text: '약점을 맞힐 때마다 펫이 더 빨리 물어요.', goes: ['tear', 'heat', 'spark'] },
+  },
+  lance: {
+    brand: { name: '낙인 창', text: '창이 약점에 꽂히면 펫이 그 자리를 바로 세게 물어요.', goes: ['heat', 'tear', 'spark'] },
+    breath: { name: '찰나의 창', text: '아슬아슬하게 피하면 다음 창 세 번은 모으지 않아도 다 모여 있고, 마력도 안 들어요.', goes: ['chase', 'rhythm'] },
+  },
+  burst: {
+    kindle: { name: '번지는 불꽃', text: '가까이서 세 갈래 넘게 맞히면 불이 붙어요. 이어서 맞히면 계속 타요.', goes: ['ember', 'spark'] },
+    shove: { name: '밀치는 불꽃', text: '가까이서 세 갈래 넘게 맞힐 때마다 상대가 휘청거려요. 이어서 맞히면 비틀거려요.', goes: ['opening', 'thorn'] },
+  },
+  snare: {
+    draw: { name: '끌려가는 덫', text: '펫이 기술을 쓰면 놓아 둔 덫 하나가 몬스터에게 미끄러져 가서 더 세게 터져요.', goes: ['chase', 'rhythm'] },
+    tie: { name: '되감는 덫', text: '덫이 터지면 마력이 돌아오고 다음 다섯 발이 강해져요.', goes: ['rhythm', 'opening'] },
+  },
+}
+export const CUT = { wins: 3, chain: 5, call: 1.2, brand: 1.4, breath: 3, close: 0.45, rays: 3, kindle: 0.7, shove: 34, draw: 5, pulled: 1.7, back: 4, strong: 5 }
+export const skilled = (save, id) => save.won?.[id] ?? (id === 'spark' && !save.won ? save.wins : 0) // victories with this rune
+export const carvable = (save, id) => owned(save).includes(id) && skilled(save, id) >= CUT.wins
+export const cutOf = (save, id = held(save)) => (carvable(save, id) && Object.hasOwn(CUTS[id], save.cut?.[id]) ? save.cut[id] : null)
+export const called = (save, id = held(save)) => { const cut = cutOf(save, id); return cut ? CUTS[id][cut].name : SPELLS[id].name }
+export const wonWith = (save, id) => ({ ...(save.won || { spark: save.wins }), [id]: skilled(save, id) + 1 }) // before the victory itself is counted
+export const uncarved = (save) => Object.keys(SPELLS).find((id) => carvable(save, id) && !save.seen[`cut-${id}`]) || null // the player has not been told yet
+export const suits = (id, cut, pet) => (pet ? CUTS[id][cut].goes.filter((g) => pet.tricks?.includes(g) || pet.form === g) : [])
+
 export const LANCE = { gather: 1.15, core: 14, body: 7, plate: 12, tap: 0.6 } // seconds to gather; what a full one does; a short tap against a spark
 export const BURST = { count: 5, spread: 0.085, near: 0.95, far: 1.9, close: 0.72, away: 0.16 } // each of them against a spark, up close and far away
 export const SNARE = { cost: 2, most: 3, arms: 0.3, reach: 0.45, far: 3.4, damage: 24, poise: 38, lasts: 14, direct: 0.9 }

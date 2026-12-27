@@ -18,7 +18,7 @@ import { RoomLight } from './view/light.js'
 import { paint, putAway } from './view/portrait.js'
 import { forPages } from './view/runes.js'
 import { browserName, outOfKakao, place } from './where.js'
-import { due, GIVEN, held, owned, SPELLS } from './game/spells.js'
+import { called, carvable, CUT, cutOf, CUTS, due, GIVEN, held, owned, skilled, SPELLS, suits, uncarved, wonWith } from './game/spells.js'
 
 forPages(document.documentElement.style)
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
@@ -161,12 +161,21 @@ const game = {
   pause() {
     if (this.state !== 'fight' || !this.mode?.fight || this.mode.fight.result || this.paused) return
     this.paused = true
+    this.hold = 0
     this.mode.drop()
     this.body.rest()
     this.resting()
   },
+  // Everything still stands for a moment, so that the player can find the monster and see what it was about to do.
+  goOn() {
+    if (this.hold > 0) return
+    if (this.state !== 'fight' || this.mode?.fight?.result) return this.body.wake()
+    this.hold = 1.6
+    this.body.holding = true
+    this.hud.call('준비!', '곧 이어져요', 'good', 1.6)
+  },
   resting() {
-    const go = () => { this.paused = false; wakeSound(); this.hud.sheet(null); this.body.wake() }
+    const go = () => { this.paused = false; wakeSound(); this.hud.sheet(null); this.goOn() }
     this.hud.sheet({ title: '잠깐 멈췄어요', big: '멈춘 동안에는 몬스터도 멈춰 있어요. 다시 설 자리에 서서 이어 하세요.',
       buttons: [{ text: '이어 하기', id: 'goon', do: go }, { text: '설정', id: 'set', plain: true, do: () => this.setting(() => this.resting()) },
         { text: '싸움 그만두기', id: 'quit', quiet: true, do: () => { this.paused = false; this.setMode(null); if (this.pet) this.after(); else this.find() } }] })
@@ -198,7 +207,7 @@ const game = {
           const found = unpack(area.value)
           if (!found) return this.bringBack(true)
           const names = (list) => list.map((p) => p.name).join(', ') || '없음'
-          const take = () => { found.set = this.save.set; this.save = found; this.keep(); this.home() }
+          const take = () => { for (const k of ['set', 'light', 'last']) if (this.save[k] !== undefined) found[k] = this.save[k]; this.save = found; this.keep(); this.home() }
           if (!this.save.pets.length) return take()
           this.hud.sheet({ solid: true, title: '지금 것과 바꿀까요?', big: '지금 폰에 있는 펫과 단계는 사라지고, 불러온 것으로 바뀌어요.',
             facts: [['지금 펫', names(this.save.pets)], ['지금 단계', `${this.save.level}단계`], ['불러올 펫', names(found.pets)], ['불러올 단계', `${found.level}단계`]],
@@ -342,6 +351,8 @@ const game = {
     this.state = 'find'
     this.spot = null
     this.finding = 0
+    this.hold = 0
+    this.cramped = 0
     this.body.wake()
     this.hud.sheet(null)
     this.hud.buttons([])
@@ -366,6 +377,11 @@ const game = {
     const p = stage.floorAhead(body), near = this.set.room === 'small' ? 1 : 1.4
     const ok = p && p.distance > near && p.distance < 3.2
     this.spot = ok ? p : null
+    // Whoever keeps pointing at the floor right before their feet may have no more of it.
+    if (this.purpose === 'fight' && this.set.room === 'wide' && this.cramped < 99 && p && p.distance <= near && p.distance > 0.8 && (this.cramped += dt) > 3) {
+      this.cramped = 99
+      hud.buttons([{ text: '방이 좁아요', id: 'cramped', do: () => { this.save.set = { ...this.set, room: 'small' }; this.keep(); this.obey(); hud.buttons([]); play('knot') } }])
+    }
     if (!p || p.distance >= 3.2) hud.guide('바닥을 비춰 주세요', this.set.room === 'small' ? '한 걸음 반쯤 앞이 좋아요' : '두 걸음쯤 앞이 좋아요')
     else if (!ok) hud.guide('조금 더 멀리 비춰 주세요', this.purpose === 'care' ? '펫이 나올 자리예요' : '몬스터가 나올 자리예요')
     else { hud.guide('여기에 부르려면 화면을 누르세요', '주변에 부딪힐 것이 없는지 보세요'); effects.gate(p, { size: 0.55, strength: 0.7, hold: 0.25 }) }
@@ -375,7 +391,11 @@ const game = {
     if (!this.spot) return
     const { save, ready, pet, effects } = this
     this.ready = null
+    // Long fins need room: a creature of the air comes out a little further on, over whatever stands there.
+    const care = this.purpose === 'care', air = SPECIES[care ? pet.species : this.nextOne().species].floats ? (care ? 1.3 : 1.75) - this.spot.distance : 0
+    if (air > 0) { const k = 1 + air / Math.max(0.3, Math.hypot(this.spot.x - this.body.x, this.spot.z - this.body.z)); this.spot = { ...this.spot, x: this.body.x + (this.spot.x - this.body.x) * k, z: this.body.z + (this.spot.z - this.body.z) * k } }
     this.hud.guide('')
+    this.hud.buttons([])
     if (this.purpose === 'care') {
       this.state = 'care'
       effects.gate(this.spot, { colour: ready.petBeast.glowColour, size: 0.8, hold: 1.8 })
@@ -386,7 +406,7 @@ const game = {
     this.state = 'fight'
     save.fights++
     store(save)
-    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet, ...this.nextOne(), ready, ...this.mercy(), spell: held(save), first: save.fights === 1 && !save.wins, room: this.set.room }))
+    this.setMode(() => new FightMode(this, { anchor: this.spot, level: save.level, pet, ...this.nextOne(), ready, ...this.mercy(), spell: held(save), cut: cutOf(save), first: save.fights === 1 && !save.wins, room: this.set.room }))
     const spell = held(save)
     if (spell !== 'spark' && !save.seen[`used-${spell}`]) { save.seen[`used-${spell}`] = true; store(save); this.hud.call(SPELLS[spell].name, SPELLS[spell].how, 'power', 2.6) }
     if (pet) { pet.mood = 0; store(save) } // the good mood goes into this fight
@@ -409,6 +429,7 @@ const game = {
         buttons: [{ text: '다시 싸우기', id: 'again', do: () => this.find() }, ...this.runeButton(() => this.find())] })
       return
     }
+    save.won = wonWith(save, fight.spell)
     save.wins++
     save.tries = 0
     save.met[fight.species] = true
@@ -513,17 +534,30 @@ const game = {
   },
 
   // ---- the runes in the player's hand -----------------------------------------------
-  runeButton(back) { return owned(this.save).length > 1 ? [{ text: `룬: ${SPELLS[held(this.save)].name}`, id: 'rune', quiet: true, do: () => this.runes(back) }] : [] },
+  runeButton(back) { return owned(this.save).length > 1 || carvable(this.save, 'spark') ? [{ text: `룬: ${called(this.save)}`, id: 'rune', quiet: true, do: () => this.runes(back) }] : [] },
   runes(back) {
     const { save } = this, now = held(save), mine = owned(save)
     this.hud.sheet({ solid: !this.stage, title: '어떤 룬을 들까요?', big: '싸우기 전에 언제든 바꿀 수 있어요. 상대와 펫에 따라 잘 맞는 룬이 달라요.',
-      cards: mine.map((id) => ({ id: `rune-${id}`, title: SPELLS[id].name + (id === now ? ' · 지금 들고 있어요' : ''), text: `${SPELLS[id].how}. ${SPELLS[id].text}`, do: () => { save.spell = id; this.keep(); play('knot'); back() } })),
-      text: mine.length < Object.keys(SPELLS).length ? '처음 만나는 종류의 몬스터를 이기면 새 룬을 얻어요.' : undefined,
+      cards: mine.map((id) => ({ id: `rune-${id}`, title: called(save, id) + (id === now ? ' · 지금 들고 있어요' : ''), text: `${SPELLS[id].how}. ${cutOf(save, id) ? CUTS[id][cutOf(save, id)].text : SPELLS[id].text}`,
+        do: () => { save.spell = id; this.keep(); play('knot'); if (carvable(save, id)) this.carve(id, back); else back() } })),
+      text: [mine.length < Object.keys(SPELLS).length ? '처음 만나는 종류의 몬스터를 이기면 새 룬을 얻어요.' : '', mine.some((id) => !carvable(save, id)) ? `한 룬으로 ${CUT.wins}번 이기면 그 룬에 새김을 넣을 수 있어요.` : ''].filter(Boolean).join(' ') || undefined,
       buttons: [{ text: '그대로 두기', id: 'back', plain: true, do: back }] })
+  },
+  // Two ways to carve a rune. Which one is worth more depends on what the pet has learned, so that is said.
+  carve(id, back, fresh = false) {
+    const { save, pet } = this, now = cutOf(save, id)
+    this.hud.sheet({ solid: !this.stage, title: fresh ? `${SPELLS[id].name}에 새김을 넣을 수 있어요` : '어떤 새김을 넣을까요?', big: fresh ? `${withEnd(SPELLS[id].name, '으로', '로')} ${CUT.wins}번 이겼어요. 하나를 고르세요. 싸우기 전에 언제든 바꿀 수 있어요.` : '싸우기 전에 언제든 바꿀 수 있어요.',
+      cards: Object.entries(CUTS[id]).map(([cut, c]) => {
+        const good = suits(id, cut, pet).map((g) => (TRICKS[g] ? TRICKS[g].name : formOf(pet).name))
+        return { id: `cut-${cut}`, title: c.name + (cut === now ? ' · 지금 이거예요' : ''), text: c.text + (good.length ? ` ${pet.name}의 '${good.join("', '")}'${good.length > 1 || (good[0].charCodeAt(good[0].length - 1) - 44032) % 28 ? '과' : '와'} 잘 맞아요.` : ''), do: () => { save.cut = { ...save.cut, [id]: cut }; save.spell = id; this.keep(); play('knot'); back() } }
+      }),
+      buttons: [{ text: now || !fresh ? '그대로 두기' : '나중에 고르기', id: 'uncut', plain: true, do: back }] })
   },
   // Handed over once, after the first victory over a kind.
   handOver(next) {
     const { save } = this, id = due(save)
+    const cut = !id && uncarved(save)
+    if (cut) { save.seen[`cut-${cut}`] = true; this.keep(); play('bond'); return this.carve(cut, next, true) }
     if (!id) return next()
     save.seen[`rune-${id}`] = true
     this.keep()
@@ -554,7 +588,8 @@ const game = {
     listen(body, d)
     hud.update(dt)
     if (this.waiting && dt > 0) { this.waiting = false; hud.waiting(false) } // the camera is back
-    hud.lost(!this.paused && (body.away || body.resting) && ['fight', 'bond', 'care'].includes(this.state), body.resting && !body.away)
+    if (this.hold > 0 && !body.away && (this.hold -= dt) <= 0) body.wake()
+    hud.lost(!this.paused && (body.away || (body.resting && !(this.hold > 0))) && ['fight', 'bond', 'care'].includes(this.state), body.resting && !body.away)
     if (this.scene) {
       const { at, next } = this.scene
       hud.arrow(stage.onScreen(at, 0.4))
@@ -568,7 +603,7 @@ const game = {
   // One of the two pet buttons. A touch while everything rests only wakes the game.
   skill(name) {
     wakeSound()
-    if (this.body.resting) return this.body.wake()
+    if (this.body.resting) return this.goOn()
     if (!this.body.steady || !this.mode?.fight) return
     if (!this.mode.fight[name]()) return play('empty')
     this.save.seen[name === 'petSlam' ? 'used-slam' : 'used-taunt'] = true
@@ -576,7 +611,7 @@ const game = {
 
   tap(e) {
     wakeSound()
-    if (this.body.resting) { this.body.wake(); if (this.state !== 'find') return }
+    if (this.body.resting) { this.goOn(); if (this.state !== 'find') return }
     if (this.state === 'find') { if (this.finding > 0.4) this.summon() } // not with the second half of a double tap
     else if (this.state === 'fight' || this.state === 'care') this.mode?.tap(e)
   },
@@ -587,6 +622,8 @@ game.save.pets.forEach(normal)
 game.obey()
 // Fetched while the first page is read, so that the tap leads straight into the room.
 game.loading = Promise.all([loadSurfaces(), ...Object.keys(SPECIES).map(async (s) => { game.models[s] = await loadModel(s) })])
+// Safari opens its magnifier on a tap followed by a hold, which is how the lance is thrown. Only this stops it.
+for (const touch of ['touchstart', 'touchend']) document.getElementById('view').addEventListener(touch, (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })
 document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) { if (e.isPrimary || game.finger == null) game.finger = e.pointerId; game.tap(e) } })
 for (const end of ['pointerup', 'pointercancel']) document.getElementById('view').addEventListener(end, (e) => { if (e.pointerId !== game.finger) return; game.finger = null; if (end === 'pointerup') game.mode?.release?.(); else game.mode?.drop?.() })
 document.getElementById('pause').addEventListener('click', () => game.pause())
@@ -596,7 +633,7 @@ document.addEventListener('visibilitychange', () => {
   game.back = true
   if (document.hidden || !game.stage || game.state === 'failed') { if (!document.hidden) wakeSound(); return }
   wakeSound()
-  if (['fight', 'bond', 'care'].includes(game.state)) game.body.rest()
+  if (['fight', 'bond', 'care'].includes(game.state)) { game.hold = 0; game.body.rest() }
   // The camera may need a while to come back, or never does. The first new picture takes the note away again.
   const { frames } = game.stats
   clearTimeout(game.waking)

@@ -1,7 +1,7 @@
 // What is kept between visits, on this phone only.
 import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
 import { normal } from './game/tricks.js'
-import { known } from './game/spells.js'
+import { CUTS, known, SPELLS } from './game/spells.js'
 
 const KEY = 'ar-monster', MARK = 'ARM1.'
 const fresh = () => ({ version: 2, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
@@ -41,12 +41,15 @@ export function unpack(text) {
   } catch { return null }
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.pets)) return null
   const whole = (v, low, high) => Math.min(high, Math.max(low, Math.floor(Number(v)) || low))
-  const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 40).map((k) => [k, true]))
+  const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 99).map((k) => [k, true]))
   const pets = raw.pets.slice(0, 200).filter((p) => p && Object.hasOwn(SPECIES, p.species) && SPECIES[p.species].variants[p.variant]).map((p) => normal({
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
     met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [],
   }))
   const one = {}
+  const each = (o, f) => Object.fromEntries(Object.keys(SPELLS).filter((id) => Object.hasOwn(Object(o), id)).map((id) => [id, f(o[id], id)]).filter(([, v]) => v !== null))
+  if (raw.won && typeof raw.won === 'object') one.won = each(raw.won, (v) => whole(v, 0, 1e6))
+  if (raw.cut && typeof raw.cut === 'object') one.cut = each(raw.cut, (v, id) => (typeof v === 'string' && Object.hasOwn(CUTS[id], v) ? v : null))
   if (raw.next !== undefined && Number.isInteger(raw.next) && raw.next >= 0) { one.next = raw.next; if (typeof raw.wild === 'string') one.wild = raw.wild }
   const save = upgrade({ ...fresh(), version: raw.version >= 2 ? 2 : 1, ...one, pets, active: whole(raw.active, 0, Math.max(0, pets.length - 1)), level: whole(raw.level, 1, 999), failed: whole(raw.failed, 0, 50),
     fights: whole(raw.fights, 0, 1e6), wins: whole(raw.wins, 0, 1e6), tries: whole(raw.tries, 0, 50), spell: known(raw.spell),

@@ -253,7 +253,8 @@ export class Effects {
         sign.material.color.setHex(0x7dffb0); sign.position.x = s.x; sign.position.z = s.z; sign.visible = true; beam.position.set(s.x, 0, s.z); this.group.add(beam)
         knots.set(s, v = { sign, beam })
       }
-      v.sign.rotation.z += dt * 0.8; v.sign.scale.setScalar(Math.min(1, 0.3 + s.t * 2.5)); v.sign.material.opacity = Math.min(0.85, s.t * 2.5)
+      if (s.drawn) { v.sign.position.x = v.beam.position.x = s.x; v.sign.position.z = v.beam.position.z = s.z }
+      v.sign.rotation.z += dt * (s.drawn ? 9 : 0.8); v.sign.scale.setScalar(Math.min(1, 0.3 + s.t * 2.5)); v.sign.material.opacity = Math.min(0.85, s.t * 2.5)
       v.beam.material.opacity = Math.min(0.5, s.t) * (0.8 + 0.2 * Math.sin(s.t * 5)); v.beam.rotation.y += dt * 0.7
     }
     for (const [s, v] of knots) if (!list.includes(s)) { for (const m of [v.sign, v.beam]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose() } knots.delete(s) }

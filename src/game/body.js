@@ -24,17 +24,19 @@ export class Body {
     this.jumps = 0
     this.bump = 0 // metres the engine has jumped up or down so far
     this.lost = 0
-    this.breaks = 0 // times the fight has been held up for longer; it goes easy on the player afterwards
+    this.breaks = 0 // times the phone lost its place for longer; the fight goes easy on the player afterwards
     this.before = null // where the player was when the place became unsure
     this.raw = null
     this.badFor = 0
     this.goodFor = 0
     this.resting = false
+    this.holding = false // about to go on: the fight still stands, but the player already moves in the room
   }
 
   // The player left the page and is back: hold everything until they say so.
-  rest() { if (!this.resting) this.breaks++; this.resting = true; this.steady = false; this.goodFor = 0; this.trail.length = 0 }
-  wake() { this.resting = false }
+  // No shelter for this: whoever goes on gets time to look first (see goOn in main.js).
+  rest() { this.resting = true; this.holding = false; this.steady = false; this.goodFor = 0; this.trail.length = 0 }
+  wake() { this.resting = this.holding = false }
 
   update(dt, raw, tracked) {
     const now = { x: raw.x, y: raw.y, z: raw.z }
@@ -44,10 +46,10 @@ export class Body {
       this.badFor += dt
       this.goodFor = 0
       this.steady = false
-      if (this.badFor > 0.35 && !this.away) { this.away = true; this.lost++; this.breaks++ }
+      if (this.badFor > 0.35 && !this.away) { this.away = true; this.lost++; if (!this.resting) this.breaks++ }
     } else {
       this.goodFor += dt
-      if (!this.resting && this.goodFor > (this.away ? 0.4 : 0.1)) { this.steady = true; this.away = false }
+      if (this.goodFor > (this.away ? 0.4 : 0.1)) { this.away = false; this.steady = !this.resting }
     }
     if (this.raw) {
       const dx = now.x - this.raw.x, dy = now.y - this.raw.y, dz = now.z - this.raw.z
@@ -55,10 +57,11 @@ export class Body {
       // Some engines hold the picture still while they are unsure and then show the whole step at once.
       const jump = moved > SMALLEST_JUMP && moved / Math.max(dt + this.badFor, 1 / 120) > FASTEST
       // While the place is unknown for longer the room follows the phone, so nothing slides past the player.
-      if (jump || this.away || this.resting) this.shiftBy(dx, dz)
+      const idle = this.resting && !this.holding
+      if (jump || this.away || idle) this.shiftBy(dx, dz)
       // Height is left alone (the engine keeps the floor at 0), but a jump up or down is no crouch. Going down while the
       // place is unsure is one: whoever crouches must not be struck because the phone lost its place on the way.
-      if (jump || this.resting) this.raise(dy)
+      if (jump || idle) this.raise(dy)
       if (jump) this.jumps++
     }
     this.raw = now
@@ -74,9 +77,10 @@ export class Body {
 
     // Standing height follows a rise quickly and a drop slowly, so a crouch stands out.
     const rate = this.y > this.stand ? 5 : 0.12
-    this.stand += (this.y - this.stand) * clamp(rate * dt, 0, 1)
+    const still = this.resting && !this.holding // a break must not turn a crouch into standing
+    if (!still) this.stand += (this.y - this.stand) * clamp(rate * dt, 0, 1)
     this.duck = Math.max(0, this.stand - this.y)
-    this.usual += (this.y - this.usual) * clamp(0.45 * dt, 0, 1)
+    if (!still) this.usual += (this.y - this.usual) * clamp(0.45 * dt, 0, 1)
     this.measurePace(dt)
   }
 
