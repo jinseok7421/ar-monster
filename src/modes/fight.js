@@ -144,6 +144,7 @@ export class FightMode {
   coach() {
     const { fight } = this, { seen, wins } = this.game.save, { stats, foe, kind } = fight
     if (wins > 0 || foe.act === 'appear' || foe.act === 'stagger') return null
+    if (WARN[foe.act] && foe.phase !== 'open') return null // now there is only one thing to think of
     if (!seen.aim) { if (stats.core + stats.plate + stats.body < 3) return ['화면을 눌러 쏴요', '가운데 원을 몬스터에 맞추고']; seen.aim = true }
     if (stats.core > 0) seen.core = true
     if (!seen.core && foe.act === 'circle') return [`${withEnd(kind.weak, '을', '를')} 노려요`, '돌진을 피하면 등을 보여요']

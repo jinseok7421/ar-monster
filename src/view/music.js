@@ -30,7 +30,8 @@ export class Music {
   // Plays on up to a little ahead of now. Called with every picture; when that ends, so does the music.
   update(mood, loud = 1, now = this.ctx.currentTime, ahead = 0.25) {
     const m = MOODS[mood], { at } = this
-    this.bus.gain.setTargetAtTime(m ? m.gain * loud : 0, now, 0.6)
+    const gain = m ? m.gain * loud : 0
+    if (gain !== this.gain) this.bus.gain.setTargetAtTime(this.gain = gain, now, 0.6)
     if (!m || !loud) return
     for (const k in at) if (at[k] < now - 1) at[k] = now + 0.1 // after a break it starts anew instead of catching up
     while (at.tone < now + ahead) { this.tone(at.tone, m); at.tone += 5.68 }

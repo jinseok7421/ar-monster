@@ -1,6 +1,7 @@
 // The sky a gatekeeper brings along: clouds that close around the room, and a great circle that rises behind it.
 // The floor and all that stands on it nearby stay as clear as the camera shows them, as the player walks there.
 import * as THREE from 'three'
+import { mayFlash } from './flash.js'
 import { circle } from './runes.js'
 
 const LOOKS = {
@@ -88,7 +89,7 @@ export class Heaven {
   }
 
   flash(strong, way = Math.random()) {
-    if (!this.dome || !this.want) return
+    if (!this.dome || !this.want || !mayFlash()) return
     const u = this.dome.material.uniforms
     if (this.calm) strong *= 0.35 // for eyes that do not bear flashes
     if (strong > u.flash.value) { u.flash.value = strong; u.from.value = way }

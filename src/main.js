@@ -169,7 +169,7 @@ const game = {
     const had = colours({ ...this.save, seen: this.save.seen }).length, before = Object.values(COLOURS).filter((c) => c.from <= reached(this.save).length - fresh.length).length
     told(this.save, fresh)
     this.keep()
-    return `새 발자취: ${fresh.map((t) => t.name).join(', ')}.${had > before ? ' 새 마법탄 빛깔도 얻었어요. 첫 화면의 발자취에서 고르세요.' : ''}`
+    return `새 발자취${fresh.length > 3 ? ` ${fresh.length}개를 남겼어요` : `: ${fresh.map((t) => t.name).join(', ')}`}.${had > before ? ' 새 마법탄 빛깔도 얻었어요. 첫 화면의 발자취에서 고르세요.' : ''}`
   },
   steps() {
     const { save } = this, all = trail(save), mine = reached(save).length, may = colours(save), now = Object.keys(COLOURS).find((id) => COLOURS[id] === colour(save)), next = Object.values(COLOURS).find((c) => c.from > mine)

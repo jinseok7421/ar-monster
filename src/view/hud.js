@@ -1,4 +1,6 @@
 // Everything flat on the screen.
+import { mayFlash } from './flash.js'
+
 const $ = (id) => document.getElementById(id)
 
 export class Hud {
@@ -148,8 +150,8 @@ export class Hud {
   tilt(right) { const t = $('tilt'); t.hidden = right === null; t.classList.toggle('safe', !!right) }
   // The burst of light: blinding to whoever looked, a glint to the others.
   // calm: for eyes that do not bear flashes it comes up slowly and stays a pale veil.
-  white(strength) { const w = $('white'); if (this.calm) { w.style.transition = 'opacity .35s'; w.style.opacity = strength * 0.4; clearTimeout(this.whiteTimer); this.whiteTimer = setTimeout(() => { w.style.transition = 'opacity .9s'; w.style.opacity = 0 }, 380); return } w.style.transition = 'none'; w.style.opacity = strength; requestAnimationFrame(() => requestAnimationFrame(() => { w.style.transition = `opacity ${0.4 + strength}s`; w.style.opacity = 0 })) }
-  hurt() { const v = $('veil'); v.classList.add('now'); requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove('now'))) }
+  white(strength) { if (!mayFlash()) return; const w = $('white'); if (this.calm) { w.style.transition = 'opacity .35s'; w.style.opacity = strength * 0.4; clearTimeout(this.whiteTimer); this.whiteTimer = setTimeout(() => { w.style.transition = 'opacity .9s'; w.style.opacity = 0 }, 380); return } w.style.transition = 'none'; w.style.opacity = strength; requestAnimationFrame(() => requestAnimationFrame(() => { w.style.transition = `opacity ${0.4 + strength}s`; w.style.opacity = 0 })) }
+  hurt() { if (!mayFlash()) return; const v = $('veil'); v.classList.add('now'); requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove('now'))) }
 
   // Points towards something out of view. at: result of Stage.onScreen
   arrow(at, danger = false) {
