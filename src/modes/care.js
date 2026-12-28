@@ -128,9 +128,10 @@ export class CareMode {
     effects.burst({ x: at.x, y: this.middle + 0.15, z: at.z }, { count: 16, colour: 0xffb04d, speed: 0.7, size: 0.045, life: 0.9, fall: -0.3 })
     if (this.joys.has(kind)) return
     this.joys.add(kind)
+    if (pet.mood === 2) count(this.game.save, 'care') // only when it gets there, not when it is there already
     pet.mood = Math.min(3, (pet.mood || 0) + 1)
     this.game.keep()
-    if (pet.mood >= 3) { count(this.game.save, 'care'); hud.call('기분이 최고예요', '다음 싸움은 기술이 준비된 채로 시작해요', 'good', 2.4); play('bond') }
+    if (pet.mood >= 3) { hud.call('기분이 최고예요', '다음 싸움은 기술이 준비된 채로 시작해요', 'good', 2.4); play('bond') }
     else { hud.mark(JOYS.length - pet.mood > 0 ? `기분 ${pet.mood} / 3` : '', '#ffb04d'); play('chirp', { ...at, y: 0.3 }) }
   }
 

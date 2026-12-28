@@ -73,7 +73,7 @@ export class Hud {
   // ---- words on the screen -------------------------------------------------
   // mute: a vow of the deep gates. Nobody says what to do; the signs in the room are still there.
   call(text, sub = '', tone = '', seconds = 1.1) {
-    if (this.mute && tone === 'warn') return
+    if (this.mute) { if (tone === 'warn' || tone === 'read') return; sub = tone.includes('told') ? sub : '' }
     const c = $('call')
     c.className = 'on ' + tone
     c.firstElementChild.textContent = text
@@ -91,7 +91,7 @@ export class Hud {
       return p
     })))
   }
-  mark(text, colour = '#fff') { const m = $('mark'); m.textContent = text; m.style.color = colour; m.classList.add('on'); this.markTimer = 0.5 }
+  mark(text, colour = '#fff') { if (this.mute && text === '지금!') return; const m = $('mark'); m.textContent = text; m.style.color = colour; m.classList.add('on'); this.markTimer = 0.5 }
   guide(title, text = '') {
     if (this.mute) title = text = ''
     if (this.guided === title + text) return

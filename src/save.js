@@ -1,7 +1,7 @@
 // What is kept between visits, on this phone only.
 import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
 import { normal, TRICKS } from './game/tricks.js'
-import { sound } from './game/deep.js'
+import { mend, sound } from './game/deep.js'
 import { COLOURS, TALLY } from './game/trail.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
 import { APP, keep, kept as filed } from './app.js'
@@ -10,7 +10,7 @@ const KEY = 'ar-monster', MARK = 'ARM1.'
 const fresh = () => ({ version: 2, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
 
 export function load() {
-  try { const kept = JSON.parse((APP ? filed : localStorage.getItem(KEY)) || 'null'); if (kept?.run && !sound(kept.run)) delete kept.run; return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
+  try { const kept = JSON.parse((APP ? filed : localStorage.getItem(KEY)) || 'null'); if (kept?.run && !sound(kept.run)) delete kept.run; if (kept?.run) mend(kept.run); return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
 }
 const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
 // Version 1 knew two kinds, and the order in which they come has changed. Whoever was already past the place
@@ -31,7 +31,7 @@ export function store(save) { if (APP) return keep(JSON.stringify(save)); try { 
 // Safari may delete what a page keeps when it is not opened for a week, and a copy on the home
 // screen starts with nothing. So the pets can be written out as text and read back in.
 export function pack(save) {
-  const { last, light, set, run, safe, day, ...rest } = save // these are about this phone, not about the pets
+  const { last, light, set, run, safe, ...rest } = save // these are about this phone, not about the pets
   const bytes = new TextEncoder().encode(JSON.stringify(rest))
   return MARK + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
@@ -63,6 +63,7 @@ export function unpack(text) {
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
   if (raw.ends > 0) one.ends = whole(raw.ends, 0, 9999)
   if (raw.vowed > 0) one.vowed = whole(raw.vowed, 0, 99)
+  if (/^\d{4}-\d\d-\d\d$/.test(raw.day?.of)) one.day = { of: raw.day.of, best: whole(raw.day.best, 0, 999) }
   if (typeof raw.colour === 'string' && Object.hasOwn(COLOURS, raw.colour)) one.colour = raw.colour
   if (raw.tally && typeof raw.tally === 'object') one.tally = Object.fromEntries(TALLY.filter((k) => raw.tally[k] > 0).map((k) => [k, whole(raw.tally[k], 0, 1e6)]))
   const each = (o, f) => Object.fromEntries(Object.keys(SPELLS).filter((id) => Object.hasOwn(Object(o), id)).map((id) => [id, f(o[id], id)]).filter(([, v]) => v !== null))

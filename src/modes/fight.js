@@ -37,14 +37,14 @@ const READ = {
 const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
-  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, shadow = false, rush = 1, seed = (Math.random() * 1e9) | 0 }) {
+  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, shadow = false, rush = 1, ease = 1, seed = (Math.random() * 1e9) | 0 }) {
     this.game = game
     this.over = 0
     this.variant = variant
     this.steps = 0
     this.warned = new Set()
     this.plans = [] // things to do a little later, in fight time
-    this.fight = new Fight({ species, variant, form, level, anchor, seed, fresh, tries, spell, cut, first, room, rush, ...(deep && { power: deep.power, rush: deep.rush * rush, gifts: deep.gifts, hearts: deep.hearts, bite: deep.bite, dry: deep.dry, keen: deep.keen, knows: shadow ? deep.knows : null }), pet: pet && strength(pet) })
+    this.fight = new Fight({ species, variant, form, level, anchor, seed, fresh, tries, spell, cut, first, room, ease, rush: rush * ease, ...(deep && { power: deep.power, rush: deep.rush * rush * ease, gifts: deep.gifts, hearts: deep.hearts, bite: deep.bite, dry: deep.dry, keen: deep.keen, knows: shadow ? deep.knows : null }), pet: pet && strength(pet) })
     this.gather = null // how far the lance has come while the finger is down
     setThroat(this.fight.kind.throat)
     this.name = shadow ? `${pet ? pet.name : shadow}의 그림자` : calledIn({ species, variant, form })
@@ -265,7 +265,7 @@ export class FightMode {
         break
       }
       case 'stagger': effects.calmRings(); play('pain', here); if (this.fell) this.fell = false; else if (e.length >= RULES.stagger && !foe.data.toss && !this.cutOff) hud.call('비틀거린다', `${fight.kind.weak}을 노려요`, 'good'); break
-      case 'hurt': game.bleed(); hud.hurt(); play('hurt'); buzz(120); if (e.hearts === 1) hud.call('조심해요', '하트가 하나 남았어요', 'warn'); break
+      case 'hurt': game.bleed(); hud.hurt(); play('hurt'); buzz(120); if (e.hearts > 0 && e.hearts <= fight.bite) hud.call('조심해요', e.hearts === 1 ? '하트가 하나 남았어요' : '한 번 더 맞으면 쓰러져요', 'warn told'); break
       case 'dodge':
         if (e.perfect) { play('perfect'); hud.call('아슬아슬!', fight.brim ? '다음 창 세 번은 바로 나가요' : `다음 ${fight.focus > 3 ? '다섯' : '세'} 발이 강해요`, 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
         break
@@ -328,7 +328,7 @@ export class FightMode {
       case 'won': effects.calmRings(); effects.heaven.close()
         for (const p of Object.keys(this.beast.plates)) effects.throwPieces(this.beast.breakPlate(p), foe) // the rest of the armour crumbles
         play('crack', here); play('roar', here); play('whimper', here); effects.dust(here, 26); hud.guide(''); hud.call('이겼다', '', 'good', 1.8); break
-      case 'lost': effects.calmRings(); effects.heaven.close(); play('lost'); hud.guide(''); hud.call('쓰러졌다', '', 'warn', 1.4); break
+      case 'lost': effects.calmRings(); effects.heaven.close(); play('lost'); hud.guide(''); hud.call('쓰러졌다', '', 'warn told', 1.4); break
     }
   }
 

@@ -4,7 +4,7 @@ import { collection } from './collection.js'
 import { owned } from './spells.js'
 import { SPECIES } from './species.js'
 
-const n = (save, k) => save.tally?.[k] || 0
+const n = (save, k) => (save.tally?.[k] > 0 ? +save.tally[k] : 0)
 export const STEPS = {
   bond: { name: '첫 계약', text: '몬스터와 계약하기', of: 1, now: (s) => s.pets.length },
   dodge: { name: '종이 한 장', text: '아슬아슬하게 피하기', of: 30, now: (s) => n(s, 'perfect') },

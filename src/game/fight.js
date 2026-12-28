@@ -36,7 +36,8 @@ export const RULES = {
 const ORDER = ['head', 'left', 'right']
 
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, ease = 1 }) {
+    this.ease = ease // how much more time everything is given: what counts the seconds has to know
     this.bite = bite // hearts a blow costs
     this.dry = dry // power comes back slowly
     this.kind = SPECIES[species]
@@ -953,7 +954,7 @@ export class Fight {
     const s = this.stats
     return [
       ['이긴 것만으로', 0.15],
-      ['빨리 끝내서', 0.3 * clamp((100 - this.time) / 55, 0, 1)],
+      ['빨리 끝내서', 0.3 * clamp((100 - this.time / this.ease) / 55, 0, 1)],
       ['하트를 지켜서', 0.04 * Math.max(0, this.hearts)],
       ['아슬아슬하게 피하고, 갑옷을 깨고, 허를 찔러서', Math.min(0.1, (s.perfect + s.broken + this.mind.fooled) * 0.02)],
       ['지난번에 놓쳐서', failedBefore * 0.2],

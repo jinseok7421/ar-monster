@@ -43,7 +43,7 @@ export const rushAt = (gate) => Math.max(0.58, DEEP.rush ** Math.max(0, gate - D
 export const shadowOf = (pet) => ({ species: pet.species, variant: pet.variant, form: pet.form || null, shadow: true })
 export function drawFoe(run, pets, rand = Math.random) {
   if (run.gate === DEEP.last) return { species: 'bau', variant: 0, form: null, shadow: true }
-  const last = run.beaten.at(-1)?.species, grown = run.gate >= DEEP.grown && rand() < (run.gate >= 8 ? 0.7 : 0.4)
+  const last = run.beaten.findLast((b) => !b.shadow)?.species, grown = run.gate >= DEEP.grown && rand() < (run.gate >= 8 ? 0.7 : 0.4)
   const owned = (o) => pets.some((p) => p.species === o.species && p.variant === o.variant && (p.form || null) === o.form)
   const keeper = run.gate % DEEP.claim === 0 // every fifth is guarded
   const before = keeper && run.beaten.findLast((b) => KEEPERS.some(([s]) => s === b.species))?.species // the two keepers take turns
@@ -54,7 +54,8 @@ export function drawFoe(run, pets, rand = Math.random) {
   return all.find((o) => (left -= weight(o)) < 0) || all.at(-1)
 }
 export function drawGifts(run, rand = Math.random) {
-  const left = Object.keys(GIFTS).filter((id) => (run.gifts[id] || 0) < GIFTS[id].most), out = []
+  const alone = vowed(run, 'alone') // nothing for a pet that does not come along
+  const left = Object.keys(GIFTS).filter((id) => (run.gifts[id] || 0) < GIFTS[id].most && !(alone && (id === 'fang' || id === 'haste'))), out = []
   while (out.length < (vowed(run, 'few') ? 2 : 3) && left.length) out.push(left.splice(Math.floor(rand() * left.length), 1)[0])
   return out
 }
@@ -95,6 +96,9 @@ export const enterDay = (day) => Object.assign(enter([], chanceOf(day, 99), vows
 // Those met since the last time one could be chosen, each once. Nobody signs with a shadow.
 export const claimable = (run) => run.beaten.slice(-DEEP.claim).filter((o) => !o.shadow).filter((o, i, all) => all.findIndex((q) => q.species === o.species && q.variant === o.variant && q.form === o.form) === i)
 export const passed = (run) => run.gate - 1
+
+// A way down that was begun before there was a shadow, and stands at its gate.
+export const mend = (run) => { if (run.gate === DEEP.last && !run.foe.shadow) run.foe = drawFoe(run, []); return run }
 
 // Kept on this phone between two gates. Whatever does not fit is thrown away rather than played with.
 export function sound(run) {

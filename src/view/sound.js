@@ -20,7 +20,9 @@ export function unlockSound() {
     const press = ctx.createDynamicsCompressor()
     out = ctx.createGain()
     out.gain.value = 0.9 * volume
-    out.connect(muffle).connect(press).connect(ctx.destination)
+    const room = ctx.createGain()
+    room.gain.value = 0.87 // the press lets the first moment of a crash through: keep it from breaking up
+    out.connect(muffle).connect(press).connect(room).connect(ctx.destination)
     noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const d = noiseBuffer.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
@@ -126,7 +128,7 @@ const recipes = {
   crack: (o) => { for (let i = 0; i < 6; i++) hiss(o, { type: 'bandpass', from: 700 + Math.random() * 1700, q: 2.5, length: 0.12 + Math.random() * 0.15, volume: 1.1, wait: i * 0.035 }); tone(o, { from: 120, end: 45, length: 0.5, volume: 0.9 }) },
   rockBreak: (o) => { for (let i = 0; i < 4; i++) hiss(o, { type: 'bandpass', from: 900 + Math.random() * 1500, q: 2, length: 0.12, volume: 0.9, wait: i * 0.03 }) },
   rockLand: (o) => { hiss(o, { from: 500, end: 120, length: 0.22, volume: 1 }); tone(o, { from: 95, end: 45, length: 0.2, volume: 0.8 }) },
-  throw: (o) => { voice(o, { pitch: 130, end: 80, length: 0.3, volume: 0.8, mouth: [600, 1200] }); hiss(o, { type: 'bandpass', from: 500, end: 1400, length: 0.35, volume: 0.35 }) },
+  throw: (o) => { voice(o, { pitch: 130, end: 80, length: 0.3, volume: 1.4, mouth: [600, 1200] }); hiss(o, { type: 'bandpass', from: 500, end: 1400, length: 0.35, volume: 0.35 }) },
   growl: (o) => voice(o, { pitch: 62, end: 50, length: 1.1, volume: 1, rough: 24, mouth: [320, 760] }),
   snarl: (o) => voice(o, { pitch: 92, end: 120, length: 0.8, volume: 1.1, rough: 33, mouth: [480, 1150], open: 1.3 }),
   roar: (o) => { voice(o, { pitch: 105, end: 58, length: 1.6, volume: 1.7, rough: 29, mouth: [620, 1250], open: 1.5, rise: 0.12 }); hiss(o, { type: 'bandpass', from: 900, end: 300, length: 1.4, volume: 0.35, rise: 0.15 }) },
