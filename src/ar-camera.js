@@ -178,9 +178,17 @@ export async function startNative(canvas, { onReady, onFrame, onTracking, onErro
   addEventListener('resize', size)
 
   const levels = [], pose = new THREE.Matrix4(), flat = new THREE.Vector3()
-  let last = 0, state = '', found = false, sought = 0, ready = false
+  let last = 0, unlit = 1, state = '', found = false, sought = 0, ready = false
+  // The app may show the camera's picture only when the monster drawn for it has been handed over to the screen: right
+  // after this frame, or with the next one at the latest.
+  const after = new MessageChannel()
+  let told = 0
+  const say = (n) => { if (n > told) tell('drawn', { n: told = n }) }
+  after.port1.onmessage = ({ data }) => say(data)
   window.__room = {
     fail: (why) => onError(new Error(why)),
+    // The phone put something in front of the app, or took it away again. The page itself is never hidden by that.
+    aside: () => document.dispatchEvent(new Event('visibilitychange')),
     // One picture of the camera: its number, when it was taken, where the phone was, how it sees, whether the place is sure,
     // at which heights something flat was seen, and now and then the colour of the room.
     see(n, time, from, view, sure, seen, light, anew = false) {
@@ -198,11 +206,12 @@ export async function startNative(canvas, { onReady, onFrame, onTracking, onErro
       const next = sure && found ? 'NORMAL' : 'LIMITED'
       if (next !== state) onTracking(state = next, 'APP')
       rig.updateMatrixWorld(true)
-      if (light) onPicture(light.map((v) => v * 255).concat(255), dt || 1)
+      unlit += dt // the colour comes with every fifteenth picture only
+      if (light) { onPicture(light.map((v) => v * 255).concat(255), unlit); unlit = 0 }
       onFrame(dt)
       renderer.render(scene, camera)
       onDrawn(canvas, () => tell('still', { n }).then((jpeg) => { const i = new Image(); i.src = `data:image/jpeg;base64,${jpeg}`; return i.decode().then(() => i) }))
-      requestAnimationFrame(() => tell('drawn', { n })) // from here on the browser hands the picture over to the screen
+      requestAnimationFrame(() => { after.port2.postMessage(n); requestAnimationFrame(() => say(n)) })
     },
   }
   await tell('camera').catch((why) => { throw new Error(String(why?.message || why).match(/camera-denied|no-ar/)?.[0] || 'camera-failed') })

@@ -34,7 +34,11 @@ export function unlockSound() {
 export function score(mood, loud) { if (ctx && ctx.state === 'running') (music ||= new Music(ctx, out)).update(mood, loud) }
 
 // The phone may silence the page (a call, the camera opening). Any touch brings it back.
-export function wakeSound() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}) }
+export function wakeSound() {
+  if (!ctx || ctx.state === 'running') return
+  if (ctx.state === 'interrupted') ctx.suspend().catch(() => {}) // after a call some iPhones only wake up from a proper sleep
+  ctx.resume().catch(() => {})
+}
 
 export function listen(body, dir) {
   if (!ctx) return

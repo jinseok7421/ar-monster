@@ -212,8 +212,10 @@ final class RoomViewController: UIViewController {
 
     // ---- coming and going ----
 
-    func hold() { eyes?.pause() }
-    func goOn() { waiting.removeAll(); eyes?.resume() }
+    func hold() { eyes?.pause(); aside() }
+    func goOn() { waiting.removeAll(); eyes?.resume(); aside() }
+    /// The page is not hidden by a banner or the control centre, so it has to be told: the fight waits until the player is back.
+    private func aside() { if eyes != nil { web.evaluateJavaScript("window.__room && __room.aside()") } }
 }
 
 extension RoomViewController: WKNavigationDelegate {

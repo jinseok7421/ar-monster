@@ -343,7 +343,6 @@ const game = {
         onReady: (world) => {
           this.stage = new Stage(world, this.save.light)
           this.effects = new Effects(this.stage.world)
-          awake()
           step('monster')
           this.loading.then(() => {
             this.effects.dress()
@@ -366,7 +365,7 @@ const game = {
     console.error(error)
     const message = String(error?.message || error)
     const known = {
-      'motion-denied': '움직임 센서를 허용해야 몬스터가 방 안에 서 있을 수 있어요. 다시 시도를 누르고 허용해 주세요.',
+      'motion-denied': '움직임 센서를 허용해야 몬스터가 방 안에 서 있을 수 있어요. 다시 시도를 눌러도 묻지 않으면 사파리를 완전히 닫았다가 다시 열어 주세요.',
       'camera-failed': APP ? '카메라를 켜지 못했어요. 카메라를 쓰는 다른 앱을 닫고 다시 시도하세요.' : '카메라를 켜지 못했어요. 사파리에서 열었는지, 카메라를 허용했는지 살펴봐 주세요.',
       'camera-denied': '카메라를 허용해야 몬스터가 방에 나타날 수 있어요. 설정에서 카메라를 켜고 다시 시도하세요. 영상은 폰 밖으로 나가지 않아요.',
       'no-ar': '이 아이폰은 AR을 쓸 수 없어요.',
@@ -881,7 +880,10 @@ document.getElementById('slam').addEventListener('pointerdown', () => game.skill
 // the camera's picture do not come back by themselves, so the page says so instead of standing there black.
 document.getElementById('view').addEventListener('webglcontextlost', () => { if (game.state !== 'failed') game.fail(new Error('picture-lost')) })
 // Whoever only watches the pet touches nothing for a while: the screen stays on. The app does this for itself.
-const awake = () => { if (!APP && game.stage && !document.hidden && game.state !== 'failed') navigator.wakeLock?.request('screen').catch(() => {}) }
+// Safari may grant it only in answer to a touch, so every touch asks until it has been granted.
+let lock = null
+const awake = () => { if (!APP && game.stage && !document.hidden && game.state !== 'failed' && (!lock || lock.released)) navigator.wakeLock?.request('screen').then((l) => { lock = l }, () => {}) }
+document.getElementById('view').addEventListener('pointerup', awake)
 document.addEventListener('visibilitychange', () => {
   awake()
   if (document.hidden) score('', 0) // no picture, no music
