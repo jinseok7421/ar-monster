@@ -800,7 +800,9 @@ export class Fight {
       p.nipWait -= dt
       if (p.nipWait <= 0 && f.act !== 'charge' && f.act !== 'appear' && f.act !== 'down') this.nip()
     } else if (p.act === 'taunt') {
-      run(side(2.75, 1.0), 3.2)
+      // What creeps comes all the way: then it stands its ground, or it would lead the monster through the wall.
+      p.stand = f.act === 'creep' && f.phase === 'run' ? p.stand || side(2.75, 1.7) : null
+      run(p.stand || side(2.75, 1.0), 3.2)
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 7)
       if (p.form === 'wall' && !p.parried && this.meetsWall()) {
         p.parried = true; f.phase = 'open'
