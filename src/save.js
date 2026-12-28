@@ -10,7 +10,26 @@ const KEY = 'ar-monster', MARK = 'ARM1.'
 const fresh = () => ({ version: 2, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
 
 export function load() {
-  try { const kept = JSON.parse((APP ? filed : localStorage.getItem(KEY)) || 'null'); if (kept?.run && !sound(kept.run)) delete kept.run; if (kept?.run) mend(kept.run); return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
+  let text = null
+  try {
+    text = APP ? filed : localStorage.getItem(KEY)
+    let save = JSON.parse(text || 'null')
+    if (save === null) return fresh()
+    if (!fits(save)) { setAside(text); const { set, run } = save; save = { ...clean(save) || fresh(), ...(set && typeof set === 'object' && { set }), ...(run && { run }) } }
+    if (save.run && !sound(save.run)) delete save.run
+    if (save.run) mend(save.run)
+    return upgrade({ ...fresh(), ...save })
+  } catch { setAside(text); return fresh() }
+}
+// A damaged save is not written over before a copy of it lies beside it.
+function setAside(text) { if (text && !APP) try { localStorage.setItem(`${KEY}-damaged`, text) } catch { /* no room for it */ } }
+// Whether everything the game leans on is there. What is not is put right by `clean`, which keeps every pet that can be kept.
+function fits(save) {
+  const count = (v, low = 0) => v === undefined || (Number.isInteger(v) && v >= low), box = (v) => v === undefined || (!!v && typeof v === 'object' && !Array.isArray(v)), sums = (v) => box(v) && Object.values(v || {}).every((n) => count(n))
+  return box(save) && Array.isArray(save.pets) && save.pets.every((p) => p && Object.hasOwn(SPECIES, p.species) && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant) && typeof p.name === 'string' && ['wins', 'born', 'mood', 'met', 'more'].every((k) => count(p[k]))
+      && (p.form == null || Object.hasOwn(SPECIES[p.species].forms, p.form)) && [p.tricks, p.offered].every((l) => l == null || (Array.isArray(l) && l.every((t) => typeof t === 'string' && Object.hasOwn(TRICKS, t)))))
+    && (save.pets.length ? !!save.pets[save.active === undefined ? 0 : save.active] : true) && count(save.level, 1) && ['failed', 'fights', 'wins', 'tries', 'deep', 'ends', 'vowed', 'next', 'light'].every((k) => count(save[k])) && ['seen', 'met', 'cut', 'set', 'last', 'safe'].every((k) => box(save[k])) && sums(save.won) && sums(save.tally)
+    && (save.next === undefined || !!COMERS[save.next] || !(save.version >= 2)) && (save.day === undefined || (typeof save.day?.of === 'string' && count(save.day.best)))
 }
 const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
 // Version 1 knew two kinds, and the order in which they come has changed. Whoever was already past the place
@@ -52,10 +71,13 @@ export function unpack(text) {
     const code = String(text).replace(/\s+/g, '').match(/ARM1\.([\w-]+)/)?.[1]
     raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))))
   } catch { return null }
+  return clean(raw)
+}
+function clean(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.pets)) return null
   const whole = (v, low, high) => Math.min(high, Math.max(low, Math.floor(Number(v)) || low))
   const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 99).map((k) => [k, true]))
-  const pets = raw.pets.slice(0, 200).filter((p) => p && Object.hasOwn(SPECIES, p.species) && SPECIES[p.species].variants[p.variant]).map((p) => normal({
+  const pets = raw.pets.slice(0, 200).filter((p) => p && Object.hasOwn(SPECIES, p.species) && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant)).map((p) => normal({
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
     met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
   }))

@@ -394,7 +394,7 @@ export const ATTACKS = {
       }
       // Its eyes are open, and so is its weak spot. Shooting is no moving.
       f.yaw = turn(f.yaw, angleTo(f, target), dt * 3)
-      if (f.t < S.settle || d.grace > 0 || !d.at || d.breaks !== me.breaks) { d.at = { x: me.x, z: me.z }; d.breaks = me.breaks; d.grace -= dt }
+      if (f.t < S.settle || d.grace > 0 || !d.at || d.breaks !== me.breaks) { d.at = { x: me.x, z: me.z }; d.breaks = me.breaks; d.grace = (d.grace || 0) - dt }
       if (d.atMe && target === me && dist(me, d.at) > S.drift) {
         g.emit('caught')
         g.hurt('still')
