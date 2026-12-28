@@ -9,6 +9,26 @@ export class Hud {
     this.callTimer = 0
     this.markTimer = 0
     this.guided = ''
+    this.keys()
+  }
+
+  // An iPhone lays its keyboard over the page without telling the layout. While something is typed the sheet keeps to
+  // what can be seen, and afterwards the page goes back to where it was: the phone sometimes leaves it pushed up.
+  keys() {
+    const s = $('sheet'), see = globalThis.visualViewport
+    if (!see) return
+    const typing = () => { const a = document.activeElement; return s.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !a.readOnly ? a : null }
+    const fit = (e) => {
+      const field = typing(), under = $('hud').parentElement.clientHeight - see.height - see.offsetTop, on = !!field && see.height < $('hud').parentElement.clientHeight - 80
+      s.style.top = on ? `${Math.max(0, see.offsetTop)}px` : ''
+      s.style.bottom = on ? `${Math.max(0, under)}px` : ''
+      if (on && e?.type !== 'scroll') field.scrollIntoView({ block: 'nearest' })
+    }
+    see.addEventListener('resize', fit)
+    see.addEventListener('scroll', fit)
+    s.addEventListener('focusin', fit)
+    s.addEventListener('focusout', () => setTimeout(() => { if (!typing()) { fit(); window.scrollTo(0, 0) } }, 60))
+    s.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.tagName === 'INPUT') e.target.blur() })
   }
 
   show(on) { $('hud').hidden = !on }
@@ -32,7 +52,7 @@ export class Hud {
     if (parts.title) add('h1', parts.title)
     if (parts.big) add('p', parts.big, 'big')
     if (parts.text) add('p', parts.text)
-    if (parts.input) { const i = add('input'); Object.assign(i, { type: 'text', maxLength: 10, value: parts.input.value, autocomplete: 'off' }); i.setAttribute('aria-label', parts.input.label); parts.input.ref(i) }
+    if (parts.input) { const i = add('input'); Object.assign(i, { type: 'text', enterKeyHint: 'done', maxLength: 10, value: parts.input.value, autocomplete: 'off' }); i.setAttribute('aria-label', parts.input.label); parts.input.ref(i) }
     if (parts.area) { const t = add('textarea'); Object.assign(t, { rows: 4, value: parts.area.value || '', readOnly: !!parts.area.value, spellcheck: false, placeholder: parts.area.hint || '' }); t.setAttribute('aria-label', parts.area.label); parts.area.ref?.(t) }
     if (parts.facts) {
       const d = add('dl', undefined, 'facts')

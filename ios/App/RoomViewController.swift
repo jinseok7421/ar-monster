@@ -37,7 +37,11 @@ final class RoomViewController: UIViewController {
             fill(picture)
         }
         makePage()
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardGone), name: UIResponder.keyboardDidHideNotification, object: nil)
     }
+
+    /// The system pushes the page up for the keyboard and does not always put it back.
+    @objc private func keyboardGone() { web.scrollView.contentOffset = .zero }
 
     private func fill(_ child: UIView) {
         child.frame = view.bounds

@@ -343,6 +343,7 @@ const game = {
         onReady: (world) => {
           this.stage = new Stage(world, this.save.light)
           this.effects = new Effects(this.stage.world)
+          awake()
           step('monster')
           this.loading.then(() => {
             this.effects.dress()
@@ -370,13 +371,14 @@ const game = {
       'camera-denied': '카메라를 허용해야 몬스터가 방에 나타날 수 있어요. 설정에서 카메라를 켜고 다시 시도하세요. 영상은 폰 밖으로 나가지 않아요.',
       'no-ar': '이 아이폰은 AR을 쓸 수 없어요.',
       'session-ended': 'AR 화면이 닫혔어요.',
+      'picture-lost': '폰의 메모리가 모자라 그림이 꺼졌어요. 다른 앱을 닫고 다시 시도해 주세요. 펫과 단계는 그대로 있어요.',
       'engine-timeout': '필요한 파일을 받지 못했어요. 인터넷 연결을 살펴봐 주세요.',
     }
     this.state = 'failed'
     this.hud.show(false)
     // On some phones a page opened from the home screen gets no camera, where Safari does.
-    const elsewhere = alone() && !['motion-denied', 'session-ended', 'engine-timeout'].includes(message), clean = location.href.split('#')[0]
-    this.hud.sheet({ solid: true, title: '시작하지 못했어요', big: Object.hasOwn(known, message) ? known[message] : '무엇이 막았는지 알 수 없어요. 다시 시도해 보고, 그래도 안 되면 폰을 껐다 켜 주세요. 펫은 그대로 있어요.', small: Object.hasOwn(known, message) ? undefined : message.slice(0, 120), text: elsewhere ? '홈 화면에서 연 게임은 카메라가 막힐 때가 있어요. 그럴 때는 사파리에서 같은 주소를 열어 주세요. 펫은 보관한 글자로 데려갈 수 있어요.' : undefined,
+    const elsewhere = alone() && !['motion-denied', 'session-ended', 'engine-timeout', 'picture-lost'].includes(message), clean = location.href.split('#')[0]
+    this.hud.sheet({ solid: true, title: message === 'picture-lost' ? '화면이 끊겼어요' : '시작하지 못했어요', big: Object.hasOwn(known, message) ? known[message] : '무엇이 막았는지 알 수 없어요. 다시 시도해 보고, 그래도 안 되면 폰을 껐다 켜 주세요. 펫은 그대로 있어요.', small: Object.hasOwn(known, message) ? undefined : message.slice(0, 120), text: elsewhere ? '홈 화면에서 연 게임은 카메라가 막힐 때가 있어요. 그럴 때는 사파리에서 같은 주소를 열어 주세요. 펫은 보관한 글자로 데려갈 수 있어요.' : undefined,
       buttons: [...(APP && message === 'camera-denied' ? [{ text: '설정 열기', id: 'settings', do: () => tell('settings') }] : []), { text: '다시 시도', id: 'retry', plain: APP && message === 'camera-denied', do: () => location.reload() }, ...(elsewhere ? [{ text: '주소 복사하기', id: 'copy', plain: true, do: async (b) => { try { await navigator.clipboard.writeText(clean); b.textContent = '복사했어요' } catch { b.textContent = clean } } }, { text: '펫 보관하기', id: 'keep', plain: true, do: () => this.keeping(() => this.fail(error)) }] : [])] })
   },
 
@@ -875,7 +877,13 @@ for (const end of ['pointerup', 'pointercancel']) document.getElementById('view'
 document.getElementById('pause').addEventListener('click', () => game.pause())
 document.getElementById('taunt').addEventListener('pointerdown', () => game.skill('petTaunt'))
 document.getElementById('slam').addEventListener('pointerdown', () => game.skill('petSlam'))
+// A phone short of memory takes the drawing away from a page, mostly one it was called back to. The room's light and
+// the camera's picture do not come back by themselves, so the page says so instead of standing there black.
+document.getElementById('view').addEventListener('webglcontextlost', () => { if (game.state !== 'failed') game.fail(new Error('picture-lost')) })
+// Whoever only watches the pet touches nothing for a while: the screen stays on. The app does this for itself.
+const awake = () => { if (!APP && game.stage && !document.hidden && game.state !== 'failed') navigator.wakeLock?.request('screen').catch(() => {}) }
 document.addEventListener('visibilitychange', () => {
+  awake()
   if (document.hidden) score('', 0) // no picture, no music
   game.back = true
   if (document.hidden || !game.stage || game.state === 'failed') { if (!document.hidden) wakeSound(); return }
