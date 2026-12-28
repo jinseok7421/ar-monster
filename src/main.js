@@ -196,8 +196,8 @@ const game = {
   },
 
   choose(back) {
-    const { save, hud } = this
-    hud.sheet({ solid: true, title: '누구와 갈까요?', cards: save.pets.map((p, i) => ({
+    const { save, hud } = this, order = save.pets.map((p, i) => [p, i]).sort(([, a], [, b]) => (b === save.active) - (a === save.active) || b - a) // the one at the side first, then whoever came last
+    hud.sheet({ solid: true, title: '누구와 갈까요?', cards: order.map(([p, i]) => ({
       id: `pet${i}`, picture: this.stage ? null : this.portrait({ view: 'face', pet: p }, ''), title: p.name + (i === save.active ? ' · 지금 함께' : p.offered?.length ? ` · 배울 것 ${1 + (p.more || 0)}개` : ''),
       text: `${formOf(p)?.name || SPECIES[p.species].role} · 이긴 싸움 ${p.wins}번\n${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
       do: () => { save.active = i; this.keep(); if (p.offered?.length || ripe(p)) this.lessons([p], () => { this.grew = false; back() }); else back() }, // what a new one learns is chosen when it first comes along

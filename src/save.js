@@ -52,7 +52,9 @@ export function store(save) { if (APP) return keep(JSON.stringify(save)); try { 
 export function pack(save) {
   const { last, light, set, run, safe, ...rest } = save // these are about this phone, not about the pets
   const bytes = new TextEncoder().encode(JSON.stringify(rest))
-  return MARK + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  let letters = '' // bit by bit: Safari takes only so many at once, and a long player has hundreds of pets
+  for (let i = 0; i < bytes.length; i += 8192) letters += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return MARK + btoa(letters).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 // Whether there is something to lose that no kept text holds. `safe` is what there was when the text was last taken.
@@ -77,7 +79,7 @@ function clean(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.pets)) return null
   const whole = (v, low, high) => Math.min(high, Math.max(low, Math.floor(Number(v)) || low))
   const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 400).map((k) => [k, true]))
-  const pets = raw.pets.slice(0, 200).filter((p) => p && Object.hasOwn(SPECIES, p.species) && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant)).map((p) => normal({
+  const pets = raw.pets.slice(0, 5000).filter((p) => p && Object.hasOwn(SPECIES, p.species) && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant)).map((p) => normal({
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
     met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
   }))
