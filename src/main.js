@@ -365,19 +365,20 @@ const game = {
     console.error(error)
     const message = String(error?.message || error)
     const known = {
-      'motion-denied': '움직임 센서를 허용해야 몬스터가 방 안에 서 있을 수 있어요. 다시 시도를 누르고 허용해 주세요.',
+      'motion-denied': '움직임 센서를 허용해야 몬스터가 방 안에 서 있을 수 있어요. 다시 시도를 눌러도 묻지 않으면 사파리를 완전히 닫았다가 다시 열어 주세요.',
       'camera-failed': APP ? '카메라를 켜지 못했어요. 카메라를 쓰는 다른 앱을 닫고 다시 시도하세요.' : '카메라를 켜지 못했어요. 사파리에서 열었는지, 카메라를 허용했는지 살펴봐 주세요.',
       'camera-denied': '카메라를 허용해야 몬스터가 방에 나타날 수 있어요. 설정에서 카메라를 켜고 다시 시도하세요. 영상은 폰 밖으로 나가지 않아요.',
       'no-ar': '이 아이폰은 AR을 쓸 수 없어요.',
       'session-ended': 'AR 화면이 닫혔어요.',
+      'picture-lost': '폰의 메모리가 모자라 그림이 꺼졌어요. 다른 앱을 닫고 다시 시도해 주세요. 펫과 단계는 그대로 있어요.',
       'engine-timeout': '필요한 파일을 받지 못했어요. 인터넷 연결을 살펴봐 주세요.',
     }
     this.state = 'failed'
     this.hud.show(false)
     // On some phones a page opened from the home screen gets no camera, where Safari does.
-    const elsewhere = alone() && !['motion-denied', 'session-ended', 'engine-timeout'].includes(message), clean = location.href.split('#')[0]
-    this.hud.sheet({ solid: true, title: '시작하지 못했어요', big: known[message] || message, text: elsewhere ? '홈 화면에서 연 게임은 카메라가 막힐 때가 있어요. 그럴 때는 사파리에서 같은 주소를 열어 주세요. 펫은 보관한 글자로 데려갈 수 있어요.' : undefined,
-      buttons: [...(message === 'camera-denied' ? [{ text: '설정 열기', id: 'settings', do: () => tell('settings') }] : []), { text: '다시 시도', id: 'retry', plain: message === 'camera-denied', do: () => location.reload() }, ...(elsewhere ? [{ text: '주소 복사하기', id: 'copy', plain: true, do: async (b) => { try { await navigator.clipboard.writeText(clean); b.textContent = '복사했어요' } catch { b.textContent = clean } } }, { text: '펫 보관하기', id: 'keep', plain: true, do: () => this.keeping(() => this.fail(error)) }] : [])] })
+    const elsewhere = alone() && !['motion-denied', 'session-ended', 'engine-timeout', 'picture-lost'].includes(message), clean = location.href.split('#')[0]
+    this.hud.sheet({ solid: true, title: message === 'picture-lost' ? '화면이 끊겼어요' : '시작하지 못했어요', big: Object.hasOwn(known, message) ? known[message] : '무엇이 막았는지 알 수 없어요. 다시 시도해 보고, 그래도 안 되면 폰을 껐다 켜 주세요. 펫은 그대로 있어요.', small: Object.hasOwn(known, message) ? undefined : message.slice(0, 120), text: elsewhere ? '홈 화면에서 연 게임은 카메라가 막힐 때가 있어요. 그럴 때는 사파리에서 같은 주소를 열어 주세요. 펫은 보관한 글자로 데려갈 수 있어요.' : undefined,
+      buttons: [...(APP && message === 'camera-denied' ? [{ text: '설정 열기', id: 'settings', do: () => tell('settings') }] : []), { text: '다시 시도', id: 'retry', plain: APP && message === 'camera-denied', do: () => location.reload() }, ...(elsewhere ? [{ text: '주소 복사하기', id: 'copy', plain: true, do: async (b) => { try { await navigator.clipboard.writeText(clean); b.textContent = '복사했어요' } catch { b.textContent = clean } } }, { text: '펫 보관하기', id: 'keep', plain: true, do: () => this.keeping(() => this.fail(error)) }] : [])] })
   },
 
   // ---- finding a place on the floor ---------------------------------------------
@@ -547,7 +548,7 @@ const game = {
     const s = last.stats
     // What the chance was made of, so that the player can find a way of their own to raise it.
     const facts = [['걸린 시간', `${Math.round(last.time)}초`], ['맞은 횟수', `${s.hurt}번`], ...this.readings(last.mind), ['계약할 확률', `${Math.round(last.chance * 100)}%`],
-      ...last.parts.slice(1).filter(([, v]) => v >= 0.005).map(([k, v]) => [`· ${k}`, `+${Math.round(v * 100)}%`])]
+      ...last.parts.filter(([, v]) => v >= 0.005).map(([k, v]) => [`· ${k}`, `+${Math.round(v * 100)}%`])]
     if (end === 'fled') {
       hud.sheet({ title: '놓쳤어요', big: '다음에 이기면 계약할 확률이 20% 더 높아요. 빨리 이기거나 덜 맞아도 올라가요.', facts, buttons: [{ text: this.fighter ? '다음' : '다시 만나러 가기', id: 'again', do: () => this.lessons([this.fighter]) }] })
       return
@@ -832,7 +833,7 @@ const game = {
     body.roll = stage.roll()
     listen(body, d)
     const rush = this.state === 'fight' && !this.mode?.fight?.result
-    score(rush ? (this.mode.beast?.shadow || isKeeper(this.mode.fight.species) ? 'dark' : 'fight') : 'calm', this.set.music ? (body.steady || !rush ? 0.8 : 0.25) : 0)
+    score(rush ? (this.mode.beast?.shadow || isKeeper(this.mode.fight.species) ? 'dark' : 'fight') : 'calm', this.set.music ? (this.state === 'bond' ? 0.15 : body.steady || !rush ? 0.8 : 0.25) : 0) // a heart is to be heard while one goes near
     hud.update(dt)
     if (this.waiting && dt > 0) { this.waiting = false; hud.waiting(false) } // the camera is back
     if (this.hold > 0 && !body.away && (this.hold -= dt) <= 0) body.wake()
@@ -875,7 +876,16 @@ for (const end of ['pointerup', 'pointercancel']) document.getElementById('view'
 document.getElementById('pause').addEventListener('click', () => game.pause())
 document.getElementById('taunt').addEventListener('pointerdown', () => game.skill('petTaunt'))
 document.getElementById('slam').addEventListener('pointerdown', () => game.skill('petSlam'))
+// A phone short of memory takes the drawing away from a page, mostly one it was called back to. The room's light and
+// the camera's picture do not come back by themselves, so the page says so instead of standing there black.
+document.getElementById('view').addEventListener('webglcontextlost', () => { if (game.state !== 'failed') game.fail(new Error('picture-lost')) })
+// Whoever only watches the pet touches nothing for a while: the screen stays on. The app does this for itself.
+// Safari may grant it only in answer to a touch, so every touch asks until it has been granted.
+let lock = null
+const awake = () => { if (!APP && game.stage && !document.hidden && game.state !== 'failed' && (!lock || lock.released)) navigator.wakeLock?.request('screen').then((l) => { lock = l }, () => {}) }
+document.getElementById('view').addEventListener('pointerup', awake)
 document.addEventListener('visibilitychange', () => {
+  awake()
   if (document.hidden) score('', 0) // no picture, no music
   game.back = true
   if (document.hidden || !game.stage || game.state === 'failed') { if (!document.hidden) wakeSound(); return }
