@@ -56,7 +56,7 @@ final class RoomEyes: NSObject, Eyes, ARSessionDelegate {
     }
 
     func pause() { if running { session.pause() } }
-    func resume() { if running { session.run(configuration()) } }
+    func resume() { if running { lookingBackSince = nil; session.run(configuration()) } }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         count += 1

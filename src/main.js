@@ -1,7 +1,7 @@
 // The course of a visit: permission, finding the floor, a fight, winning the monster over.
 import { askMotionPermission, hasWebXR, setFineness, startAR, startDesktop, startNative, startXR } from './ar-camera.js'
 import { Body } from './game/body.js'
-import { isKeeper, calledIn, nature, ROUTE, SPECIES, WILD } from './game/species.js'
+import { COMERS, isKeeper, calledIn, nature, ROUTE, SPECIES, WILD } from './game/species.js'
 import { collection, drawNext, metAs } from './game/collection.js'
 import { biteAt, claimable, DEEP, enter, enterDay, GIFTS, levelAt, open, pass, passed, powerAt, rushAt, shadowOf, take, today, vowed, VOWS, vowsOf } from './game/deep.js'
 import { colour, COLOURS, colours, count, news, reached, told, trail } from './game/trail.js'
@@ -154,7 +154,7 @@ const game = {
   book() {
     const { kinds, count, all } = collection(this.save.pets, this.save.level, this.save.met, this.save.seen)
     this.hud.sheet({ solid: true, title: `모은 몬스터 ${count} / ${all}`,
-      text: count === all ? '모두 모았어요.' : `아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마지막 여섯 칸은 깊은 문을 지키는 문지기라서, ${nth(DEEP.claim)} 문마다 나와요. ${nth(DEEP.last)} 문만은 달라요.` : ''}`,
+      text: count === all ? '모두 모았어요.' : `아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마지막 여섯 칸은 깊은 문을 지키는 문지기라서, ${nth(DEEP.claim)} 문마다 나와요. ${nth(DEEP.last)} 문만은 달라요.${save.ends ? ' 그 문을 지난 뒤로는 방으로 찾아오기도 해요.' : ''}` : ''}`,
       grid: kinds.map((k, i) => ({ id: `kind${i}`, title: k.met ? nature(k).name : '?', marks: k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]),
         dim: !k.owned, picture: k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, form: k.shape } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
         do: k.met && (() => this.page(k)) })),
@@ -385,14 +385,14 @@ const game = {
   nextOne() {
     const { save } = this, step = save.level - 1
     if (this.purpose === 'deep' && save.run) return save.run.foe.shadow && this.pet ? shadowOf(this.pet) : save.run.foe
-    if (step < ROUTE.length && !(save.next < ROUTE.length)) return { species: ROUTE[step][0], variant: ROUTE[step][1], form: null }
-    if (!(save.next < ROUTE.length)) {
-      const one = drawNext(save.pets, save.level)
+    if (step < ROUTE.length && !(save.next < COMERS.length)) return { species: ROUTE[step][0], variant: ROUTE[step][1], form: null }
+    if (!(save.next < COMERS.length)) {
+      const one = drawNext(save.pets, save.level, Math.random, save.ends > 0)
       save.next = one.at
       save.wild = one.form
       store(save)
     }
-    const [species, variant] = ROUTE[save.next]
+    const [species, variant] = COMERS[save.next]
     return { species, variant, form: SPECIES[species].forms[save.wild] ? save.wild : null }
   },
   nextFoe() { const one = this.nextOne(), v = one.form ? { hint: SPECIES[one.species].forms[one.form].wild } : nature(one); return `다음 상대는 ${calledIn(one)}, ${this.save.level}단계예요. ${this.save.tries ? '지난 싸움으로 지쳐 있어요. ' : ''}${v.hint}` },
@@ -521,6 +521,7 @@ const game = {
     save.wins++
     save.tries = 0
     save.met[fight.species] = true
+    if (isKeeper(fight.species)) save.seen[metAs({ species: fight.species, variant: this.mode.variant })] = true
     this.fighter = this.pet // whoever fought may learn something afterwards
     if (this.fighter) this.teach(this.fighter, 1)
     store(save)
@@ -702,7 +703,7 @@ const game = {
     const vows = run.vows?.length || 0
     hud.sheet({ solid: !this.stage, picture: first ? undefined : picture, title: first ? '길의 끝' : `${nth(save.ends)}로 그림자를 이겼어요`, big: vowed(run, 'alone') ? '혼자 힘으로 끝까지 왔어요.' : first ? `${withEnd(pet.name, '과', '와')} 함께 끝까지 왔어요.` : vows ? `맹세 ${vows}개를 걸고 끝까지 왔어요.` : `이번에는 ${withEnd(pet.name, '과', '와')} 함께였어요.`,
       facts: [['이긴 싸움', `${save.wins}번`], ['함께하는 펫', `${save.pets.length}마리`], ['허를 찌른 횟수', `${save.tally?.fooled || 0}번`], ['걸었던 맹세', vows ? run.vows.map((id) => VOWS[id].name).join(', ') : '없음']],
-      text: [first ? '이제 맹세를 걸고 다시 들어올 수 있어요. 문 너머로 더 내려가도 돼요.' : '', this.tidings()].filter(Boolean).join(' ') || undefined, small: first ? '여기까지 와 줘서 고마워요.' : undefined,
+      text: [first ? '이제 맹세를 걸고 다시 들어올 수 있어요. 길이 열려서, 문지기들도 가끔 방으로 찾아와요.' : '', this.tidings()].filter(Boolean).join(' ') || undefined, small: first ? '여기까지 와 줘서 고마워요.' : undefined,
       buttons: [{ text: '계약하러 가기', id: 'on', do: () => { delete run.ending; this.keep(); this.deep() } }] })
   },
   // Kept at once: neither leaving the fight nor closing the page brings a lost heart back. One the pet won back

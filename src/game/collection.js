@@ -14,10 +14,16 @@ export function collection(pets, level, beaten = null, seen = null) {
   return { kinds, count: kinds.reduce((n, k) => n + k.owned + k.forms.filter((f) => f.owned).length, 0), all: kinds.reduce((n, k) => n + 1 + k.forms.length, 0) }
 }
 
-// Who comes once every kind has been met: what is still missing turns up three times as often.
-export function drawNext(pets, level, rand = Math.random) {
+// Who comes once every kind has been met: what is still missing turns up six times as often.
+// free: the end of the way has been seen, and the gatekeepers come up from there now and then.
+export function drawNext(pets, level, rand = Math.random, free = false) {
+  if (free && rand() < WILD.keepers) {
+    const all = KEEPERS.flatMap(([species, variant], i) => [null, ...Object.keys(SPECIES[species].forms)].map((form) => ({ at: ROUTE.length + i, form, weight: has(pets, species, variant, form || undefined) ? 1 : 6 })))
+    let left = rand() * all.reduce((n, a) => n + a.weight, 0)
+    return all.find((a) => (left -= a.weight) < 0) || all.at(-1)
+  }
   const grown = level === WILD.from || rand() < WILD.share
-  const all = ROUTE.flatMap(([species, variant], at) => (grown ? Object.keys(SPECIES[species].forms) : [null]).map((form) => ({ at, form, weight: form && !has(pets, species, variant, form) ? 3 : 1 })))
+  const all = ROUTE.flatMap(([species, variant], at) => (grown ? Object.keys(SPECIES[species].forms) : [null]).map((form) => ({ at, form, weight: form && !has(pets, species, variant, form) ? 6 : 1 })))
   let left = rand() * all.reduce((n, a) => n + a.weight, 0)
   return all.find((a) => (left -= a.weight) < 0) || all.at(-1)
 }

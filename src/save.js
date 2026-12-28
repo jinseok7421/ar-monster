@@ -1,5 +1,5 @@
 // What is kept between visits, on this phone only.
-import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
+import { COMERS, OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
 import { normal, TRICKS } from './game/tricks.js'
 import { mend, sound } from './game/deep.js'
 import { COLOURS, TALLY } from './game/trail.js'
@@ -74,7 +74,7 @@ export function unpack(text) {
     fights: whole(raw.fights, 0, 1e6), wins: whole(raw.wins, 0, 1e6), tries: whole(raw.tries, 0, 50), spell: known(raw.spell),
     seen: ticks(raw.seen, (k) => /^[a-z-]{1,20}$/.test(k)), met: ticks(raw.met, (k) => Object.hasOwn(SPECIES, k)) })
   // Who comes next must be someone who exists.
-  if (save.next !== undefined && !ROUTE[save.next]) { delete save.next; delete save.wild }
-  if (save.wild !== undefined && !Object.hasOwn(SPECIES[ROUTE[save.next]?.[0]]?.forms || {}, save.wild)) delete save.wild
+  if (save.next !== undefined && !COMERS[save.next]) { delete save.next; delete save.wild }
+  if (save.wild !== undefined && !Object.hasOwn(SPECIES[COMERS[save.next]?.[0]]?.forms || {}, save.wild)) delete save.wild
   return save
 }

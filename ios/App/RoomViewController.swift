@@ -175,10 +175,10 @@ final class RoomViewController: UIViewController {
     // ---- the pictures ----
 
     private func send(_ sight: Sight) {
-        levels = Array((levels + sight.levels).suffix(8))
+        levels = Array((levels + sight.levels).suffix(40))
         light = sight.light ?? light
         if sight.anew { elsewhere = true; levels = sight.levels }
-        waiting.removeAll { sight.time - $0.time > 0.7 } // never answered
+        waiting.removeAll { sight.time - $0.time > 3 } // never answered
         guard waiting.count < 2 else { return } // the page is behind: leave this one out
         number += 1
         let n = number
