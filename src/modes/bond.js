@@ -44,7 +44,12 @@ export class BondMode {
     const facing = Math.abs(wrap(Math.atan2(d.x, d.z) - angleTo(body, at))) < BOND.facing && d.y < -0.15
     const still = body.settled && body.pace < BOND.still
     hud.arrow(near ? null : stage.onScreen(at, this.high))
-    if (!near) hud.guide('천천히 다가가세요', `한 걸음 앞까지 · 계약할 확률 ${Math.round(this.chance * 100)}%`)
+    // It may have fallen where nobody can walk, beyond a bed or a wall: after a while it comes over by itself.
+    if (!near) this.far = (this.far || 0) + dt
+    const comes = !near && this.far > 12
+    if (comes) { at.yaw = turn(at.yaw, angleTo(at, body), dt * 3); at.speed = 0.4; at.x += Math.sin(angleTo(at, body)) * 0.4 * dt; at.z += Math.cos(angleTo(at, body)) * 0.4 * dt }
+    if (comes) hud.guide('거기 서 있어도 돼요', '몬스터가 이쪽으로 와요')
+    else if (!near) hud.guide('천천히 다가가세요', `한 걸음 앞까지 · 계약할 확률 ${Math.round(this.chance * 100)}%`)
     else if (!facing) hud.guide('얼굴을 비춰 주세요', '')
     else if (!still) hud.guide('폰을 가만히 들고 있으세요', '움직이면 놀라요')
     else hud.guide('그대로…', `${this.done} / ${BOND.pulses}`)
@@ -70,6 +75,7 @@ export class BondMode {
     at.t = 0
     if (Math.random() < this.chance) {
       this.end = 'joined'
+      game.joins()
       at.act = 'happy'
       play('bond'); play('chirp', { ...at, y: this.high })
       hud.call('계약을 맺었다', '', 'good', 2)

@@ -163,6 +163,7 @@ export class CareMode {
     const { hud } = this.game
     if (this.thing?.state === 'rest') hud.guide('')
     else if (!this.joys.has('stroke')) hud.guide('손가락으로 쓰다듬어 보세요', '바닥을 누르면 그리로 와요')
+    else if (!this.thing && this.joys.size === 1 && this.joys.has('stroke') && (this.game.save.pets[this.game.save.active]?.mood || 0) < 3) hud.guide('먹이와 공도 줘 보세요', '기분이 최고면 다음 싸움이 쉬워져요')
     else hud.guide('')
   }
 

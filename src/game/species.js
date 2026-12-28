@@ -10,7 +10,7 @@ export const SPECIES = {
     // How a pet may grow after some fights together. Each changes what its two skills do, and how it looks.
     // slabs: stone, shards: crystal, thorns: dark spikes; each [joint, x, y, z, size, length, lean forward, lean aside].
     forms: {
-      wall: { name: '바위 자람', signs: { count: 14, r: 0.7, y: 0.5, z: -0.06, size: 0.12 }, text: '시선을 끄는 펫에게 덤비면 상대가 부딪혀 오래 비틀거리고, 잃은 하트가 하나 돌아와요. 한 싸움에 두 번까지예요.', wild: '웅크리면 갑옷이 돌아와요. 그 전에 약점을 몰아 쏴서 끊으세요.', tint: 0xb9b6b2,
+      wall: { name: '바위 자람', signs: { count: 14, r: 0.7, y: 0.5, z: -0.06, size: 0.12 }, text: '시선 끌기를 쓸 때 상대가 펫에게 덤비면, 부딪혀서 오래 비틀거려요. 그때 잃은 하트가 하나 돌아와요. 한 싸움에 두 번까지예요.', wild: '웅크리면 갑옷이 돌아와요. 그 전에 약점을 몰아 쏴서 끊으세요.', tint: 0xb9b6b2,
         slabs: [['chest', 0.13, 0.57, 0.12, 0.13, 0.5, 0, -0.75], ['chest', -0.13, 0.57, 0.12, 0.13, 0.5, 0, 0.75], ['spine', 0, 0.63, 0, 0.13, 0.5, 0, 0], ['hips', 0.1, 0.55, -0.17, 0.12, 0.5, -0.2, -0.6], ['hips', -0.1, 0.55, -0.17, 0.12, 0.5, -0.2, 0.6], ['head', 0, 0.51, 0.41, 0.085, 0.5, 0.5, 0]] },
       ember: { name: '불꽃 자람', signs: { count: 10, r: 0.4, y: 0.82, z: 0.2, size: 0.1 }, text: '들이받으면 상대가 불타요. 불은 갑옷을 녹이고, 약점을 맞히면 더 오래 타요.', wild: '달려간 길에 불이 남아요. 불길로 돌아가지 마세요.', core: 1.5,
         shards: [['neck', 0, 0.545, 0.24, 0.022, 0.12, -0.5, 0], ['chest', 0.03, 0.575, 0.13, 0.03, 0.17, -0.55, -0.15], ['spine', -0.03, 0.58, 0.02, 0.036, 0.22, -0.6, 0.12], ['spine', 0.03, 0.57, -0.09, 0.036, 0.2, -0.7, -0.12], ['hips', -0.02, 0.535, -0.2, 0.034, 0.17, -0.8, 0.1]] },

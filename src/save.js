@@ -13,6 +13,7 @@ export function load() {
   let text = null
   try {
     text = APP ? filed : localStorage.getItem(KEY)
+    mine = text
     let save = JSON.parse(text || 'null')
     if (save === null) return fresh()
     if (!fits(save)) { setAside(text); const { set, run } = save; save = { ...clean(save) || fresh(), ...(set && typeof set === 'object' && { set }), ...(run && { run }) } }
@@ -45,12 +46,24 @@ export function upgrade(save) {
 // music: 1 on. pace: how long the monsters give one to act.
 export const SETTINGS = { sound: [2, 1, 0], music: [1, 0], calm: [false, true], room: ['wide', 'small'], pace: ['full', 'easy'] }
 export const settings = (save, calm = false) => Object.fromEntries(Object.entries(SETTINGS).map(([k, known]) => [k, known.includes(save.set?.[k]) ? save.set[k] : k === 'calm' ? calm : known[0]]))
-export function store(save) { if (APP) return keep(JSON.stringify(save)); try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private browsing: play on without saving */ } }
+// Two windows of the same page: one that was left behind must not write its old pets over the newer ones.
+let mine = null, stale = false // what this window last read or wrote; whether another has written since
+if (!APP) globalThis.addEventListener?.('storage', (e) => { if (e.key === KEY && e.newValue && e.newValue !== mine) stale = true })
+export function outdated() { if (APP) return false; try { const now = localStorage.getItem(KEY); return !!now && now !== mine } catch { return false } }
+// Nowhere to keep anything, or no room: play goes on, but the player is told, once.
+export const trouble = { told: false, now: false, tell() { } } // told: that it failed was said; now: it still does
+const lost = () => { trouble.now = true; if (!trouble.told) { trouble.told = true; trouble.tell() } }
+export function store(save) {
+  const text = JSON.stringify(save)
+  if (APP) return keep(text, lost, () => { trouble.now = false })
+  if (stale) return location.reload()
+  try { localStorage.setItem(KEY, text); mine = text; trouble.now = false } catch { lost() }
+}
 
 // Safari may delete what a page keeps when it is not opened for a week, and a copy on the home
 // screen starts with nothing. So the pets can be written out as text and read back in.
 export function pack(save) {
-  const { last, light, set, run, safe, ...rest } = save // these are about this phone, not about the pets
+  const { last, light, set, run, safe, before, ...rest } = save // these are about this phone, not about the pets
   const bytes = new TextEncoder().encode(JSON.stringify(rest))
   let letters = '' // bit by bit: Safari takes only so many at once, and a long player has hundreds of pets
   for (let i = 0; i < bytes.length; i += 8192) letters += String.fromCharCode(...bytes.subarray(i, i + 8192))
@@ -87,7 +100,7 @@ function clean(raw) {
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
   if (raw.ends > 0) one.ends = whole(raw.ends, 0, 9999)
   if (raw.vowed > 0) one.vowed = whole(raw.vowed, 0, 99)
-  if (/^\d{4}-\d\d-\d\d$/.test(raw.day?.of)) one.day = { of: raw.day.of, best: whole(raw.day.best, 0, 999) }
+  if (/^\d{4}-\d\d-\d\d$/.test(raw.day?.of)) one.day = { of: raw.day.of, best: whole(raw.day.best, 0, 999), ...(/^\d{4}-\d\d-\d\d$/.test(raw.day.last) && { last: raw.day.last }) }
   if (typeof raw.colour === 'string' && Object.hasOwn(COLOURS, raw.colour)) one.colour = raw.colour
   if (raw.tally && typeof raw.tally === 'object') one.tally = Object.fromEntries(TALLY.filter((k) => raw.tally[k] > 0).map((k) => [k, whole(raw.tally[k], 0, 1e6)]))
   const each = (o, f) => Object.fromEntries(Object.keys(SPELLS).filter((id) => Object.hasOwn(Object(o), id)).map((id) => [id, f(o[id], id)]).filter(([, v]) => v !== null))

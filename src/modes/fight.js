@@ -34,7 +34,7 @@ const READ = {
   near: () => ['늘 발밑으로 들어왔어요', '이번엔 발밑에 떨어져요. 들어가지 마요'],
   break: () => ['늘 이 공격을 끊었어요', '이번엔 안 멈춰요. 직접 피해요'],
 }
-const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
+const PARTS = { plate: ['갑옷이에요', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
   constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, shadow = false, rush = 1, ease = 1, seed = (Math.random() * 1e9) | 0 }) {
@@ -92,6 +92,7 @@ export class FightMode {
     dullness(!fight.result && (fight.slow > 0 || fight.veil > 0) ? 1 : 0)
     game.stage.lightAt(fight.foe)
     this.show()
+    if (fight.result && !this.settled) { this.settled = true; game.settle(this) }
     if (fight.result && (this.over += dt) > (fight.result === 'won' ? 1.8 : 1.4) && !this.told) { this.told = true; game.fightOver(this) }
   }
 
@@ -108,7 +109,7 @@ export class FightMode {
     const cuts = foe.act === 'blade' && foe.phase !== 'open' && !fight.result && fight.target(me) === me, right = cuts && leaning(me, foe.data.slant)
     game.hud.tilt(cuts ? right : null)
     const shaded = foe.act === 'dive' && (foe.phase === 'warn' || foe.phase === 'fall') && foe.data.atMe && !fight.result
-    if (doing === 'flash:warn' && fight.target(me) === me) { if (watches(fight, me)) game.hud.guide('아직 보여요', '몬스터가 화면 밖으로 나가게 돌아서요'); else game.hud.guide('그대로!', '빛이 지나갈 때까지') }
+    if (doing === 'flash:warn' && fight.target(me) === me) { if (watches(fight, me)) game.hud.guide('아직 보여요', '몬스터가 안 보이게 몸을 돌려요'); else game.hud.guide('그대로!', '빛이 지나갈 때까지') }
     else if (doing === 'charge:warn' && fight.foe.data.read && this.teach) { if (fight.offLane(me) > RULES.lane) game.hud.guide('그대로 있어요', '여기로는 안 와요'); else game.hud.guide('길에서 나와요', '반대쪽으로 한 걸음') }
     else if (doing === 'hush:listen' && fight.target(me) === me) { game.hud.unmark(); game.hud.guide('가만히…', '그림자가 보여도 쏘지 마요') }
     else if (cuts) { if (right) game.hud.guide('그대로!', '칼날이 옆으로 스쳐 가요'); else game.hud.guide(foe.data.slant > 0 ? '폰을 오른쪽으로 기울여요' : '폰을 왼쪽으로 기울여요', '칼날이 화면에 똑바로 서게') }
@@ -145,10 +146,10 @@ export class FightMode {
     const { fight } = this, { seen, wins } = this.game.save, { stats, foe, kind } = fight
     if (wins > 0 || foe.act === 'appear' || foe.act === 'stagger') return null
     if (WARN[foe.act] && foe.phase !== 'open') return null // now there is only one thing to think of
-    if (!seen.aim) { if (stats.core + stats.plate + stats.body < 3) return ['화면을 눌러 쏴요', '가운데 원을 몬스터에 맞추고']; seen.aim = true }
-    if (stats.core > 0) seen.core = true
-    if (!seen.core && foe.act === 'circle') return [`${withEnd(kind.weak, '을', '를')} 노려요`, '돌진을 피하면 등을 보여요']
     if (fight.energy < 1) return ['잠깐 쉬면 마력이 차요', '원 둘레의 칸이 마력이에요']
+    if (!seen.aim) { if (stats.core + stats.plate + stats.body < 3) return ['원을 몬스터에 맞춰요', '그리고 화면을 누르면 쏴요']; seen.aim = true }
+    if (stats.core > 0) seen.core = true
+    if (!seen.core && foe.act === 'circle') return [`${withEnd(kind.weak, '을', '를')} 노려요`, '돌진을 피하면 뒤쪽이 드러나요']
     return null
   }
 
@@ -232,7 +233,7 @@ export class FightMode {
         const [what, how] = READ[e.habit](e.way, e.act), first = !game.save.seen.read
         this.teach ||= first
         effects.seen(first ? 1.9 : 1.5, this.beast.glowColour); effects.warded = e.habit === 'break'
-        this.known = e.habit; hud.call('읽혔다!', first ? how : what, 'read', 1.7); play('read', here); game.save.seen.read = true
+        this.known = e.habit; hud.call(first ? '버릇을 읽혔다!' : '읽혔다!', first ? how : what, 'read', 1.7); play('read', here); game.save.seen.read = true
         break
       }
       case 'braced': effects.ring(here, this.beast.glowColour, 1.4); play('plate', here); hud.call('버텼다!', '늘 하던 대로는 안 통해요', 'warn', 1.4); break

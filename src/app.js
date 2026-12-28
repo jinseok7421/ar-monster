@@ -5,7 +5,7 @@ const native = globalThis.__app, line = globalThis.webkit?.messageHandlers?.room
 export const APP = !!(native && line)
 export const kept = native?.save
 export const tell = (what, more = {}) => line.postMessage({ what, ...more })
-export const keep = (text) => { tell('save', { text }).catch((e) => console.warn('save', e)) }
+export const keep = (text, lost, well) => { tell('save', { text }).then((done) => (done === false ? lost() : well()), lost) }
 
 export const copy = (text) => (APP ? tell('copy', { text }) : navigator.clipboard.writeText(text))
 export const canShare = (what) => APP || (what.files ? !!navigator.canShare?.(what) : !!navigator.share)
