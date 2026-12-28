@@ -272,13 +272,15 @@ export class Effects {
     s.from = from; s.to = to; s.age = 0
   }
 
+  // The player's bolts; the colours are chosen in the pages, see trail.js.
+  bolts = { plain: 0xc9a6ff, strong: 0x7fe9ff }
   shot(from, to, strong, wide = 1) {
     const m = this.tracers[this.tracer = (this.tracer + 1) % this.tracers.length]
     m.position.copy(from)
     m.lookAt(this.world.localToWorld(new THREE.Vector3(to.x, to.y, to.z)))
     const d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)
     m.scale.set((strong ? 2.4 : 1) * wide, (strong ? 2.4 : 1) * wide, d)
-    const colour = strong ? 0x7fe9ff : 0xc9a6ff
+    const colour = strong ? this.bolts.strong : this.bolts.plain
     m.material.color.setHex(colour)
     m.material.opacity = 1
     const end = m.position.clone(), steps = strong ? 16 : 10

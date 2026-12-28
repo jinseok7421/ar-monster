@@ -189,7 +189,7 @@ function simpleSwimmer(kind) {
 }
 
 export class Beast {
-  constructor(species, model, { variant = 0, scale = 1, form = null, wild = false } = {}) {
+  constructor(species, model, { variant = 0, scale = 1, form = null, wild = false, shadow = false } = {}) {
     const kind = SPECIES[species]
     this.kind = kind
     this.variant = variant
@@ -206,24 +206,26 @@ export class Beast {
       o.material = o.material.clone()
       if (kind.variants?.[variant]) o.material.color.multiply(new THREE.Color(kind.variants[variant].tint)).multiplyScalar(kind.variants[variant].light || 1)
       // A blow lights up the whole skin, on top of whatever glows by itself.
-      const flash = { value: new THREE.Color(0, 0, 0) }, gone = this.gone ||= { value: 0 }, stony = this.stony ||= { value: 0 }
+      const flash = { value: new THREE.Color(0, 0, 0) }, gone = this.gone ||= { value: 0 }, stony = this.stony ||= { value: 0 }, dusk = { value: shadow ? 1 : 0 }
       // Another fire: whatever is orange (or mossy, see `pick`) in the picture of the skin takes the variant's colour.
       const other = kind.variants?.[variant]?.fire, fire = { value: new THREE.Color(other ?? 0xffffff) }, turned = { value: other === undefined ? 0 : 1 }, pick = { value: new THREE.Vector3(...(kind.pick || [1, 0, -1.15])) }
       o.material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, { flash, fire, turned, gone, pick, stony })
-        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone, stony;\n' + shader.fragmentShader
+        Object.assign(shader.uniforms, { flash, fire, turned, gone, pick, stony, dusk })
+        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone, stony, dusk;\n' + shader.fragmentShader
           // Fading by leaving out dots needs no second way of drawing, so nothing stutters.
           .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (gone > 0. && fract(sin(dot(floor(gl_FragCoord.xy / 2.), vec2(12.9898, 78.233))) * 43758.5453) < gone) discard;')
           .replace('#include <map_fragment>', `#include <map_fragment>
             { float hot = clamp(dot(diffuseColor.rgb, pick) * 14., 0., 1.) * turned;
               float light = dot(diffuseColor.rgb, vec3(.35, .5, .15));
               diffuseColor.rgb = mix(diffuseColor.rgb, light * (fire * 2.1 + .1), hot);
-              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .475, .44) * (.16 + 1.5 * sqrt(clamp(light, 0., .3)) * .55), stony * .9); }`)
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .475, .44) * (.16 + 1.5 * sqrt(clamp(light, 0., .3)) * .55), stony * .9);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .02) + light * .05, dusk); }`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             { float e = max(totalEmissiveRadiance.r, totalEmissiveRadiance.g);
               // Hit, it lights up along its outline and in its own markings: lit evenly it looked like a model without its skin.
               float edge = 1. - abs(dot(normal, normalize(vViewPosition))), own = dot(diffuseColor.rgb, vec3(.35, .5, .15));
-              totalEmissiveRadiance = mix(totalEmissiveRadiance, e * fire * 1.6, turned) * (1. - stony * .94) + flash * (.08 + 3.6 * own + 2.4 * edge * edge); }`)
+              totalEmissiveRadiance = mix(totalEmissiveRadiance, e * fire * 1.6, turned) * (1. - stony * .94) + flash * (.08 + 3.6 * own + 2.4 * edge * edge)
+                + dusk * vec3(.42, .33, .85) * (edge * edge * edge * 1.5) * (1. - .7 * stony); }`) // a shadow is a dark shape with a cold light round it
       }
       if (o.material.emissiveMap) o.material.emissive.set(0xffffff)
       this.skins.push({ material: o.material, flash: flash.value })
@@ -237,8 +239,9 @@ export class Beast {
     this.rig = new Rig(this.body, (n) => byName[n])
     this.motion = kind.floats ? new Swim(this.rig, { mid: kind.mid }) : new Motion(this.rig, { leg: kind.leg })
     this.joints = byName
-    this.stone = kind.variants?.[variant]?.stone ?? kind.stone
-    this.glowColour = new THREE.Color(kind.variants?.[variant]?.glow ?? kind.glow ?? 0xff8a1e)
+    this.shadow = shadow
+    this.stone = shadow ? 0x15121d : kind.variants?.[variant]?.stone ?? kind.stone
+    this.glowColour = new THREE.Color(shadow ? 0xa48cff : kind.variants?.[variant]?.glow ?? kind.glow ?? 0xff8a1e)
     this.signLight = this.glowColour.clone() // the writing in its armour
     // Hides what is still under the floor. Always in place and only moved: switching it on would
     // rebuild the materials and freeze the picture just as the monster climbs out.
@@ -400,8 +403,8 @@ export class Beast {
     put(f.shards, (r, h) => new THREE.Mesh(crystal(r, h).translate(0, h * 0.34, 0), gem))
     put(f.thorns, (r, h) => new THREE.Mesh(new THREE.ConeGeometry(r, h, 5).translate(0, h * 0.4, 0), thorn))
     if (f.horns || f.antlers) {
-      const tone = new THREE.Color(f.bone ?? this.stone)
-      if (f.bone && this.variant) tone.multiply(new THREE.Color(this.kind.variants[this.variant].tint)).lerp(this.glowColour, 0.18)
+      const tone = new THREE.Color(this.shadow ? this.stone : f.bone ?? this.stone)
+      if (f.bone && this.variant && !this.shadow) tone.multiply(new THREE.Color(this.kind.variants[this.variant].tint)).lerp(this.glowColour, 0.18)
       const bone = hornlike(new THREE.MeshStandardMaterial({ color: tone.multiplyScalar(0.6), roughness: 0.5, emissive: this.glowColour.clone(), emissiveIntensity: 1.1 }), this.stony)
       const pairs = (list) => (list || []).flatMap(([joint, x, y, z, r, h, rx, rz, ...bend]) => [1, -1].map((side) => [joint, x * side, y, z, r, h, rx, rz * side, side, bend]))
       for (const [list, make] of [[f.horns, (r, h, side, [curl, out, ridges]) => horn(r, h, curl, out, side, ridges)], [f.antlers, (r, h, side, [curl, out]) => antler(r, h, curl, out, side)]]) {

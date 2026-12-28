@@ -1,6 +1,7 @@
 // Where the player's eye is. The game only sees {scene, camera, renderer} and a frame tick,
 // so the AR engine can be swapped, and the game can be tested on a PC without a phone.
 import * as THREE from 'three'
+import { tell } from './app.js'
 
 window.THREE = THREE // the AR engine looks for it here
 
@@ -148,6 +149,66 @@ export async function startXR(canvas, { onReady, onFrame, onTracking, onError })
     renderer.render(scene, camera)
   })
   return { end: () => session.end() }
+}
+
+// ---- the iPhone app: the phone's own AR, the camera picture under this page ----
+
+// Light that only adds to the picture must not cover the camera behind it. three.js counts such light as a covering
+// layer, which draws dark squares round every spark as soon as the background is clear.
+export function clearLight(gl) {
+  const { ONE, ZERO } = gl, apart = gl.blendFuncSeparate.bind(gl), both = gl.blendFunc.bind(gl)
+  gl.blendFuncSeparate = (a, b, c, d) => (b === ONE ? apart(a, b, ZERO, ONE) : apart(a, b, c, d))
+  gl.blendFunc = (a, b) => (b === ONE ? apart(a, b, ZERO, ONE) : both(a, b))
+}
+
+// The lowest level seen several times is the floor; a table top is higher.
+const lowest = (levels) => [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.2)]
+
+export async function startNative(canvas, { onReady, onFrame, onTracking, onError, onPicture, onDrawn, onStep }) {
+  onStep('camera')
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  clearLight(renderer.getContext())
+  renderer.setClearColor(0, 0)
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 100), rig = new THREE.Group()
+  rig.position.y = VIEW_HEIGHT
+  rig.add(camera)
+  scene.add(rig)
+  const size = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, finest)); renderer.setSize(innerWidth, innerHeight, false) }
+  size()
+  addEventListener('resize', size)
+
+  const levels = [], pose = new THREE.Matrix4(), flat = new THREE.Vector3()
+  let last = 0, state = '', found = false, sought = 0, ready = false
+  window.__room = {
+    fail: (why) => onError(new Error(why)),
+    // One picture of the camera: its number, when it was taken, where the phone was, how it sees, whether the place is sure,
+    // at which heights something flat was seen, and now and then the colour of the room.
+    see(n, time, from, view, sure, seen, light, anew = false) {
+      if (!ready) return tell('drawn', { n })
+      const dt = last ? Math.max(0, time - last) : 0
+      last = time
+      pose.fromArray(from).decompose(camera.position, camera.quaternion, flat)
+      camera.projectionMatrix.fromArray(view)
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+      if (anew) { levels.length = 0; found = false; sought = 0 } // the phone gave up on the old room and began another
+      for (const y of seen) { const below = camera.position.y - y; if (below > 0.6 && below < 2.3) { levels.push(y); if (levels.length > 40) levels.shift() } }
+      if (levels.length >= 8) { rig.position.y = -lowest(levels); found = true }
+      // A floor without any pattern may never be found. Then the height of a standing player has to do.
+      else if (!found && sure && (sought += dt) > 9) { rig.position.y = VIEW_HEIGHT - camera.position.y; found = true }
+      const next = sure && found ? 'NORMAL' : 'LIMITED'
+      if (next !== state) onTracking(state = next, 'APP')
+      rig.updateMatrixWorld(true)
+      if (light) onPicture(light.map((v) => v * 255).concat(255), dt || 1)
+      onFrame(dt)
+      renderer.render(scene, camera)
+      onDrawn(canvas, () => tell('still', { n }).then((jpeg) => { const i = new Image(); i.src = `data:image/jpeg;base64,${jpeg}`; return i.decode().then(() => i) }))
+      requestAnimationFrame(() => tell('drawn', { n })) // from here on the browser hands the picture over to the screen
+    },
+  }
+  await tell('camera').catch((why) => { throw new Error(String(why?.message || why).match(/camera-denied|no-ar/)?.[0] || 'camera-failed') })
+  document.documentElement.classList.add('app')
+  onReady({ scene, camera, renderer })
+  ready = true
 }
 
 // PC stand-in: WASD to walk, right-drag to look, click to tap; C crouches, space lifts the phone, Q and E tilt it.

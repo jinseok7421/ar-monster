@@ -1,14 +1,16 @@
 // What is kept between visits, on this phone only.
-import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
+import { COMERS, OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
 import { normal, TRICKS } from './game/tricks.js'
-import { sound } from './game/deep.js'
+import { mend, sound } from './game/deep.js'
+import { COLOURS, TALLY } from './game/trail.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
+import { APP, keep, kept as filed } from './app.js'
 
 const KEY = 'ar-monster', MARK = 'ARM1.'
 const fresh = () => ({ version: 2, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
 
 export function load() {
-  try { const kept = JSON.parse(localStorage.getItem(KEY) || 'null'); if (kept?.run && !sound(kept.run)) delete kept.run; return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
+  try { const kept = JSON.parse((APP ? filed : localStorage.getItem(KEY)) || 'null'); if (kept?.run && !sound(kept.run)) delete kept.run; if (kept?.run) mend(kept.run); return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
 }
 const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
 // Version 1 knew two kinds, and the order in which they come has changed. Whoever was already past the place
@@ -21,9 +23,10 @@ export function upgrade(save) {
   return save
 }
 // What the player has set on this phone. sound: 0 off, 1 low, 2 as made. calm: softer flashes. room: how much floor there is.
-export const SETTINGS = { sound: [2, 1, 0], calm: [false, true], room: ['wide', 'small'] }
+// music: 1 on. pace: how long the monsters give one to act.
+export const SETTINGS = { sound: [2, 1, 0], music: [1, 0], calm: [false, true], room: ['wide', 'small'], pace: ['full', 'easy'] }
 export const settings = (save, calm = false) => Object.fromEntries(Object.entries(SETTINGS).map(([k, known]) => [k, known.includes(save.set?.[k]) ? save.set[k] : k === 'calm' ? calm : known[0]]))
-export function store(save) { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private browsing: play on without saving */ } }
+export function store(save) { if (APP) return keep(JSON.stringify(save)); try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private browsing: play on without saving */ } }
 
 // Safari may delete what a page keeps when it is not opened for a week, and a copy on the home
 // screen starts with nothing. So the pets can be written out as text and read back in.
@@ -58,6 +61,11 @@ export function unpack(text) {
   }))
   const one = {}
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
+  if (raw.ends > 0) one.ends = whole(raw.ends, 0, 9999)
+  if (raw.vowed > 0) one.vowed = whole(raw.vowed, 0, 99)
+  if (/^\d{4}-\d\d-\d\d$/.test(raw.day?.of)) one.day = { of: raw.day.of, best: whole(raw.day.best, 0, 999) }
+  if (typeof raw.colour === 'string' && Object.hasOwn(COLOURS, raw.colour)) one.colour = raw.colour
+  if (raw.tally && typeof raw.tally === 'object') one.tally = Object.fromEntries(TALLY.filter((k) => raw.tally[k] > 0).map((k) => [k, whole(raw.tally[k], 0, 1e6)]))
   const each = (o, f) => Object.fromEntries(Object.keys(SPELLS).filter((id) => Object.hasOwn(Object(o), id)).map((id) => [id, f(o[id], id)]).filter(([, v]) => v !== null))
   if (raw.won && typeof raw.won === 'object') one.won = each(raw.won, (v) => whole(v, 0, 1e6))
   if (raw.cut && typeof raw.cut === 'object') one.cut = each(raw.cut, (v, id) => (typeof v === 'string' && Object.hasOwn(CUTS[id], v) ? v : null))
@@ -66,7 +74,7 @@ export function unpack(text) {
     fights: whole(raw.fights, 0, 1e6), wins: whole(raw.wins, 0, 1e6), tries: whole(raw.tries, 0, 50), spell: known(raw.spell),
     seen: ticks(raw.seen, (k) => /^[a-z-]{1,20}$/.test(k)), met: ticks(raw.met, (k) => Object.hasOwn(SPECIES, k)) })
   // Who comes next must be someone who exists.
-  if (save.next !== undefined && !ROUTE[save.next]) { delete save.next; delete save.wild }
-  if (save.wild !== undefined && !Object.hasOwn(SPECIES[ROUTE[save.next]?.[0]]?.forms || {}, save.wild)) delete save.wild
+  if (save.next !== undefined && !COMERS[save.next]) { delete save.next; delete save.wild }
+  if (save.wild !== undefined && !Object.hasOwn(SPECIES[COMERS[save.next]?.[0]]?.forms || {}, save.wild)) delete save.wild
   return save
 }

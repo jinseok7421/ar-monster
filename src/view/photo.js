@@ -3,7 +3,17 @@
 const LONG = 1600
 
 // `source` is the canvas with the camera and the monster in it. It must be read in the same moment it was drawn.
-export function compose(source, name, kind) {
+// `behind` fetches what the camera saw, where that is not in the canvas.
+export async function compose(source, name, kind, behind) {
+  if (behind) {
+    const all = document.createElement('canvas'), front = document.createElement('canvas')
+    all.width = front.width = source.width; all.height = front.height = source.height
+    front.getContext('2d').drawImage(source, 0, 0)
+    const g = all.getContext('2d')
+    g.drawImage(await behind(), 0, 0, all.width, all.height)
+    g.drawImage(front, 0, 0)
+    source = all
+  }
   const k = Math.min(1, LONG / Math.max(source.width, source.height)), c = document.createElement('canvas'), g = c.getContext('2d')
   const w = c.width = Math.round(source.width * k), h = c.height = Math.round(source.height * k), u = Math.min(w, h) / 100
   g.fillStyle = '#110d18'
