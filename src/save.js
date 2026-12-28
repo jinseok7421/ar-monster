@@ -76,7 +76,7 @@ export function unpack(text) {
 function clean(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.pets)) return null
   const whole = (v, low, high) => Math.min(high, Math.max(low, Math.floor(Number(v)) || low))
-  const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 99).map((k) => [k, true]))
+  const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 400).map((k) => [k, true]))
   const pets = raw.pets.slice(0, 200).filter((p) => p && Object.hasOwn(SPECIES, p.species) && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant)).map((p) => normal({
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
     met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),

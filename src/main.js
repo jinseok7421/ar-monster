@@ -832,7 +832,7 @@ const game = {
     body.roll = stage.roll()
     listen(body, d)
     const rush = this.state === 'fight' && !this.mode?.fight?.result
-    score(rush ? (this.mode.beast?.shadow || isKeeper(this.mode.fight.species) ? 'dark' : 'fight') : 'calm', this.set.music ? (body.steady || !rush ? 0.8 : 0.25) : 0)
+    score(rush ? (this.mode.beast?.shadow || isKeeper(this.mode.fight.species) ? 'dark' : 'fight') : 'calm', this.set.music ? (this.state === 'bond' ? 0.15 : body.steady || !rush ? 0.8 : 0.25) : 0) // a heart is to be heard while one goes near
     hud.update(dt)
     if (this.waiting && dt > 0) { this.waiting = false; hud.waiting(false) } // the camera is back
     if (this.hold > 0 && !body.away && (this.hold -= dt) <= 0) body.wake()

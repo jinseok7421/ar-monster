@@ -7,8 +7,8 @@ const note = (i) => D * 2 ** ((STEPS[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)
 // gain: measured, not guessed: in a fight the music has to stay well below the quietest warning (tests/sound_page.py).
 export const MOODS = {
   calm: { pause: [1.5, 3.4], beat: 0, low: 900, gain: 0.45, from: 3, to: 10 },
-  fight: { pause: [0.71, 1.42], beat: 0.71, low: 700, gain: 0.15, from: 0, to: 8 },
-  dark: { pause: [1.42, 2.84], beat: 0.71, low: 420, gain: 0.17, from: -2, to: 5 },
+  fight: { pause: [0.71, 1.42], beat: 0.71, low: 700, gain: 0.11, from: 0, to: 8 },
+  dark: { pause: [1.42, 2.84], beat: 0.71, low: 420, gain: 0.15, from: -2, to: 5 },
 }
 
 export class Music {
