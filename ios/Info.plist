@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleDisplayName</key><string>방 안의 몬스터</string>
+  <key>CFBundleDevelopmentRegion</key><string>ko</string>
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
+  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+  <key>NSCameraUsageDescription</key><string>카메라에 비친 방 안에 몬스터를 세우는 데 써요. 영상은 폰 밖으로 나가지 않아요.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key><string>펫과 찍은 사진을 저장할 때만 써요.</string>
+  <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+  <key>UILaunchScreen</key><dict><key>UIColorName</key><string>Night</string></dict>
+  <key>UIRequiredDeviceCapabilities</key><array><string>arkit</string><string>arm64</string></array>
+  <key>UIStatusBarHidden</key><true/>
+  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+</dict></plist>

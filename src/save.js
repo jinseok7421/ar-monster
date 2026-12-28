@@ -3,12 +3,13 @@ import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
 import { normal, TRICKS } from './game/tricks.js'
 import { sound } from './game/deep.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
+import { APP, keep, kept as filed } from './app.js'
 
 const KEY = 'ar-monster', MARK = 'ARM1.'
 const fresh = () => ({ version: 2, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
 
 export function load() {
-  try { const kept = JSON.parse(localStorage.getItem(KEY) || 'null'); if (kept?.run && !sound(kept.run)) delete kept.run; return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
+  try { const kept = JSON.parse((APP ? filed : localStorage.getItem(KEY)) || 'null'); if (kept?.run && !sound(kept.run)) delete kept.run; return kept ? upgrade({ ...fresh(), ...kept }) : fresh() } catch { return fresh() }
 }
 const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
 // Version 1 knew two kinds, and the order in which they come has changed. Whoever was already past the place
@@ -23,7 +24,7 @@ export function upgrade(save) {
 // What the player has set on this phone. sound: 0 off, 1 low, 2 as made. calm: softer flashes. room: how much floor there is.
 export const SETTINGS = { sound: [2, 1, 0], calm: [false, true], room: ['wide', 'small'] }
 export const settings = (save, calm = false) => Object.fromEntries(Object.entries(SETTINGS).map(([k, known]) => [k, known.includes(save.set?.[k]) ? save.set[k] : k === 'calm' ? calm : known[0]]))
-export function store(save) { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private browsing: play on without saving */ } }
+export function store(save) { if (APP) return keep(JSON.stringify(save)); try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private browsing: play on without saving */ } }
 
 // Safari may delete what a page keeps when it is not opened for a week, and a copy on the home
 // screen starts with nothing. So the pets can be written out as text and read back in.

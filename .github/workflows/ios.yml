@@ -1,0 +1,33 @@
+name: iPhone app
+on:
+  push:
+    branches: [ios]
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack the game
+        run: |
+          mkdir -p "$RUNNER_TEMP/three" && cd "$RUNNER_TEMP/three"
+          npm pack three@0.183.2 --silent && tar xzf three-0.183.2.tgz
+          node "$GITHUB_WORKSPACE/ios/pack.mjs" "$RUNNER_TEMP/three/package"
+          du -sh "$GITHUB_WORKSPACE/ios/web"
+      - name: Build for a phone, unsigned
+        run: |
+          xcodebuild -version
+          cd ios && set -o pipefail
+          xcodebuild -project RoomMonsters.xcodeproj -target RoomMonsters -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/phone" build | grep -E "error|warning: |BUILD" | sort -u
+          du -sh "$RUNNER_TEMP/phone/Release-iphoneos/RoomMonsters.app"
+      - name: Build for the simulator
+        run: |
+          cd ios && set -o pipefail
+          xcodebuild -project RoomMonsters.xcodeproj -target RoomMonsters -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/sim" build | grep -E "error|BUILD" | sort -u
+      - name: Play in the simulator
+        run: bash ios/tests/simulator.sh "$RUNNER_TEMP/sim/Debug-iphonesimulator/RoomMonsters.app" "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: "${{ runner.temp }}/shots", if-no-files-found: ignore, retention-days: 5 }

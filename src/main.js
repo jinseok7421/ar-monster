@@ -1,5 +1,5 @@
 // The course of a visit: permission, finding the floor, a fight, winning the monster over.
-import { askMotionPermission, hasWebXR, setFineness, startAR, startDesktop, startXR } from './ar-camera.js'
+import { askMotionPermission, hasWebXR, setFineness, startAR, startDesktop, startNative, startXR } from './ar-camera.js'
 import { Body } from './game/body.js'
 import { isKeeper, calledIn, nature, ROUTE, SPECIES, WILD } from './game/species.js'
 import { collection, drawNext, metAs } from './game/collection.js'
@@ -19,16 +19,18 @@ import { compose } from './view/photo.js'
 import { RoomLight } from './view/light.js'
 import { paint, putAway } from './view/portrait.js'
 import { forPages } from './view/runes.js'
-import { alone, browserName, outOfKakao, place } from './where.js'
+import { APP, canShare, copy, share, tell } from './app.js'
+import { alone as fromHome, browserName, outOfKakao, place } from './where.js'
 import { called, carvable, CUT, cutOf, CUTS, due, GIVEN, held, owned, skilled, SPELLS, suits, uncarved, wonWith } from './game/spells.js'
 
 forPages(document.documentElement.style)
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
-const WHERE = DESKTOP ? 'desktop' : place(navigator.userAgent, navigator.maxTouchPoints > 1)
+const alone = () => !APP && fromHome()
+const WHERE = DESKTOP ? 'desktop' : APP ? 'app' : place(navigator.userAgent, navigator.maxTouchPoints > 1)
 
 // Asked before the first tap: the answer must be there when the tap comes.
 let webxr = false
-if (!DESKTOP) hasWebXR().then((yes) => { webxr = yes })
+if (!DESKTOP && !APP) hasWebXR().then((yes) => { webxr = yes })
 
 const game = {
   save: load(), body: new Body(), hud: new Hud(), models: {}, roomLight: new RoomLight(), wanted: [],
@@ -225,13 +227,13 @@ const game = {
     let area
     const done = (b, text) => { b.textContent = text }, noted = () => { kept(this.save); this.keep() }
     this.hud.sheet({ solid: true, title: '펫 보관하기', big: '아래 글자에 펫과 단계가 모두 들어 있어요. 메모 앱 같은 곳에 두었다가 붙여 넣으면 그대로 돌아와요.',
-      text: alone() ? '폰을 바꾸거나 홈 화면에서 게임을 지우면 펫도 사라져요. 그때 이 글자로 되찾을 수 있어요.' : '사파리를 쓰면서 7일 동안 이 게임을 열지 않으면 사파리가 펫을 지울 수 있어요. 홈 화면에 추가한 게임은 따로 저장하니, 거기서도 이 글자로 데려오세요.',
+      text: APP ? '펫은 폰을 백업할 때 함께 저장돼요. 게임을 지우면 펫도 사라져요. 그때 이 글자로 되찾을 수 있어요.' : alone() ? '폰을 바꾸거나 홈 화면에서 게임을 지우면 펫도 사라져요. 그때 이 글자로 되찾을 수 있어요.' : '사파리를 쓰면서 7일 동안 이 게임을 열지 않으면 사파리가 펫을 지울 수 있어요. 홈 화면에 추가한 게임은 따로 저장하니, 거기서도 이 글자로 데려오세요.',
       area: { value: code, label: '보관할 글자', ref: (t) => { area = t } },
       buttons: [
         { text: '글자 복사하기', id: 'copy', do: async (b) => {
-          try { await navigator.clipboard.writeText(code); noted(); done(b, '복사했어요') } catch { area.focus(); area.select(); done(b, '글자를 길게 눌러 복사하세요') }
+          try { await copy(code); noted(); done(b, '복사했어요') } catch { area.focus(); area.select(); done(b, '글자를 길게 눌러 복사하세요') }
         } },
-        ...(navigator.share ? [{ text: '메모나 메시지로 보내기', id: 'share', plain: true, do: () => navigator.share({ text: code }).then(noted, () => { /* closed without sending */ }) }] : []),
+        ...(canShare({ text: code }) ? [{ text: '메모나 메시지로 보내기', id: 'share', plain: true, do: () => share({ text: code }).then(noted, () => { /* closed without sending */ }) }] : []),
         { text: '보관해 둔 펫 불러오기', id: 'bring', plain: true, do: () => this.bringBack() },
         { text: '돌아가기', id: 'back', quiet: true, do: back }] })
   },
@@ -258,7 +260,7 @@ const game = {
   legal() {
     this.hud.sheet({ solid: true, title: '저작권',
       big: '몬스터, 룬, 소리와 규칙은 이 게임을 위해 만들었어요.',
-      text: 'This product includes the XR Engine software developed by Niantic Spatial, Inc. Copyright © 2026 Niantic Spatial, Inc. All rights reserved. Licensed under the XR Engine license, provided without warranty: github.com/8thwall/engine/blob/main/LICENSE',
+      text: APP ? undefined : 'This product includes the XR Engine software developed by Niantic Spatial, Inc. Copyright © 2026 Niantic Spatial, Inc. All rights reserved. Licensed under the XR Engine license, provided without warranty: github.com/8thwall/engine/blob/main/LICENSE',
       small: 'three.js · Copyright © 2010-2026 three.js authors · MIT License: github.com/mrdoob/three.js/blob/dev/LICENSE',
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
   },
@@ -298,20 +300,20 @@ const game = {
     // Says what it is waiting for: a page that only says "wait" looks broken on a slow line.
     const STEPS = { motion: '움직임 센서를 허용해 주세요', engine: 'AR 준비물을 받는 중', camera: '카메라를 허용해 주세요', monster: '소환진을 그리는 중' }
     const step = (name) => { button.textContent = STEPS[name]; clearTimeout(this.slowly); this.slowly = setTimeout(() => { if (button.isConnected && (name === 'engine' || name === 'monster')) button.textContent = `${STEPS[name]} · 조금만 더요` }, 9000) }
-    step(DESKTOP || webxr ? 'camera' : 'motion')
+    step(DESKTOP || webxr || APP ? 'camera' : 'motion')
     try { navigator.storage?.persist?.().catch(() => {}) } catch { /* only a wish */ }
     try {
       // Both must be asked for inside the tap, before anything is awaited.
       let sound = Promise.resolve()
       try { sound = unlockSound() } catch (error) { console.warn('sound', error) }
-      const motion = DESKTOP || webxr ? null : askMotionPermission()
+      const motion = DESKTOP || webxr || APP ? null : askMotionPermission()
       const cleared = putAway()
       this.lighten()
       await motion
       // The camera wants the memory the pictures had. WebXR must not wait: it needs the tap.
       if (!DESKTOP && !webxr) await Promise.race([cleared, new Promise((ok) => setTimeout(ok, 1500))])
       sound.catch(() => {})
-      await (DESKTOP ? startDesktop : webxr ? startXR : startAR)(document.getElementById('view'), {
+      await (DESKTOP ? startDesktop : APP ? startNative : webxr ? startXR : startAR)(document.getElementById('view'), {
         onReady: (world) => {
           this.stage = new Stage(world, this.save.light)
           this.effects = new Effects(this.stage.world)
@@ -326,7 +328,7 @@ const game = {
         onFrame: (dt) => this.frame(dt),
         onTracking: (status) => { this.tracking = status },
         onError: (error) => this.fail(error),
-        onDrawn: (canvas) => { const { shutter } = this; this.shutter = null; shutter?.(canvas) },
+        onDrawn: (canvas, behind) => { const { shutter } = this; this.shutter = null; shutter?.(canvas, behind) },
         onStep: step,
         onPicture: (pixels, dt) => { const lamps = this.roomLight.feed(pixels, dt); if (lamps) this.stage?.lit(lamps) },
       })
@@ -338,7 +340,9 @@ const game = {
     const message = String(error?.message || error)
     const known = {
       'motion-denied': '움직임 센서를 허용해야 몬스터가 방 안에 서 있을 수 있어요. 다시 시도를 누르고 허용해 주세요.',
-      'camera-failed': '카메라를 켜지 못했어요. 사파리에서 열었는지, 카메라를 허용했는지 살펴봐 주세요.',
+      'camera-failed': APP ? '카메라를 켜지 못했어요. 카메라를 쓰는 다른 앱을 닫고 다시 시도하세요.' : '카메라를 켜지 못했어요. 사파리에서 열었는지, 카메라를 허용했는지 살펴봐 주세요.',
+      'camera-denied': '카메라를 허용해야 몬스터가 방에 나타날 수 있어요. 설정에서 카메라를 켜고 다시 시도하세요. 영상은 폰 밖으로 나가지 않아요.',
+      'no-ar': '이 아이폰은 AR을 쓸 수 없어요.',
       'session-ended': 'AR 화면이 닫혔어요.',
       'engine-timeout': '필요한 파일을 받지 못했어요. 인터넷 연결을 살펴봐 주세요.',
     }
@@ -347,7 +351,7 @@ const game = {
     // On some phones a page opened from the home screen gets no camera, where Safari does.
     const elsewhere = alone() && !['motion-denied', 'session-ended', 'engine-timeout'].includes(message), clean = location.href.split('#')[0]
     this.hud.sheet({ solid: true, title: '시작하지 못했어요', big: known[message] || message, text: elsewhere ? '홈 화면에서 연 게임은 카메라가 막힐 때가 있어요. 그럴 때는 사파리에서 같은 주소를 열어 주세요. 펫은 보관한 글자로 데려갈 수 있어요.' : undefined,
-      buttons: [{ text: '다시 시도', id: 'retry', do: () => location.reload() }, ...(elsewhere ? [{ text: '주소 복사하기', id: 'copy', plain: true, do: async (b) => { try { await navigator.clipboard.writeText(clean); b.textContent = '복사했어요' } catch { b.textContent = clean } } }, { text: '펫 보관하기', id: 'keep', plain: true, do: () => this.keeping(() => this.fail(error)) }] : [])] })
+      buttons: [...(message === 'camera-denied' ? [{ text: '설정 열기', id: 'settings', do: () => tell('settings') }] : []), { text: '다시 시도', id: 'retry', plain: message === 'camera-denied', do: () => location.reload() }, ...(elsewhere ? [{ text: '주소 복사하기', id: 'copy', plain: true, do: async (b) => { try { await navigator.clipboard.writeText(clean); b.textContent = '복사했어요' } catch { b.textContent = clean } } }, { text: '펫 보관하기', id: 'keep', plain: true, do: () => this.keeping(() => this.fail(error)) }] : [])] })
   },
 
   // ---- finding a place on the floor ---------------------------------------------
@@ -712,16 +716,16 @@ const game = {
   get canPhoto() { return DESKTOP || !webxr },
   photo() {
     const { hud, pet } = this
-    this.shutter = async (canvas) => {
+    this.shutter = async (canvas, behind) => {
       if (this.state !== 'care') return
-      const picture = compose(canvas, pet.name, calledIn(pet)) // read at once, before the next one is drawn
+      const picture = compose(canvas, pet.name, calledIn(pet), behind) // read at once, before the next one is drawn
       hud.white(0.6)
       play('perfect')
-      const blob = await picture
+      const blob = await picture.catch(() => null)
       if (this.state !== 'care' || !blob) return
       const url = URL.createObjectURL(blob), file = new File([blob], 'monster.jpg', { type: 'image/jpeg' }), done = (again) => { URL.revokeObjectURL(url); hud.sheet(null); if (again) this.mode?.smile?.() }
       hud.sheet({ photo: { url, alt: `방에 있는 ${pet.name}` }, small: '사진은 이 폰에만 있어요. 나누기를 눌러야 밖으로 나가요.',
-        buttons: [navigator.canShare?.({ files: [file] }) ? { text: '나누거나 저장하기', id: 'share', do: () => navigator.share({ files: [file] }).catch(() => {}) } : { text: '저장하기', id: 'save', do: () => Object.assign(document.createElement('a'), { href: url, download: file.name }).click() },
+        buttons: [canShare({ files: [file] }) ? { text: '나누거나 저장하기', id: 'share', do: () => share({ files: [file] }).catch(() => {}) } : { text: '저장하기', id: 'save', do: () => Object.assign(document.createElement('a'), { href: url, download: file.name }).click() },
           { text: '다시 찍기', id: 'retake', plain: true, do: () => done(true) }, { text: '돌아가기', id: 'back', quiet: true, do: () => done(false) }] })
     }
   },
