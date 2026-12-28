@@ -92,6 +92,7 @@ export class FightMode {
     dullness(!fight.result && (fight.slow > 0 || fight.veil > 0) ? 1 : 0)
     game.stage.lightAt(fight.foe)
     this.show()
+    if (fight.result && !this.settled) { this.settled = true; game.settle(this) }
     if (fight.result && (this.over += dt) > (fight.result === 'won' ? 1.8 : 1.4) && !this.told) { this.told = true; game.fightOver(this) }
   }
 
