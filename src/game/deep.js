@@ -10,7 +10,7 @@ export const GIFTS = {
   well: { name: '깊은 샘', text: '마력이 두 칸 더 담겨요.', most: 2 },
   spring: { name: '빠른 샘', text: '마력이 3분의 1만큼 더 빨리 차요.', most: 2 },
   edge: { name: '밝은 눈', text: '약점을 맞히면 4분의 1만큼 더 아파요.', most: 3 },
-  hammer: { name: '돌 깨는 빛', text: '갑옷이 한 배 반 빨리 깎여요.', most: 2 },
+  hammer: { name: '돌 깨는 빛', text: '내 마법탄이 갑옷을 한 배 반 빨리 깎아요.', most: 2 },
   ember: { name: '남은 불씨', text: '갑옷이 깨질 때마다 상대가 4초 동안 불타요.', most: 1 },
   fang: { name: '날 선 이빨', text: '펫이 한 배 반 세게 물어요.', most: 2 },
   haste: { name: '잰걸음', text: '펫의 기술이 4분의 1만큼 빨리 돌아와요.', most: 2 },
@@ -21,7 +21,7 @@ export const GIFTS = {
 export const DEEP = { from: 6, claim: 5, lesson: 3, hearts: 5, level: 2, power: 1.6, hard: 3, harder: 0.88, rush: 0.95, grown: 4, last: 10, wounds: 15 }
 // What a player may take upon themselves before going down, once the end of the way has been seen. Any of them, together.
 export const VOWS = {
-  hurry: { name: '서두름', text: '몬스터의 예고와 쉬는 시간이 짧아져요.' },
+  hurry: { name: '서두름', text: '몬스터가 덜 쉬고, 대부분의 예고도 짧아져요.' },
   glass: { name: '유리 심장', text: '하트 세 개로 시작해요.' },
   dry: { name: '마른 샘', text: '마력이 3분의 1만큼 느리게 차요.' },
   open: { name: '읽힌 마음', text: '몬스터가 버릇을 한 번 만에 알아채요.' },
