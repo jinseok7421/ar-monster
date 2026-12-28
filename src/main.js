@@ -376,8 +376,8 @@ const game = {
     this.hud.show(false)
     // On some phones a page opened from the home screen gets no camera, where Safari does.
     const elsewhere = alone() && !['motion-denied', 'session-ended', 'engine-timeout'].includes(message), clean = location.href.split('#')[0]
-    this.hud.sheet({ solid: true, title: '시작하지 못했어요', big: known[message] || message, text: elsewhere ? '홈 화면에서 연 게임은 카메라가 막힐 때가 있어요. 그럴 때는 사파리에서 같은 주소를 열어 주세요. 펫은 보관한 글자로 데려갈 수 있어요.' : undefined,
-      buttons: [...(message === 'camera-denied' ? [{ text: '설정 열기', id: 'settings', do: () => tell('settings') }] : []), { text: '다시 시도', id: 'retry', plain: message === 'camera-denied', do: () => location.reload() }, ...(elsewhere ? [{ text: '주소 복사하기', id: 'copy', plain: true, do: async (b) => { try { await navigator.clipboard.writeText(clean); b.textContent = '복사했어요' } catch { b.textContent = clean } } }, { text: '펫 보관하기', id: 'keep', plain: true, do: () => this.keeping(() => this.fail(error)) }] : [])] })
+    this.hud.sheet({ solid: true, title: '시작하지 못했어요', big: Object.hasOwn(known, message) ? known[message] : '무엇이 막았는지 알 수 없어요. 다시 시도해 보고, 그래도 안 되면 폰을 껐다 켜 주세요. 펫은 그대로 있어요.', small: Object.hasOwn(known, message) ? undefined : message.slice(0, 120), text: elsewhere ? '홈 화면에서 연 게임은 카메라가 막힐 때가 있어요. 그럴 때는 사파리에서 같은 주소를 열어 주세요. 펫은 보관한 글자로 데려갈 수 있어요.' : undefined,
+      buttons: [...(APP && message === 'camera-denied' ? [{ text: '설정 열기', id: 'settings', do: () => tell('settings') }] : []), { text: '다시 시도', id: 'retry', plain: APP && message === 'camera-denied', do: () => location.reload() }, ...(elsewhere ? [{ text: '주소 복사하기', id: 'copy', plain: true, do: async (b) => { try { await navigator.clipboard.writeText(clean); b.textContent = '복사했어요' } catch { b.textContent = clean } } }, { text: '펫 보관하기', id: 'keep', plain: true, do: () => this.keeping(() => this.fail(error)) }] : [])] })
   },
 
   // ---- finding a place on the floor ---------------------------------------------
@@ -547,7 +547,7 @@ const game = {
     const s = last.stats
     // What the chance was made of, so that the player can find a way of their own to raise it.
     const facts = [['걸린 시간', `${Math.round(last.time)}초`], ['맞은 횟수', `${s.hurt}번`], ...this.readings(last.mind), ['계약할 확률', `${Math.round(last.chance * 100)}%`],
-      ...last.parts.slice(1).filter(([, v]) => v >= 0.005).map(([k, v]) => [`· ${k}`, `+${Math.round(v * 100)}%`])]
+      ...last.parts.filter(([, v]) => v >= 0.005).map(([k, v]) => [`· ${k}`, `+${Math.round(v * 100)}%`])]
     if (end === 'fled') {
       hud.sheet({ title: '놓쳤어요', big: '다음에 이기면 계약할 확률이 20% 더 높아요. 빨리 이기거나 덜 맞아도 올라가요.', facts, buttons: [{ text: this.fighter ? '다음' : '다시 만나러 가기', id: 'again', do: () => this.lessons([this.fighter]) }] })
       return

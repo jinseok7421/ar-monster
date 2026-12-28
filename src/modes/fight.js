@@ -108,12 +108,12 @@ export class FightMode {
     const cuts = foe.act === 'blade' && foe.phase !== 'open' && !fight.result && fight.target(me) === me, right = cuts && leaning(me, foe.data.slant)
     game.hud.tilt(cuts ? right : null)
     const shaded = foe.act === 'dive' && (foe.phase === 'warn' || foe.phase === 'fall') && foe.data.atMe && !fight.result
-    if (doing === 'flash:warn' && fight.target(me) === me) { if (watches(fight, me)) game.hud.guide('딴 데를 봐요', '빛이 화면에 보이면 눈이 부셔요'); else game.hud.guide('그대로!', '빛이 지나갈 때까지') }
+    if (doing === 'flash:warn' && fight.target(me) === me) { if (watches(fight, me)) game.hud.guide('아직 보여요', '몬스터가 화면 밖으로 나가게 돌아서요'); else game.hud.guide('그대로!', '빛이 지나갈 때까지') }
     else if (doing === 'charge:warn' && fight.foe.data.read && this.teach) { if (fight.offLane(me) > RULES.lane) game.hud.guide('그대로 있어요', '여기로는 안 와요'); else game.hud.guide('길에서 나와요', '반대쪽으로 한 걸음') }
-    else if (doing === 'hush:listen' && fight.target(me) === me) game.hud.guide('가만히…', '그림자가 보여도 쏘지 마요')
+    else if (doing === 'hush:listen' && fight.target(me) === me) { game.hud.unmark(); game.hud.guide('가만히…', '그림자가 보여도 쏘지 마요') }
     else if (cuts) { if (right) game.hud.guide('그대로!', '칼날이 옆으로 스쳐 가요'); else game.hud.guide(foe.data.slant > 0 ? '폰을 오른쪽으로 기울여요' : '폰을 왼쪽으로 기울여요', '칼날이 화면에 똑바로 서게') }
     else if (shaded) { if (dist(me, foe.data.spot) < WAYS.dive.reach) game.hud.guide('그림자에서 나와요', '배를 쏴서 떨어뜨려도 돼요'); else game.hud.guide('그대로 있어요', '여기로는 안 떨어져요') }
-    else if (doing === 'creep:run' && fight.target(me) === me) { if (!foe.data.watched) game.hud.guide('다가오고 있어요', '얼른 다시 봐요'); else if (this.wisp()) game.hud.guide('혼불을 쏴요', '화살표 쪽에 있어요. 쏘고 바로 돌아봐요'); else game.hud.guide('계속 지켜봐요', '보고 있으면 못 움직여요') }
+    else if (doing === 'creep:run' && fight.target(me) === me) { if (!foe.data.watched) game.hud.guide('다가오고 있어요', '화살표 쪽으로 얼른 돌아봐요'); else if (this.wisp()) game.hud.guide('혼불을 쏴요', '화살표 쪽에 있어요. 쏘고 바로 돌아봐요'); else game.hud.guide('계속 지켜봐요', '보고 있으면 못 움직여요') }
     else if (doing === 'still:warn' && foe.data.atMe) { if (fight.offLane(me) < WAYS.still.side) game.hud.guide('금에서 비켜요', foe.data.read ? '반대쪽으로 한 걸음' : '옆으로 한 걸음'); else game.hud.guide(foe.data.read ? '그대로 멈춰요' : '이제 멈춰요', '곧 눈을 떠요') }
     else if ((doing === 'still:stare' || doing === 'still:blink') && fight.target(me) === me) { const far = foe.data.at ? dist(me, foe.data.at) / WAYS.still.drift : 0; if (far > 0.55) game.hud.guide('멈춰요!', '움직이면 맞아요'); else game.hud.guide('가만히…', doing === 'still:blink' ? '아직 끝나지 않았어요' : '서서 쏘는 건 괜찮아요') }
     else if ((doing === 'storm:warn' || doing === 'storm:back') && foe.data.atMe && fight.target(me) === me) {
@@ -121,7 +121,7 @@ export class FightMode {
       if (near === back) game.hud.guide(back ? '뒤로 물러나요' : '앞으로 다가가요', back ? '이번엔 발밑에 떨어져요' : '밝은 동그라미 안은 안전해요')
       else game.hud.guide('그대로!', back ? '여기로는 안 떨어져요' : `${withEnd(fight.kind.weak, '이', '가')} 드러났어요. 지금 쏴요`)
     } else if (doing === 'trace:warn') game.hud.guide('빛을 잘 봐요', '곧 차례대로 짚어요')
-    else if (doing === 'trace:run') game.hud.guide(foe.data.next ? `${foe.data.nodes.length - foe.data.next}개 남았어요` : '빛을 따라가요', '큰 빛에 화면 가운데를 맞춰요')
+    else if (doing === 'trace:run') game.hud.guide('큰 빛을 화면 가운데로', foe.data.next ? `${foe.data.nodes.length - foe.data.next}개 남았어요` : '차례대로 따라가요')
     else if (ring) game.hud.guide(ring.high ? '몸을 낮춰요' : '폰을 높이 들어요', ring.high ? '물결이 머리 높이로 와요' : '물결이 바닥으로 와요')
     else if (!fight.result && fight.fires.some((r) => r.under && !r.spent)) game.hud.guide('불길에서 나와요', '옆으로 한 걸음')
     else if (!fight.result) { const tip = this.coach(); game.hud.guide(tip?.[0] || '', tip?.[1]) }
@@ -268,7 +268,7 @@ export class FightMode {
       case 'stagger': effects.calmRings(); play('pain', here); if (this.fell) this.fell = false; else if (e.length >= RULES.stagger && !foe.data.toss && !this.cutOff) hud.call('비틀거린다', `${fight.kind.weak}을 노려요`, 'good'); break
       case 'hurt': game.bleed(); hud.hurt(); play('hurt'); buzz(120); if (e.hearts > 0 && e.hearts <= fight.bite) hud.call('조심해요', e.hearts === 1 ? '하트가 하나 남았어요' : '한 번 더 맞으면 쓰러져요', 'warn told'); break
       case 'dodge':
-        if (e.perfect) { play('perfect'); hud.call('아슬아슬!', fight.brim ? '다음 창 세 번은 바로 나가요' : `다음 ${fight.focus > 3 ? '다섯' : '세'} 발이 강해요`, 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
+        if (e.perfect) { play('perfect'); hud.call('아슬아슬!', fight.brim ? '다음 세 번은 모으지 않아도 돼요' : `다음 ${fight.focus > 3 ? '다섯' : '세'} 발이 강해요`, 'power') } else { play('dodge'); hud.mark('피했다', '#58e0a0') }
         break
       case 'empty': play('empty'); break
       case 'warm': play('gathered'); hud.mark(`달아오름 +${e.more}%`, '#ffb45a'); break

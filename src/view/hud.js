@@ -93,6 +93,8 @@ export class Hud {
       return p
     })))
   }
+  // A word left over from the last shot must not speak against what is asked now.
+  unmark() { const m = $('mark'); if (m.textContent) m.textContent = '' }
   mark(text, colour = '#fff') { if (this.mute && text === '지금!') return; const m = $('mark'); m.textContent = text; m.style.color = colour; m.classList.add('on'); this.markTimer = 0.5 }
   guide(title, text = '') {
     if (this.mute) title = text = ''
