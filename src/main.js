@@ -658,7 +658,7 @@ const game = {
     this.keep()
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`,
       big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.nextFoe(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: this.unkept() || this.tidings(),
-      facts: first ? undefined : this.about(pet),
+      facts: first && !pet.mood ? undefined : this.about(pet),
       buttons: [{ text: '다음 상대 부르기', id: 'again', do: () => this.find('fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(),
         ...(save.pets.length > 1 ? [{ text: '함께 갈 펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.after()) }] : []), ...this.runeButton(() => this.after()), { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.after()) }] })
