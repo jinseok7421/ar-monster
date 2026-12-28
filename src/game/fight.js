@@ -35,6 +35,7 @@ export const RULES = {
 
 const ORDER = ['head', 'left', 'right']
 
+const READYING = new Set(['aim', 'warn', 'rise', 'notice']) // the phases in which a blow is being prepared
 export class Fight {
   constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, ease = 1 }) {
     this.ease = ease // how much more time everything is given: what counts the seconds has to know
@@ -179,7 +180,7 @@ export class Fight {
   surprised(habit) {
     this.mind.forget(habit)
     this.mind.fooled++
-    this.focus = RULES.focusShots
+    this.focus = Math.max(this.focus, RULES.focusShots) // never fewer than were promised before
     this.energy = this.energyMax
     this.emit('fooled', { habit: habit.split(':')[0] })
   }
@@ -193,7 +194,7 @@ export class Fight {
   get angry() { return this.foe.hp < this.foe.hpMax * this.temper || this.time > this.patience }
   // How fast the monster's time runs beside the player's.
   get pace() { return (this.stone > 0 ? 0 : 1) * (this.slow > 0 ? RULES.focusSlow : 1) * (this.veil > 0 ? RULES.veil.pace : 1) }
-  warnScale() { return this.haste * (this.angry ? 0.88 : 1) * (this.numb > 0 ? RULES.numb.more : 1) }
+  warnScale() { return this.haste * (this.angry ? 0.88 : 1) }
   // What the monster is paying attention to.
   target(me) { return this.pet?.act === 'taunt' ? this.pet : this.blind > 0 ? this.ghost : me }
 
@@ -252,7 +253,7 @@ export class Fight {
 
   updateFoe(dt, me) {
     const f = this.foe
-    f.t += dt
+    f.t += this.numb > 0 && READYING.has(f.phase) ? dt / RULES.numb.more : dt // slower than even its shortest warning
     f.speed = 0
     if (this.stone > 0) return // it neither sees, hears nor strikes
     if (f.act !== 'stagger') f.poise = Math.max(0, f.poise - dt * 2.5)
@@ -286,7 +287,7 @@ export class Fight {
       case 'stagger':
         if (f.data.toss) { // turns over in the air, so that the weak spot comes round to the player
           f.yaw = turn(f.yaw, angleTo(f, me) + (this.chest.z < -0.2 ? Math.PI : 0), dt * 9)
-          if (!this.kind.floats) f.y = RULES.toss.high * smooth(f.t / 0.25) * smooth((f.length - f.t) / 0.25)
+          if (!this.kind.floats) f.y = RULES.toss.high * smooth((f.t - (f.data.up || 0)) / 0.25) * smooth((f.length - f.t) / 0.25)
         }
         if (done) { f.poise = 0; this.go('circle', 0.9 * this.rest) }
         break
@@ -507,7 +508,7 @@ export class Fight {
     this.stats.dodged++
     if (perfect) {
       this.stats.perfect++
-      this.focus = RULES.focusShots + 2 * this.gift('still')
+      this.focus = Math.max(this.focus, RULES.focusShots + 2 * this.gift('still'))
       this.slow = RULES.focusTime * (1 + this.gift('still'))
       this.energy = this.energyMax
       if (this.cut === 'breath') this.brim = CUT.breath
@@ -690,7 +691,7 @@ export class Fight {
     if (hit.part === 'core') {
       if (this.burn > 0) this.burn = Math.min(8, this.burn + 0.7)
       if (this.cut === 'call' && this.pet) this.pet.nipWait -= CUT.call
-      if (this.tricks.has('scent') && !(hit.one && this.sniffed) && ++this.scent >= 3) { this.scent = 0; if (this.pet.act === 'follow') this.nip(3) }
+      if (this.tricks.has('scent') && !(hit.one && this.sniffed) && (this.scent = Math.min(6, this.scent + 1)) >= 3 && this.pet.act === 'follow') { this.scent -= 3; this.nip(3) } // a pet that is busy bites as soon as it is back
       if (f.act === 'dive' && f.phase !== 'open' && f.phase !== 'fall' && (f.data.struck = (f.data.struck || 0) + power) >= WAYS.dive.struck) { // shot out of the air
         this.emit('felled')
         return this.stagger(RULES.stagger)
@@ -704,7 +705,7 @@ export class Fight {
     this.foe.plates[plate] = 0
     this.stats.broken++
     this.emit('break', { plate, at })
-    if (this.tricks.has('spark')) { this.energy = this.energyMax; this.focus = RULES.focusShots; this.emit('spark') }
+    if (this.tricks.has('spark')) { this.energy = this.energyMax; this.focus = Math.max(this.focus, RULES.focusShots); this.emit('spark') }
     if (this.gift('ember')) { if (this.burn <= 0) this.emit('burn'); this.burn = Math.max(this.burn, 4) }
     this.stagger(1.8)
   }
@@ -798,6 +799,7 @@ export class Fight {
       run(spot, Math.max(1.8, dist(p, spot) * 3))
       p.yaw = turn(p.yaw, angleTo(p, f), dt * 5)
       p.nipWait -= dt
+      if (this.scent >= 3 && f.act !== 'down') { this.scent -= 3; this.nip(3); if (this.result) return }
       if (p.nipWait <= 0 && f.act !== 'charge' && f.act !== 'appear' && f.act !== 'down') this.nip()
     } else if (p.act === 'taunt') {
       // What creeps comes all the way: then it stands its ground, or it would lead the monster through the wall.
@@ -886,7 +888,9 @@ export class Fight {
         const T = RULES.toss, broke = this.winding && this.stopped(p.force === 1), at = this.middle(), firm = this.braced?.act === f.act
         this.emit('petLift', { broke, at, firm })
         this.damage((p.slam || 8) * 0.5 * (p.force || 1), { part: 'body', at, strong: broke })
-        if (!firm) this.stagger((broke ? T.broke : T.plain) + (p.form === 'storm' ? T.storm : 0), { toss: true })
+        const hangs = (broke ? T.broke : T.plain) + (p.form === 'storm' ? T.storm : 0)
+        if (!firm && !this.result && f.act === 'stagger') { if (!f.data.toss) f.data.up = f.t; f.data.toss = true; f.length = Math.max(f.length, f.t + hangs) } // reeling already: thrown up from there
+        else if (!firm) this.stagger(hangs, { toss: true })
         p.act = 'follow'; p.t = 0
       }
     } else if (p.act === 'slam') {

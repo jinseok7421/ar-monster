@@ -2,6 +2,7 @@ import { SPECIES } from './species.js'
 
 // What a pet can learn. Each trick is one small rule; they are written so that one sets off another
 // (a bite tears armour, broken armour makes shots strong, strong shots bring the pet back sooner).
+const SPENT = ' 마력이 줄지 않는 동안에는 [1] 기술만 그대로예요.' // or that time would never end
 export const TRICKS = {
   tear: { name: '뜯어내기', text: '물 때마다 갑옷이 5분의 1씩 뜯겨요.' },
   heat: { name: '달구기', text: '물고 난 2초 동안 내 마법탄이 1.4배 아파요.' },
@@ -9,17 +10,17 @@ export const TRICKS = {
   spark: { name: '불똥', text: '갑옷이 깨지면 마력이 가득 차고 다음 세 발이 강해져요.' },
   chase: { name: '되받아치기', text: '아슬아슬하게 피하면 바로 [2] 기술을 두 배로 세게 써요.' },
   opening: { name: '틈 넓히기', text: '상대가 비틀거리는 시간이 1.5초 길어져요.' },
-  rhythm: { name: '호흡 맞추기', text: '강한 마법탄이 맞을 때마다 펫의 기술이 2.5초 빨리 돌아와요.' },
-  guard: { name: '막아서기', text: '[1] 기술이 준비돼 있으면 내가 맞을 공격을 대신 막아요.' },
+  rhythm: { name: '호흡 맞추기', text: '강한 마법탄이 맞을 때마다 펫의 기술이 2.5초 빨리 돌아와요.', more: { gru: SPENT, ure: SPENT } },
+  guard: { name: '막아서기', text: '펫이 곁에 있고 [1] 기술이 준비돼 있으면 내가 맞을 공격을 대신 막아요.' },
 }
 // The two skills every pet of a kind has from the start, and the same words with their names in them.
 export const SKILLS = {
-  taunt: '상대가 펫만 보게 해요. 등을 보이니 그때 약점을 쏘세요.',
+  taunt: '상대가 펫만 노려요. 그동안 마음 놓고 쏘세요. 땅울림과 물결만은 그래도 피해야 해요.',
   slam: '예고 중인 공격을 끊고 비틀거리게 해요.',
-  blind: '하던 공격을 끊어요. 5초 동안 상대가 엉뚱한 곳을 공격하고, 내 마법탄이 1.5배 아파요.',
+  blind: '하던 공격을 끊어요. 5초 동안 상대가 엉뚱한 곳을 노리고, 내 마법탄이 1.5배 아파요. 땅울림과 물결만은 그래도 피해야 해요.',
   veil: '5초 동안 상대의 시간이 느려져요. 천천히 보고 피하면서 쏘세요.',
   lift: '예고 중인 공격을 끊고 공중에 띄워요. 약점이 내 쪽으로 돌아와요.',
-  petrify: '2.4초 동안 상대를 돌로 굳혀요. 굳은 갑옷은 두 배 반 잘 깨지고, 드러난 약점은 드러난 채로 멈춰요.',
+  petrify: '2.4초 동안 상대를 돌로 굳혀요. 굳은 갑옷은 내 마법탄에 두 배 반 잘 깨지고, 드러난 약점은 드러난 채로 멈춰요.',
   stomp: '예고 중인 공격을 끊고, 가장 성한 갑옷을 절반쯤 깨뜨려요.',
   surge: '마력이 가득 차고, 3.4초 동안 아무리 쏴도 줄지 않아요. 더 빨리 쏠 수도 있어요.',
   bolt: '벼락이 되어 상대를 뚫고 지나가요. 예고 중인 공격을 끊고, 5초 동안 상대의 준비가 느려져요.',
@@ -29,7 +30,7 @@ export const SKILLS = {
 export const winsToGrow = (pet) => pet.form ? 0 : Math.max(1 - pet.wins, Math.ceil(4 - pet.wins - (pet.born - 1) * 0.75), 0)
 export const ripe = (pet) => !pet.form && winsToGrow(pet) === 0
 export const formOf = (pet) => SPECIES[pet.species].forms[pet.form]
-export const about = (trick, species) => TRICKS[trick].text.replace(/\[(\d)\]/, (_, n) => `'${SPECIES[species].skills[n - 1][1]}'`)
+export const about = (trick, species) => (TRICKS[trick].text + (TRICKS[trick].more?.[species] || '')).replace(/\[(\d)\]/, (_, n) => `'${SPECIES[species].skills[n - 1][1]}'`)
 
 export const SLOTS = 4 // a pet keeps this many; learning one more means letting one go
 
