@@ -62,7 +62,8 @@ input[type=text]{font:inherit;font-size:20px;font-weight:700;width:100%;min-heig
 input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--bone);outline-offset:2px}
 
 /* in the room */
-#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #000c}
+/* It has to be read over a white floor as well as in a dark room. */
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 0 2px #000,0 1px 3px #000,0 0 9px #000c}
 #veil{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 110px 34px var(--blood);transition:opacity .5s}
 #veil.now{opacity:.95;transition:none}
 #hud.calm #veil{transition:opacity .6s}#hud.calm #veil.now{opacity:.4;transition:none}#hud.calm.slow #veil{opacity:.35}
@@ -82,7 +83,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 #call.warn b{color:var(--blood)}#call.good b{color:var(--safe)}#call.power b{color:#8cecff}#call.read b{color:#d3b4ff}
 #call span{font-size:17px;font-weight:700}
 /* the sign over its head may stand right behind these words */
-#call.read span:not(:empty){display:inline-block;margin-top:5px;padding:3px 10px;border-radius:4px;background:#0e0918c4}
+#call span:not(:empty),#guide span:not(:empty){display:inline-block;margin-top:5px;padding:3px 10px;border-radius:4px;background:#0e0918c4}
 #aim{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px;overflow:visible;filter:drop-shadow(0 1px 2px #000b)}
 #aim circle{fill:#fff}
 #aim #energy path{fill:none;stroke:#fff;stroke-width:3.4;opacity:.24}
@@ -157,3 +158,5 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 .swatches button{width:48px;height:48px;border-radius:50%;border:2px solid var(--line);background:radial-gradient(circle,var(--c1) 0 26%,var(--c0) 52%,transparent 72%);padding:0}
 .swatches button.on{border-color:var(--gold);box-shadow:0 0 0 3px #110d18,0 0 0 5px var(--gold)}
 .card.on{background:#3a2c4f}
+#sheet h1{overflow-wrap:anywhere}
+#pause{filter:drop-shadow(0 0 2px #000) drop-shadow(0 1px 3px #000a)}
