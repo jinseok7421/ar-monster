@@ -51,13 +51,13 @@ let mine = null, stale = false // what this window last read or wrote; whether a
 if (!APP) globalThis.addEventListener?.('storage', (e) => { if (e.key === KEY && e.newValue && e.newValue !== mine) stale = true })
 export function outdated() { if (APP) return false; try { const now = localStorage.getItem(KEY); return !!now && now !== mine } catch { return false } }
 // Nowhere to keep anything, or no room: play goes on, but the player is told, once.
-export const trouble = { told: false, tell() { } }
-const lost = () => { if (!trouble.told) { trouble.told = true; trouble.tell() } }
+export const trouble = { told: false, now: false, tell() { } } // told: that it failed was said; now: it still does
+const lost = () => { trouble.now = true; if (!trouble.told) { trouble.told = true; trouble.tell() } }
 export function store(save) {
   const text = JSON.stringify(save)
-  if (APP) return keep(text, lost)
+  if (APP) return keep(text, lost, () => { trouble.now = false })
   if (stale) return location.reload()
-  try { localStorage.setItem(KEY, text); mine = text } catch { lost() }
+  try { localStorage.setItem(KEY, text); mine = text; trouble.now = false } catch { lost() }
 }
 
 // Safari may delete what a page keeps when it is not opened for a week, and a copy on the home

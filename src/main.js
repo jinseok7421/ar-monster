@@ -86,7 +86,7 @@ const game = {
       picture: this.portrait({ view: 'wide', pet, foe: this.nextOne() }, pet.name),
       title: `${withEnd(pet.name, '이', '가')} 기다려요`,
       big: this.nextFoe(),
-      text: trouble.told ? '지금 폰에 저장이 안 되고 있어요. 저장 공간을 비우거나, 보관하기에서 글자로 남겨 두세요.' : undefined,
+      text: this.unkept(),
       buttons: [
         { text: '싸우러 가기', id: 'go', do: (b) => this.begin(b, 'fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: (b) => this.begin(b, 'care') },
@@ -114,6 +114,8 @@ const game = {
       small: this.keysHelp() || '카메라 영상은 폰 안에서만 쓰여요. 펫 사진도 직접 나눌 때만 밖으로 나가요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
     })
   },
+
+  unkept: () => (trouble.now ? '지금 폰에 저장이 안 되고 있어요. 저장 공간을 비우거나, 첫 화면의 보관하기에서 글자로 남겨 두세요.' : undefined),
 
   // Opened inside a messenger, where the camera may never start: the way out comes first.
   outside() {
@@ -263,27 +265,27 @@ const game = {
         } },
         ...(canShare({ text: code }) ? [{ text: '메모나 메시지로 보내기', id: 'share', plain: true, do: () => share({ text: code }).then(noted, () => { /* closed without sending */ }) }] : []),
         { text: '보관해 둔 펫 불러오기', id: 'bring', plain: true, do: () => this.bringBack() },
-        ...(this.save.before ? [{ text: '바꾸기 전 펫으로 되돌리기', id: 'before', quiet: true, do: () => this.exchange(unpack(this.save.before)) }] : []),
+        ...(this.save.before ? [{ text: '바꾸기 전 펫으로 되돌리기', id: 'before', quiet: true, do: () => this.exchange(unpack(this.save.before.text), this.save.before) }] : []),
         { text: '돌아가기', id: 'back', quiet: true, do: back }] })
   },
 
-  bringBack(wrong = false) {
+  bringBack(wrong = '') {
     let area
-    this.hud.sheet({ solid: true, title: '펫 불러오기', big: wrong ? '글자를 읽지 못했어요. 처음부터 끝까지 복사했는지 살펴봐 주세요.' : '보관해 둔 글자를 붙여 넣으세요.',
+    this.hud.sheet({ solid: true, title: '펫 불러오기', big: wrong || '보관해 둔 글자를 붙여 넣으세요.',
       area: { label: '보관해 둔 글자', hint: 'ARM1.…', ref: (t) => { area = t } },
       buttons: [
         { text: '불러오기', id: 'read', do: () => {
           const found = unpack(area.value)
-          if (!found) return this.bringBack(true)
+          if (!found?.pets.length) return this.bringBack(found ? '이 글자에는 펫이 없어요. 다른 글자를 붙여 넣어 주세요.' : '글자를 읽지 못했어요. 처음부터 끝까지 복사했는지 살펴봐 주세요.')
           this.exchange(found)
         } },
         { text: '돌아가기', id: 'back', quiet: true, do: () => this.home() }] })
   },
   // What is there now is kept beside what comes, so that it can be had back.
-  exchange(found) {
+  exchange(found, back = null) {
     if (!found) return this.home()
     const had = this.save.pets.map((p) => p.name), few = (list) => (list.length > 6 ? `${list.slice(0, 5).join(', ')} 외 ${list.length - 5}마리` : list.join(', ') || '없음')
-    const take = () => { for (const k of ['set', 'light', 'last']) if (this.save[k] !== undefined) found[k] = this.save[k]; if (had.length) found.before = pack(this.save); kept(found); this.save = found; this.keep(); this.home() }
+    const take = () => { for (const k of ['set', 'light', 'last']) if (this.save[k] !== undefined) found[k] = this.save[k]; if (had.length) found.before = { text: pack(this.save), safe: this.save.safe }; if (!back) kept(found); else if (back.safe) found.safe = back.safe; this.save = found; this.keep(); this.home() }
     if (!had.length) return take()
     this.hud.sheet({ solid: true, title: '지금 것과 바꿀까요?', big: `지금 펫과 단계가 불러온 것으로 바뀌어요. 바꾸기 전 것은 보관하기에서 한 번 되돌릴 수 있어요.${this.save.run ? ' 가던 깊은 문은 여기서 끝나고, 되돌려도 돌아오지 않아요.' : ''}`,
       facts: [['지금 펫', few(had)], ['지금 단계', `${this.save.level}단계`], ['불러올 펫', few(found.pets.map((p) => p.name))], ['불러올 단계', `${found.level}단계`]],
@@ -329,6 +331,7 @@ const game = {
 
   async begin(button, purpose) {
     if (this.starting) return // the camera must be started only once
+    if (outdated()) return location.reload() // never into a fight whose outcome could not be kept
     this.starting = true
     for (const b of document.querySelectorAll('#sheet button')) b.disabled = true
     // Says what it is waiting for: a page that only says "wait" looks broken on a slow line.
@@ -654,7 +657,7 @@ const game = {
     save.seen[known] = true
     this.keep()
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`,
-      big: first ? SPECIES[pet.species].skills.map(([id, name]) => `${name}: ${SKILLS[id]}`).join(' ') : this.nextFoe(), text: this.tidings(),
+      big: first ? SPECIES[pet.species].skills.map(([id, name]) => `${name}: ${SKILLS[id]}`).join(' ') : this.nextFoe(), text: this.unkept() || this.tidings(),
       facts: this.about(pet),
       buttons: [{ text: '다음 상대 부르기', id: 'again', do: () => this.find('fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(),
