@@ -254,7 +254,7 @@ export const ATTACKS = {
     update(g, dt, me, target, done) {
       const f = g.foe, T = WAYS.trace, d = f.data
       f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
-      if (f.phase === 'warn') { if (done) g.go('trace', (T.spare + d.nodes.length * T.each) * Math.max(0.8, g.warnScale()), 'run', d); return }
+      if (f.phase === 'warn') { if (done) g.go('trace', (T.spare + d.nodes.length * T.each) * Math.max(0.8, g.warnScale()) * g.delay, 'run', d); return }
       const last = d.last || me.look // between two pictures the phone may have swept right across a light
       for (const share of [0.34, 0.67, 1]) {
         const node = d.nodes[d.next]

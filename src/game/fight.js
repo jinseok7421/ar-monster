@@ -194,6 +194,7 @@ export class Fight {
   get angry() { return this.foe.hp < this.foe.hpMax * this.temper || this.time > this.patience }
   // How fast the monster's time runs beside the player's.
   get pace() { return (this.stone > 0 ? 0 : 1) * (this.slow > 0 ? RULES.focusSlow : 1) * (this.veil > 0 ? RULES.veil.pace : 1) }
+  get delay() { return this.numb > 0 ? RULES.numb.more : 1 } // for what is on its way without the monster being in one of those phases
   warnScale() { return this.haste * (this.angry ? 0.88 : 1) }
   // What the monster is paying attention to.
   target(me) { return this.pet?.act === 'taunt' ? this.pet : this.blind > 0 ? this.ghost : me }
@@ -451,10 +452,10 @@ export class Fight {
     this.rocks.push({
       id: this.time + f.data.left, from: mouth,
       to: { x: target.x, y: target === me ? me.y - 0.12 : target.y ?? 0.4, z: target.z },
-      x: mouth.x, y: mouth.y, z: mouth.z, t: 0, length: R.fly * this.warnScale(), atPet: target === this.pet, near: 0,
+      x: mouth.x, y: mouth.y, z: mouth.z, t: 0, length: R.fly * this.warnScale() * this.delay, atPet: target === this.pet, near: 0,
     })
     this.emit('rock', { rock: this.rocks.at(-1) })
-    this.go('rocks', R.gap * this.warnScale(), 'throw', { left: f.data.left - 1 })
+    this.go('rocks', R.gap * this.warnScale() * this.delay, 'throw', { left: f.data.left - 1 })
   }
 
   updateRocks(dt, me) {
