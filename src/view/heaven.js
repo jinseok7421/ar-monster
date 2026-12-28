@@ -6,6 +6,7 @@ import { circle } from './runes.js'
 const LOOKS = {
   ure: { dark: 0x120d26, cloud: 0x5a4aa0, speed: 1, most: 0.7, far: [4, 9] }, // a storm: far lightning now and then
   maru: { dark: 0x1c120a, cloud: 0x9a6c3c, speed: 0.4, most: 0.62 }, // dust of old stone, almost still
+  shadow: { dark: 0x07060d, cloud: 0x2f2a55, speed: 0.55, most: 0.8 }, // the end of the way: nearly night
 }
 const RISE = 2.4, TILT = 0.19 // seconds until it is all there; how high the circle stands over the eyes
 

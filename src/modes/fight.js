@@ -37,18 +37,20 @@ const READ = {
 const PARTS = { plate: ['딱딱해', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
-  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, seed = (Math.random() * 1e9) | 0 }) {
+  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, shadow = false, rush = 1, seed = (Math.random() * 1e9) | 0 }) {
     this.game = game
     this.over = 0
     this.variant = variant
     this.steps = 0
     this.warned = new Set()
     this.plans = [] // things to do a little later, in fight time
-    this.fight = new Fight({ species, variant, form, level, anchor, seed, fresh, tries, spell, cut, first, room, ...(deep && { power: deep.power, rush: deep.rush, gifts: deep.gifts, hearts: deep.hearts }), pet: pet && strength(pet) })
+    this.fight = new Fight({ species, variant, form, level, anchor, seed, fresh, tries, spell, cut, first, room, rush, ...(deep && { power: deep.power, rush: deep.rush * rush, gifts: deep.gifts, hearts: deep.hearts, bite: deep.bite, dry: deep.dry, keen: deep.keen, knows: shadow ? deep.knows : null }), pet: pet && strength(pet) })
     this.gather = null // how far the lance has come while the finger is down
     setThroat(this.fight.kind.throat)
-    this.name = calledIn({ species, variant, form })
-    this.beast = ready?.beast || new Beast(species, game.models[species], { variant, form, wild: true })
+    this.name = shadow ? `${pet ? pet.name : shadow}의 그림자` : calledIn({ species, variant, form })
+    game.hud.mute = !!deep?.mute
+    game.effects.bolts = game.bolts
+    this.beast = ready?.beast || new Beast(species, game.models[species], { variant, form, wild: true, shadow: !!shadow })
     if (!ready) this.beast.wearPlates(this.fight.foe.plates)
     for (const p of Object.values(this.beast.plates)) p.full = this.fight.plateMax
     // Shots are tested against where the parts are on the screen, not where they stand at rest.
@@ -61,7 +63,7 @@ export class FightMode {
       game.stage.world.add(this.petBeast.root)
     }
     game.effects.openHole(anchor, this.beast.glowColour)
-    game.effects.heaven.open(species, this.beast.glowColour, anchor, this.body) // a gatekeeper brings its own sky
+    game.effects.heaven.open(shadow ? 'shadow' : species, this.beast.glowColour, anchor, this.body) // a gatekeeper brings its own sky
     game.effects.windColour = this.beast.glowColour
     game.hud.fight(true, { name: deep ? `깊은 문 ${deep.gate} · ${this.name}` : `${this.name} ${level > 1 ? `· ${level}단계` : ''}`.trim(), pet: pet && SPECIES[pet.species].skills })
     game.hud.weapon(this.fight.spell)

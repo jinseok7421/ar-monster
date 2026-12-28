@@ -36,7 +36,9 @@ export const RULES = {
 const ORDER = ['head', 'left', 'right']
 
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1 }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null }) {
+    this.bite = bite // hearts a blow costs
+    this.dry = dry // power comes back slowly
     this.kind = SPECIES[species]
     this.species = species
     this.form = this.kind.forms[form] ? form : null // how this monster has grown
@@ -119,7 +121,7 @@ export class Fight {
     this.stonier = 0 // and how much hits have added to them
     this.ghost = { x: 0, y: 1.28, z: 0 } // where it believes them to be
     // The first fight teaches the moves, and so does the first one with a new kind; after that it watches the player.
-    this.mind = new Mind(level > 1 && !fresh)
+    this.mind = new Mind(level > 1 && !fresh, { keen, knows })
     this.braced = null // the attack it will not be stopped in this time
     this.started = false
   }
@@ -210,7 +212,7 @@ export class Fight {
     this.energyWait -= dt
     if (this.energyWait <= 0 && this.energy < this.energyMax) {
       this.energy++
-      this.energyWait = RULES.energyEvery / (1 + this.gift('spring') / 3)
+      this.energyWait = RULES.energyEvery / (1 + this.gift('spring') / 3) * (this.dry ? 1.5 : 1)
     }
     this.slow = Math.max(0, this.slow - dt)
     if (this.veil > 0 && (this.veil = Math.max(0, this.veil - dt)) === 0) this.unveil()
@@ -488,7 +490,7 @@ export class Fight {
       this.emit('petGuard', { by })
       return
     }
-    this.hearts--
+    this.hearts = Math.max(0, this.hearts - this.bite)
     this.mercy = RULES.mercy
     this.focus = 0
     this.unhurt = 0

@@ -183,13 +183,14 @@ export async function startNative(canvas, { onReady, onFrame, onTracking, onErro
     fail: (why) => onError(new Error(why)),
     // One picture of the camera: its number, when it was taken, where the phone was, how it sees, whether the place is sure,
     // at which heights something flat was seen, and now and then the colour of the room.
-    see(n, time, from, view, sure, seen, light) {
+    see(n, time, from, view, sure, seen, light, anew = false) {
       if (!ready) return tell('drawn', { n })
       const dt = last ? Math.max(0, time - last) : 0
       last = time
       pose.fromArray(from).decompose(camera.position, camera.quaternion, flat)
       camera.projectionMatrix.fromArray(view)
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+      if (anew) { levels.length = 0; found = false; sought = 0 } // the phone gave up on the old room and began another
       for (const y of seen) { const below = camera.position.y - y; if (below > 0.6 && below < 2.3) { levels.push(y); if (levels.length > 40) levels.shift() } }
       if (levels.length >= 8) { rig.position.y = -lowest(levels); found = true }
       // A floor without any pattern may never be found. Then the height of a standing player has to do.

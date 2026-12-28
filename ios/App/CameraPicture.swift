@@ -1,6 +1,7 @@
 import AVFoundation
 import Metal
 import UIKit
+import simd
 
 /// Shows one picture of the camera, exactly when it is told to.
 final class CameraPicture: UIView {
@@ -48,7 +49,7 @@ final class CameraPicture: UIView {
     }
     """
 
-    init?() {
+    static func make() -> CameraPicture? {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let library = try? device.makeLibrary(source: CameraPicture.source, options: nil) else { return nil }
         func pipeline(_ name: String) -> MTLRenderPipelineState? {
@@ -59,6 +60,10 @@ final class CameraPicture: UIView {
             return try? device.makeRenderPipelineState(descriptor: d)
         }
         guard let camera = pipeline("camera"), let pretend = pipeline("pretend") else { return nil }
+        return CameraPicture(device, queue, camera, pretend)
+    }
+
+    private init(_ device: MTLDevice, _ queue: MTLCommandQueue, _ camera: MTLRenderPipelineState, _ pretend: MTLRenderPipelineState) {
         self.device = device; self.queue = queue; self.camera = camera; self.pretend = pretend
         super.init(frame: .zero)
         CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
@@ -111,7 +116,8 @@ final class CameraPicture: UIView {
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
         let f = sight.fit
-        var look = Look(fit: simd_float3x3(SIMD3(Float(f.a), Float(f.b), 0), SIMD3(Float(f.c), Float(f.d), 0), SIMD3(Float(f.tx), Float(f.ty), 1)),
+        let across = SIMD3<Float>(Float(f.a), Float(f.b), 0), down = SIMD3<Float>(Float(f.c), Float(f.d), 0), shift = SIMD3<Float>(Float(f.tx), Float(f.ty), 1)
+        var look = Look(fit: simd_float3x3(across, down, shift),
                         unproject: sight.pose * sight.projection.inverse, eye: sight.pose.columns.3)
         if let pixels = sight.pixels {
             guard let y = plane(pixels, 0, .r8Unorm), let c = plane(pixels, 1, .rg8Unorm) else { encoder.endEncoding(); return nil }

@@ -2,6 +2,7 @@
 import { OLD_ROUTE, ROUTE, SPECIES } from './game/species.js'
 import { normal, TRICKS } from './game/tricks.js'
 import { sound } from './game/deep.js'
+import { COLOURS, TALLY } from './game/trail.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
 import { APP, keep, kept as filed } from './app.js'
 
@@ -22,14 +23,15 @@ export function upgrade(save) {
   return save
 }
 // What the player has set on this phone. sound: 0 off, 1 low, 2 as made. calm: softer flashes. room: how much floor there is.
-export const SETTINGS = { sound: [2, 1, 0], calm: [false, true], room: ['wide', 'small'] }
+// music: 1 on. pace: how long the monsters give one to act.
+export const SETTINGS = { sound: [2, 1, 0], music: [1, 0], calm: [false, true], room: ['wide', 'small'], pace: ['full', 'easy'] }
 export const settings = (save, calm = false) => Object.fromEntries(Object.entries(SETTINGS).map(([k, known]) => [k, known.includes(save.set?.[k]) ? save.set[k] : k === 'calm' ? calm : known[0]]))
 export function store(save) { if (APP) return keep(JSON.stringify(save)); try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private browsing: play on without saving */ } }
 
 // Safari may delete what a page keeps when it is not opened for a week, and a copy on the home
 // screen starts with nothing. So the pets can be written out as text and read back in.
 export function pack(save) {
-  const { last, light, set, run, safe, ...rest } = save // these are about this phone, not about the pets
+  const { last, light, set, run, safe, day, ...rest } = save // these are about this phone, not about the pets
   const bytes = new TextEncoder().encode(JSON.stringify(rest))
   return MARK + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
@@ -59,6 +61,10 @@ export function unpack(text) {
   }))
   const one = {}
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
+  if (raw.ends > 0) one.ends = whole(raw.ends, 0, 9999)
+  if (raw.vowed > 0) one.vowed = whole(raw.vowed, 0, 99)
+  if (typeof raw.colour === 'string' && Object.hasOwn(COLOURS, raw.colour)) one.colour = raw.colour
+  if (raw.tally && typeof raw.tally === 'object') one.tally = Object.fromEntries(TALLY.filter((k) => raw.tally[k] > 0).map((k) => [k, whole(raw.tally[k], 0, 1e6)]))
   const each = (o, f) => Object.fromEntries(Object.keys(SPELLS).filter((id) => Object.hasOwn(Object(o), id)).map((id) => [id, f(o[id], id)]).filter(([, v]) => v !== null))
   if (raw.won && typeof raw.won === 'object') one.won = each(raw.won, (v) => whole(v, 0, 1e6))
   if (raw.cut && typeof raw.cut === 'object') one.cut = each(raw.cut, (v, id) => (typeof v === 'string' && Object.hasOwn(CUTS[id], v) ? v : null))

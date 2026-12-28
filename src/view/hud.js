@@ -15,7 +15,7 @@ export class Hud {
   // ---- sheets --------------------------------------------------------------
   // parts: {picture, title, text, big, facts, html, small, buttons: [{text, do, plain, quiet}]}
   sheet(parts) {
-    const s = $('sheet')
+    const s = $('sheet'), stood = parts?.keep ? s.scrollTop : 0 // a list that only changed its marks stays where it was
     s.replaceChildren()
     s.hidden = !parts
     if (!parts) return s
@@ -36,6 +36,10 @@ export class Hud {
       const d = add('dl', undefined, 'facts')
       for (const [k, v] of parts.facts) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
     }
+    if (parts.swatches) {
+      const row = add('div', undefined, 'swatches')
+      for (const c of parts.swatches) { const e = document.createElement('button'); e.id = c.id; e.className = c.on ? 'on' : ''; e.setAttribute('aria-label', c.label); e.setAttribute('aria-pressed', !!c.on); c.colours.forEach((v, i) => e.style.setProperty(`--c${i}`, `#${v.toString(16).padStart(6, '0')}`)); e.onclick = c.do; row.append(e) }
+    }
     if (parts.long) {
       const d = add('dl', undefined, 'long')
       for (const [k, v] of parts.long) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
@@ -53,12 +57,12 @@ export class Hud {
     }
     for (const c of parts.cards || []) {
       const e = add('button', undefined, 'card'), b = document.createElement('b'), t = document.createElement('span')
-      b.textContent = c.title; t.textContent = c.text; if (c.picture) { e.classList.add('faced'); picture(e, c.picture, 'face') } e.append(b, t); e.onclick = () => c.do(e); if (c.id) e.id = c.id
+      b.textContent = c.title; t.textContent = c.text; if (c.on !== undefined) { e.classList.toggle('on', c.on); e.setAttribute('aria-pressed', c.on) } if (c.picture) { e.classList.add('faced'); picture(e, c.picture, 'face') } e.append(b, t); e.onclick = () => c.do(e); if (c.id) e.id = c.id
     }
     let links = null // small ones stand side by side
     for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) { const e = add('button', b.text, b.quiet ? 'quiet' + (b.marked ? ' marked' : '') : 'go' + (b.plain ? ' plain' : '')); if (b.quiet) (links ||= add('div', undefined, 'links')).append(e); else links = null; e.onclick = () => b.do(e); if (b.id) e.id = b.id }
     if (parts.small) add('small', parts.small)
-    s.scrollTop = 0
+    s.scrollTop = stood
     // The second half of a double tap must not choose something on a page nobody has read yet.
     s.classList.add('fresh')
     clearTimeout(this.freshTimer)
@@ -67,7 +71,9 @@ export class Hud {
   }
 
   // ---- words on the screen -------------------------------------------------
+  // mute: a vow of the deep gates. Nobody says what to do; the signs in the room are still there.
   call(text, sub = '', tone = '', seconds = 1.1) {
+    if (this.mute && tone === 'warn') return
     const c = $('call')
     c.className = 'on ' + tone
     c.firstElementChild.textContent = text
@@ -87,6 +93,7 @@ export class Hud {
   }
   mark(text, colour = '#fff') { const m = $('mark'); m.textContent = text; m.style.color = colour; m.classList.add('on'); this.markTimer = 0.5 }
   guide(title, text = '') {
+    if (this.mute) title = text = ''
     if (this.guided === title + text) return
     this.guided = title + text
     const g = $('guide')

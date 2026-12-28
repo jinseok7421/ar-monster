@@ -15,9 +15,12 @@ export const MIND = {
 }
 
 export class Mind {
-  constructor(on = true) {
+  // keen: once is enough for it. knows: what it has seen of the player before this fight.
+  constructor(on = true, { keen = false, knows = null } = {}) {
     this.on = on
+    this.keen = keen
     this.habits = {}
+    for (const [habit, way] of Object.entries(knows || {})) if (Object.hasOwn(MIND.need, habit) && (way === 1 || way === -1)) this.habits[habit] = { way, n: MIND.need[habit] }
     this.reads = 0 // how often it acted on what it had learned
     this.fooled = 0 // how often the player did something else then
     this.caught = null // the habit that cost a heart last
@@ -40,6 +43,9 @@ export class Mind {
   // Which way the player always goes, 0 if it cannot tell yet.
   knows(habit) {
     const h = this.habits[habit]
-    return h && h.n >= MIND.need[habit.split(':')[0]] ? h.way : 0
+    return h && h.n >= (this.keen ? 1 : MIND.need[habit.split(':')[0]]) ? h.way : 0
   }
+
+  // What is worth telling the next one: which side, which way of looking, whether it comes near.
+  get lore() { return Object.fromEntries(Object.entries(this.habits).filter(([k]) => !k.includes(':')).map(([k, h]) => [k, h.way])) }
 }

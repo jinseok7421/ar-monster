@@ -153,3 +153,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
   #taunt{left:calc(18px + env(safe-area-inset-left))}#slam{right:calc(18px + env(safe-area-inset-right))}
   #duck{right:calc(120px + env(safe-area-inset-right));height:150px;margin-top:-75px}
 }
+.swatches{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:2px 0 6px}
+.swatches button{width:48px;height:48px;border-radius:50%;border:2px solid var(--line);background:radial-gradient(circle,var(--c1) 0 26%,var(--c0) 52%,transparent 72%);padding:0}
+.swatches button.on{border-color:var(--gold);box-shadow:0 0 0 3px #110d18,0 0 0 5px var(--gold)}
+.card.on{background:#3a2c4f}

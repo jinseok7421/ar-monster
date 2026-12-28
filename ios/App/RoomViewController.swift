@@ -9,7 +9,7 @@ import WebKit
 /// camera picture shown, so that monster and room always belong to the same moment and nothing swims.
 final class RoomViewController: UIViewController {
     private let keeper = Keeper()
-    private let picture = CameraPicture()
+    private let picture = CameraPicture.make()
     private var web: WKWebView!
     private var eyes: Eyes?
     private var asked = false
@@ -17,6 +17,10 @@ final class RoomViewController: UIViewController {
     private var drawn = 0
     private var waiting: [Sight] = [] // sent to the page, not drawn yet
     private var shown: Sight?
+    private var pages = 0 // how often the page has begun
+    private var levels: [Float] = [] // seen since the last picture that was sent; none may get lost with a picture left out
+    private var light: SIMD3<Float>?
+    private var elsewhere = false // the phone has started its room anew
     private let soft = UIImpactFeedbackGenerator(style: .light)
     private let hard = UIImpactFeedbackGenerator(style: .heavy)
 
@@ -72,6 +76,12 @@ final class RoomViewController: UIViewController {
         return WKUserScript(source: "window.__app = \(String(decoding: data, as: UTF8.self))", injectionTime: .atDocumentStart, forMainFrameOnly: true)
     }
 
+    private func greet() {
+        let scripts = web.configuration.userContentController
+        scripts.removeAllUserScripts()
+        scripts.addUserScript(greeting())
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         eyes?.size = view.bounds.size
@@ -79,13 +89,15 @@ final class RoomViewController: UIViewController {
 
     // ---- what the page asks for ----
 
-    fileprivate func answer(_ message: [String: Any], _ reply: @escaping (Any?, String?) -> Void) {
+    fileprivate func answer(_ message: [String: Any], _ reply: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         switch message["what"] as? String {
         case "drawn":
             reveal(message["n"] as? Int ?? 0)
             reply(nil, nil)
         case "save":
-            reply(keeper.write(message["text"] as? String ?? ""), nil)
+            let kept = keeper.write(message["text"] as? String ?? "")
+            greet() // whatever opens next begins with this
+            reply(kept, nil)
         case "buzz":
             (message["long"] as? Bool == true ? hard : soft).impactOccurred()
             reply(nil, nil)
@@ -97,8 +109,8 @@ final class RoomViewController: UIViewController {
         case "share":
             share(message, reply)
         case "still":
-            let sight = waiting.first { $0.number == message["n"] as? Int } ?? shown
-            guard let sight, let jpeg = picture?.still(sight)?.jpegData(compressionQuality: 0.92) else { return reply(nil, "no picture") }
+            let found = waiting.first { $0.number == message["n"] as? Int } ?? shown
+            guard let sight = found, let jpeg = picture?.still(sight)?.jpegData(compressionQuality: 0.92) else { return reply(nil, "no picture") }
             reply(jpeg.base64EncodedString(), nil)
         case "settings":
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -113,15 +125,17 @@ final class RoomViewController: UIViewController {
         }
     }
 
-    private func openCamera(_ reply: @escaping (Any?, String?) -> Void) {
+    private func openCamera(_ reply: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         guard picture != nil else { return reply(nil, "camera-failed") }
         #if targetEnvironment(simulator)
         begin(PretendEyes())
         reply(true, nil)
         #else
         guard ARWorldTrackingConfiguration.isSupported else { return reply(nil, "no-ar") }
+        let page = pages
         AVCaptureDevice.requestAccess(for: .video) { granted in
             DispatchQueue.main.async {
+                guard page == self.pages else { return reply(nil, "gone") } // asked by a page that is no more
                 guard granted else { return reply(nil, "camera-denied") }
                 self.begin(RoomEyes())
                 reply(true, nil)
@@ -143,33 +157,44 @@ final class RoomViewController: UIViewController {
         eyes.start()
     }
 
-    private func share(_ message: [String: Any], _ reply: @escaping (Any?, String?) -> Void) {
+    private func share(_ message: [String: Any], _ reply: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         var things: [Any] = []
         if let text = message["text"] as? String { things.append(text) }
         if let jpeg = message["jpeg"] as? String, let data = Data(base64Encoded: jpeg), let image = UIImage(data: data) { things.append(image) }
         guard !things.isEmpty, presentedViewController == nil else { return reply(false, nil) }
         let sheet = UIActivityViewController(activityItems: things, applicationActivities: nil)
-        sheet.completionWithItemsHandler = { _, done, _, _ in reply(done, nil) }
+        var answered = false // a sheet may report twice, a page may be answered only once
+        sheet.completionWithItemsHandler = { _, done, _, _ in
+            if answered { return }
+            answered = true
+            reply(done, nil)
+        }
         present(sheet, animated: true)
     }
 
     // ---- the pictures ----
 
     private func send(_ sight: Sight) {
+        levels = Array((levels + sight.levels).suffix(8))
+        light = sight.light ?? light
+        if sight.anew { elsewhere = true; levels = sight.levels }
+        waiting.removeAll { sight.time - $0.time > 0.7 } // never answered
         guard waiting.count < 2 else { return } // the page is behind: leave this one out
-        var sight = sight
         number += 1
-        sight.number = number
-        waiting.append(sight)
+        let n = number
+        var numbered = sight
+        numbered.number = n
+        waiting.append(numbered)
+        defer { levels = []; light = nil; elsewhere = false }
         func list(_ m: simd_float4x4) -> String {
             [m.columns.0, m.columns.1, m.columns.2, m.columns.3].flatMap { [$0.x, $0.y, $0.z, $0.w] }.map(plain).joined(separator: ",")
         }
         func plain(_ v: Float) -> String { v.isFinite ? String(v) : "0" }
-        let light = sight.light.map { "[\(plain($0.x)),\(plain($0.y)),\(plain($0.z))]" } ?? "null"
-        let levels = sight.levels.map(plain).joined(separator: ",")
-        web.evaluateJavaScript("window.__room ? (__room.see(\(number),\(sight.time),[\(list(sight.pose))],[\(list(sight.projection))],\(sight.sure),[\(levels)],\(light)),1) : 0") { [weak self] answer, error in
+        let colour = light.map { "[\(plain($0.x)),\(plain($0.y)),\(plain($0.z))]" } ?? "null"
+        let heights = levels.map(plain).joined(separator: ",")
+        web.evaluateJavaScript("window.__room ? (__room.see(\(n),\(sight.time),[\(list(sight.pose))],[\(list(sight.projection))],\(sight.sure),[\(heights)],\(colour),\(elsewhere)),1) : 0") { [weak self] answer, error in
             // Nobody there yet, or the page failed at it: show the room alone rather than nothing.
-            if error != nil || answer as? Int != 1 { self?.reveal(sight.number) }
+            if error != nil || answer as? Int != 1 { self?.reveal(n) }
         }
     }
 
@@ -188,21 +213,22 @@ final class RoomViewController: UIViewController {
 }
 
 extension RoomViewController: WKNavigationDelegate {
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         decisionHandler(action.request.url?.scheme == PageFiles.scheme ? .allow : .cancel)
     }
 
     /// The page starts over: after "try again", or when the system took its memory away.
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        pages += 1
         eyes?.pause()
         eyes = nil
         waiting = []
+        levels = []
+        light = nil
         shown = nil
         picture?.isHidden = true
         UIApplication.shared.isIdleTimerDisabled = false
-        let scripts = webView.configuration.userContentController
-        scripts.removeAllUserScripts()
-        scripts.addUserScript(greeting())
+        greet()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.load(URLRequest(url: PageFiles.start)) }
@@ -221,7 +247,7 @@ private final class Postman: NSObject, WKScriptMessageHandlerWithReply {
     private weak var room: RoomViewController?
     init(_ room: RoomViewController) { self.room = room }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
-                               replyHandler: @escaping (Any?, String?) -> Void) {
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         guard let room, let body = message.body as? [String: Any] else { return replyHandler(nil, "gone") }
         room.answer(body, replyHandler)
     }

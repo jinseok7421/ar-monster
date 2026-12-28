@@ -1,6 +1,8 @@
 // Every sound is made on the spot. Sounds with a place come from that direction,
 // which is how the player notices a monster that is out of view.
-let ctx = null, out = null, muffle = null, noiseBuffer = null
+import { Music } from './music.js'
+
+let music = null, ctx = null, out = null, muffle = null, noiseBuffer = null
 const ears = { x: 0, y: 1.4, z: 0 }
 
 let volume = 1
@@ -26,6 +28,8 @@ export function unlockSound() {
   }
   return ctx.resume()
 }
+
+export function score(mood, loud) { if (ctx && ctx.state === 'running') (music ||= new Music(ctx, out)).update(mood, loud) }
 
 // The phone may silence the page (a call, the camera opening). Any touch brings it back.
 export function wakeSound() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}) }

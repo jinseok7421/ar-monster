@@ -1,4 +1,5 @@
 import ARKit
+import simd
 import UIKit
 
 /// One picture of the camera and where the phone was when it was taken.
@@ -8,6 +9,7 @@ struct Sight {
     var pose: simd_float4x4        // camera to room, turned the way the screen is held
     var projection: simd_float4x4
     var sure: Bool                 // the phone knows its place
+    var anew = false               // the room has a new middle: what was known of the floor is void
     var levels: [Float]            // heights at which something flat was seen
     var light: SIMD3<Float>?       // mean colour of the picture, now and then
     var pixels: CVPixelBuffer?     // nil in the simulator, where a room is drawn instead
@@ -36,6 +38,7 @@ final class RoomEyes: NSObject, Eyes, ARSessionDelegate {
     private var hurriedSince: TimeInterval?
     private var wasSure = false
     private var lookingBackSince: TimeInterval?
+    private var restarted = false
 
     private func configuration() -> ARWorldTrackingConfiguration {
         let c = ARWorldTrackingConfiguration()
@@ -71,9 +74,12 @@ final class RoomEyes: NSObject, Eyes, ARSessionDelegate {
                 levels += session.raycast(query).prefix(3).map { $0.worldTransform.columns.3.y }
             }
         }
+        let certain = sure(camera.trackingState, at: frame.timestamp)
+        let anew = restarted && certain
+        if anew { restarted = false }
         onSight?(Sight(time: frame.timestamp, pose: pose,
                        projection: camera.projectionMatrix(for: .portrait, viewportSize: size, zNear: 0.05, zFar: 100),
-                       sure: sure(camera.trackingState, at: frame.timestamp), levels: levels,
+                       sure: certain, anew: anew, levels: levels,
                        light: count % 15 == 1 ? RoomEyes.mean(frame.capturedImage) : nil,
                        pixels: frame.capturedImage,
                        fit: frame.displayTransform(for: .portrait, viewportSize: size).inverted()))
@@ -96,6 +102,7 @@ final class RoomEyes: NSObject, Eyes, ARSessionDelegate {
             if time - since > 6 {
                 lookingBackSince = nil
                 floors = [:]
+                restarted = true
                 session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
             }
         default:
@@ -106,7 +113,7 @@ final class RoomEyes: NSObject, Eyes, ARSessionDelegate {
 
     private func note(_ anchors: [ARAnchor]) {
         for case let plane as ARPlaneAnchor in anchors {
-            if ARPlaneAnchor.isClassificationSupported, plane.classification == .floor {
+            if ARPlaneAnchor.isClassificationSupported, case .floor = plane.classification {
                 floors[plane.identifier] = (plane.transform * SIMD4(plane.center.x, plane.center.y, plane.center.z, 1)).y
             } else {
                 floors[plane.identifier] = nil
@@ -135,7 +142,8 @@ final class RoomEyes: NSObject, Eyes, ARSessionDelegate {
             for i in stride(from: w / 64, to: w, by: max(1, w / 32)) {
                 let l = Float(y[2 * j * rowY + 2 * i]) / 255
                 let b = Float(c[j * rowC + 2 * i]) / 255 - 0.5, r = Float(c[j * rowC + 2 * i + 1]) / 255 - 0.5
-                sum += SIMD3(l + 1.402 * r, l - 0.3441 * b - 0.7141 * r, l + 1.772 * b).clamped(lowerBound: .zero, upperBound: .one)
+                let red: Float = l + 1.402 * r, green: Float = l - 0.3441 * b - 0.7141 * r, blue: Float = l + 1.772 * b
+                sum += SIMD3<Float>(red, green, blue).clamped(lowerBound: SIMD3<Float>(repeating: 0), upperBound: SIMD3<Float>(repeating: 1))
                 n += 1
             }
         }
@@ -146,7 +154,7 @@ final class RoomEyes: NSObject, Eyes, ARSessionDelegate {
 #if targetEnvironment(simulator)
 /// The simulator has no camera. Somebody walks slowly through a drawn room instead, so that everything
 /// except the tracking itself can be tried.
-final class PretendEyes: Eyes {
+final class PretendEyes: NSObject, Eyes {
     var onSight: ((Sight) -> Void)?
     var onFail: ((String) -> Void)?
     var size = CGSize(width: 1, height: 1)
@@ -172,8 +180,9 @@ final class PretendEyes: Eyes {
         var pose = simd_float4x4(turn)
         pose.columns.3 = SIMD4(eye, 1)
         let f = 1 / tan(Float(62) * .pi / 360), aspect = Float(size.width / max(size.height, 1)), n: Float = 0.05, r: Float = 100
-        let projection = simd_float4x4(columns: (SIMD4(f / aspect, 0, 0, 0), SIMD4(0, f, 0, 0),
-                                                 SIMD4(0, 0, (r + n) / (n - r), -1), SIMD4(0, 0, 2 * r * n / (n - r), 0)))
+        let deep: Float = (r + n) / (n - r), shift: Float = 2 * r * n / (n - r)
+        let projection = simd_float4x4(SIMD4<Float>(f / aspect, 0, 0, 0), SIMD4<Float>(0, f, 0, 0),
+                                       SIMD4<Float>(0, 0, deep, -1), SIMD4<Float>(0, 0, shift, 0))
         onSight?(Sight(time: link.timestamp, pose: pose, projection: projection, sure: t > 0.5,
                        levels: count % 4 == 0 ? [-1.4] : [], light: count % 15 == 1 ? [0.52, 0.47, 0.41] : nil, pixels: nil, fit: .identity))
     }
