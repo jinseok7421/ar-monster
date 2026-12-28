@@ -608,7 +608,7 @@ const game = {
     }
     if (!pet.offered?.length) return next()
     const full = pet.tricks.length >= SLOTS
-    this.hud.sheet({ solid: !this.stage, title: full ? `${withEnd(pet.name, '이', '가')} 새로 배울 수 있어요` : `${withEnd(pet.name, '이', '가')} 하나를 배워요`, big: full ? `지금 배운 것: ${pet.tricks.map((t) => TRICKS[t].name).join(', ')}. 하나와 바꿀 수 있어요.` : `배운 것끼리 이어지면 싸우는 법이 달라져요.${pet.more ? ` 높은 단계에서 만나서 ${pet.more}개를 더 골라요.` : ''}`, buttons: full ? [{ text: '지금 그대로 두기', id: 'asis', plain: true, do: next }] : undefined,
+    this.hud.sheet({ solid: !this.stage, title: full ? `${withEnd(pet.name, '이', '가')} 새로 배울 수 있어요` : `${withEnd(pet.name, '이', '가')} 하나를 배워요`, big: full ? `지금 배운 것: ${pet.tricks.map((t) => TRICKS[t].name).join(', ')}. 하나와 바꿀 수 있어요.` : `펫은 싸울 때 알아서 상대를 물어요. 배운 것끼리 이어지면 싸우는 법이 달라져요.${pet.more ? ` 높은 단계에서 만나서 ${pet.more}개를 더 골라요.` : ''}`, buttons: full ? [{ text: '지금 그대로 두기', id: 'asis', plain: true, do: next }] : undefined,
       cards: pet.offered.map((t, i) => ({ id: `trick${i}`, title: TRICKS[t].name, text: about(t, pet.species), do: () => {
         if (pet.tricks.length < SLOTS) { learn(pet, t); play('chirp'); return next() }
         this.forget(pet, t, next)
@@ -657,8 +657,8 @@ const game = {
     save.seen[known] = true
     this.keep()
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`,
-      big: first ? SPECIES[pet.species].skills.map(([id, name]) => `${name}: ${SKILLS[id]}`).join(' ') : this.nextFoe(), text: this.unkept() || this.tidings(),
-      facts: this.about(pet),
+      big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.nextFoe(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: this.unkept() || this.tidings(),
+      facts: first ? undefined : this.about(pet),
       buttons: [{ text: '다음 상대 부르기', id: 'again', do: () => this.find('fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(),
         ...(save.pets.length > 1 ? [{ text: '함께 갈 펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.after()) }] : []), ...this.runeButton(() => this.after()), { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.after()) }] })
@@ -670,7 +670,7 @@ const game = {
     this.save.seen.deep = true
     this.keep()
     play('bond')
-    this.hud.sheet({ solid: !this.stage, title: '깊은 문이 열렸어요', big: `몬스터가 이어서 나오고, 하트는 그대로 이어져요. 문을 지날 때마다 축복 셋 중 하나를 골라 쌓아 가요.`, text: `문 ${DEEP.claim}개를 지날 때마다 쓰러뜨린 몬스터 하나를 골라 바로 계약해요. 언제든 쉬었다가 이어 갈 수 있어요. ${nth(DEEP.last)} 문 뒤에 무엇이 있는지는 아무도 몰라요.`,
+    this.hud.sheet({ solid: !this.stage, title: '깊은 문이 열렸어요', big: `몬스터가 이어서 나오고, 다음 싸움은 남은 하트로 해요. 문을 지날 때마다 축복 셋 중 하나를 골라 쌓아 가요.`, text: `문 ${DEEP.claim}개를 지날 때마다 쓰러뜨린 몬스터 하나를 골라 바로 계약해요. 언제든 쉬었다가 이어 갈 수 있지만, 지면 처음부터예요. ${nth(DEEP.last)} 문 뒤에 무엇이 있는지는 아무도 몰라요.`,
       buttons: [{ text: '들어가 보기', id: 'deep', do: () => this.deep() }, { text: '나중에', id: 'later', plain: true, do: next }] })
   },
   // Between two gates. Whatever is still to be chosen comes first, also after the page was closed.
@@ -682,7 +682,7 @@ const game = {
     this.purpose = 'deep'
     const away = () => { this.purpose = 'fight'; if (this.stage) this.after(); else this.home() }
     if (!run) {
-      return hud.sheet({ solid: !this.stage, title: '깊은 문', big: '몬스터가 이어서 나오고, 하트는 그대로 이어져요. 문을 지날 때마다 축복 셋 중 하나를 골라요.', text: `문 ${DEEP.claim}개를 지날 때마다 쓰러뜨린 몬스터 하나와 바로 계약해요. 지면 처음부터예요.`,
+      return hud.sheet({ solid: !this.stage, title: '깊은 문', big: '몬스터가 이어서 나오고, 다음 싸움은 남은 하트로 해요. 문을 지날 때마다 축복 셋 중 하나를 골라요.', text: `문 ${DEEP.claim}개를 지날 때마다 쓰러뜨린 몬스터 하나와 바로 계약해요. 지면 처음부터예요.`,
         facts: save.deep ? [['가장 깊이 간 곳', `${nth(save.deep)} 문`], ...(save.ends ? [['그림자를 이긴 횟수', `${save.ends}번`], ['가장 무거운 맹세', save.vowed ? `${save.vowed}개` : '아직 없어요']] : [])] : undefined,
         buttons: [{ text: '들어가기', id: 'down', do: (b) => { save.run = enter(save.pets); this.keep(); this.descend(b) } }, { text: `오늘의 문${save.day?.of === today() && save.day.best ? ` · ${nth(save.day.best)} 문까지` : ''}`, id: 'day', plain: true, do: () => this.daily() },
           ...(save.ends ? [{ text: '맹세하고 들어가기', id: 'vow', plain: true, do: () => this.vow() }] : []), ...this.runeButton(() => this.deep()), ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.deep()) }] : []), { text: '돌아가기', id: 'back', quiet: true, do: away }] })
@@ -778,7 +778,7 @@ const game = {
           this.christen(pet, undefined, () => this.lessons([]))
         } })), buttons: [{ text: '아무도 데려가지 않기', id: 'none', quiet: true, do: end }] })
   },
-  christen(pet, facts, next, title = '이제 내 편이에요') {
+  christen(pet, facts, next, title = '내 편이 됐어요. 이름을 지어 주세요') {
     let field
     navigator.storage?.persist?.().catch(() => {}) // asks the browser not to clear the pets away when it wants room
     this.hud.sheet({ solid: !this.stage, title, input: { label: '이름', value: pet.name, ref: (i) => { field = i } }, text: pet === this.pet ? undefined : `함께 가기로 하면 배울 것 ${1 + (pet.more || 0)}개를 골라요.`, facts, buttons: [{ text: '이 이름으로', id: 'named', do: () => { pet.name = field.value.trim() || pet.name; this.keep(); next() } }] })
@@ -815,7 +815,7 @@ const game = {
     this.keep()
     const from = SPECIES[Object.keys(GIVEN).find((s) => GIVEN[s] === id)].name
     play('bond')
-    this.hud.sheet({ solid: !this.stage, title: `새 룬: ${SPELLS[id].name}`, big: `${withEnd(from, '을', '를')} 이기고 얻었어요. ${SPELLS[id].text}`, text: `${SPELLS[id].how}. 싸우기 전에 언제든 바꿀 수 있어요.`,
+    this.hud.sheet({ solid: !this.stage, title: `새 룬: ${SPELLS[id].name}`, big: `${withEnd(from, '을', '를')} 이기고 얻었어요. ${SPELLS[id].text}`, text: `룬은 내가 쏘는 마법이에요. 지금은 ${withEnd(SPELLS[held(save)].name, '을', '를')} 들고 있어요. 새 룬은 ${SPELLS[id].how}. 싸우기 전에 언제든 바꿀 수 있어요.`,
       buttons: [{ text: '이 룬을 들기', id: 'take', do: () => { save.spell = id; this.keep(); next() } }, { text: `${SPELLS[held(save)].name} 그대로 쓰기`, id: 'leaveit', plain: true, do: next }] })
   },
 

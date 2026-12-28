@@ -4,11 +4,11 @@ import { SPECIES } from './species.js'
 // (a bite tears armour, broken armour makes shots strong, strong shots bring the pet back sooner).
 const SPENT = ' 마력이 줄지 않는 동안에는 [1] 기술만 그대로예요.' // or that time would never end
 export const TRICKS = {
-  tear: { name: '뜯어내기', text: '물 때마다 갑옷이 5분의 1씩 뜯겨요.' },
-  heat: { name: '달구기', text: '물고 난 2초 동안 내 마법탄이 1.4배 아파요.' },
-  scent: { name: '냄새 맡기', text: '내가 약점을 세 번 맞힐 때마다 세 배로 세게 물어요.' },
+  tear: { name: '뜯어내기', text: '펫이 물 때마다 갑옷이 5분의 1씩 뜯겨요.' },
+  heat: { name: '달구기', text: '펫이 물고 난 2초 동안 내 마법탄이 1.4배 아파요.' },
+  scent: { name: '냄새 맡기', text: '내가 약점을 세 번 맞힐 때마다 펫이 세 배로 세게 물어요.' },
   spark: { name: '불똥', text: '갑옷이 깨지면 마력이 가득 차고 다음 세 발이 강해져요.' },
-  chase: { name: '되받아치기', text: '아슬아슬하게 피하면 바로 [2] 기술을 두 배로 세게 써요.' },
+  chase: { name: '되받아치기', text: '아슬아슬하게 피하면 펫이 바로 [2] 기술을 두 배로 세게 써요.' },
   opening: { name: '틈 넓히기', text: '상대가 비틀거리는 시간이 1.5초 길어져요.' },
   rhythm: { name: '호흡 맞추기', text: '강한 마법탄이 맞을 때마다 펫의 기술이 2.5초 빨리 돌아와요.', more: { gru: SPENT, ure: SPENT } },
   guard: { name: '막아서기', text: '펫이 곁에 있고 [1] 기술이 준비돼 있으면 내가 맞을 공격을 대신 막아요.' },
