@@ -80,6 +80,8 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   camera.position.set(0, 0.62, 3.1)
   const eye = { x: 0, y: 0.6, z: 3 }
   if (pet) made.push(pose(scene, models, pet, { x: view === 'face' ? 0 : -0.24, z: 0, yaw: view === 'face' ? 0.45 : 0.42, act: 'stand' }, eye, false))
+  // The fierce ones stand in a dark cave's light; a gentle one is seen by day.
+  if (made[0]?.kind.small) { scene.environmentIntensity = 0.62; key.intensity = 3.1; key.color.set(0xfff3e2); key.position.set(0.9, 1.7, 3.2); rim.intensity = 3.6 }
   if (foe) {
     const beast = pose(scene, models, foe, pet ? { x: 0.62, z: -1.25, yaw: -0.4, act: 'stand' } : { x: 0, z: 0, yaw: -0.35, act: 'stand' }, eye, true)
     // Only its edges and its fire are seen.
