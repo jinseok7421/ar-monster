@@ -45,7 +45,7 @@ export class Hud {
     s.className = 'sheet' + (parts.solid ? ' solid' : '')
     const add = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; s.append(e); return e }
     // A picture that comes when it is drawn; its place is kept, so nothing jumps.
-    const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls; i.alt = one.alt || ''; parent.append(i); one.into((url) => { i.src = url; i.classList.add('on') }, () => !i.isConnected) }
+    const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls + (one.dark ? ' dark' : ''); i.alt = one.alt || ''; parent.append(i); one.into((url) => { i.src = url; i.classList.add('on') }, () => !i.isConnected) }
     if (parts.picture) picture(s, parts.picture, 'portrait')
     if (parts.photo) { const i = add('img', undefined, 'photo'); i.src = parts.photo.url; i.alt = parts.photo.alt }
     if (parts.chance !== undefined) add('div', parts.chance, 'chance')
@@ -66,6 +66,10 @@ export class Hud {
       const d = add('dl', undefined, 'long')
       for (const [k, v] of parts.long) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
     }
+    if (parts.tabs) {
+      const row = add('div', undefined, 'tabs')
+      for (const t of parts.tabs) { const e = document.createElement('button'); e.id = t.id; e.textContent = t.text; e.className = t.on ? 'on' : ''; e.setAttribute('aria-pressed', !!t.on); if (t.colour) e.style.setProperty('--tone', t.colour); e.onclick = t.do; row.append(e) }
+    }
     if (parts.grid) {
       const g = add('div', undefined, 'grid')
       for (const c of parts.grid) {
@@ -73,6 +77,7 @@ export class Hud {
         e.className = c.dim ? 'cell dim' : 'cell'; e.id = c.id; e.disabled = !c.do; e.onclick = c.do || null
         if (c.picture) picture(e, c.picture, 'shot'); else { const q = document.createElement('i'); q.className = 'shot on'; q.textContent = '?'; e.append(q) }
         b.textContent = c.title
+        if (c.tag) { const t = document.createElement('small'); t.textContent = c.tag[0]; e.style.setProperty('--tone', c.tag[1]); e.classList.add('toned'); e.append(t) }
         for (const [name, on] of c.marks) { const t = document.createElement('em'); t.textContent = name; if (on) t.className = 'on'; if (name !== '?') { t.setAttribute('role', 'img'); t.setAttribute('aria-label', `${name} 자람 ${on ? '모았어요' : '아직'}`) } m.append(t) }
         e.append(b, m); g.append(e)
       }

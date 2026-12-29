@@ -1,7 +1,7 @@
 // The course of a visit: permission, finding the floor, a fight, winning the monster over.
 import { askMotionPermission, hasWebXR, setFineness, startAR, startDesktop, startNative, startXR } from './ar-camera.js'
 import { Body } from './game/body.js'
-import { COMERS, isKeeper, calledIn, nature, ROUTE, SPECIES, WILD } from './game/species.js'
+import { COMERS, gradeOf, isKeeper, calledIn, GRADES, nature, ROUTE, SPECIES, WILD } from './game/species.js'
 import { collection, drawNext, metAs } from './game/collection.js'
 import { biteAt, claimable, DEEP, enter, enterDay, GIFTS, levelAt, open, pass, passed, powerAt, rushAt, shadowOf, take, today, vowed, VOWS, vowsOf } from './game/deep.js'
 import { colour, COLOURS, colours, count, news, reached, told, trail } from './game/trail.js'
@@ -9,7 +9,7 @@ import { atRisk, kept, load, outdated, pack, SETTINGS, settings, store, trouble,
 import { Stage } from './view/stage.js'
 import { Effects } from './view/effects.js'
 import { Hud } from './view/hud.js'
-import { Beast, loadModel, loadSurfaces } from './view/beast.js'
+import { Beast, dropModel, loadModel, loadSurfaces } from './view/beast.js'
 import { listen, play, score, setVolume, soundState, unlockSound, wakeSound } from './view/sound.js'
 import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
@@ -47,17 +47,24 @@ const game = {
   setMode(make) { this.mode?.dispose(); this.mode = null; this.mode = make ? make() : null },
 
   arriving: {}, // bodies on their way, by species
-  // The body of a keeper is only fetched for those who may meet one.
-  fetchKeepers() {
+  // There are fifty kinds: a body is fetched only when somebody is about to see it.
+  fetchBody(species) {
+    if (this.models[species]) return Promise.resolve()
+    return this.arriving[species] ||= loadModel(species).then((m) => { this.models[species] = m; this.arriving[species] = null }) // null: asked for again next time
+  },
+  // Who is at the side, who comes next, and who waits at the gate.
+  fetchSoon() {
     const { save } = this
-    if (!(open(save) || save.pets.some((p) => isKeeper(p.species)))) return
-    for (const s of Object.keys(SPECIES).filter(isKeeper)) {
-      if (!this.models[s]) this.arriving[s] ||= loadModel(s).then((m) => { this.models[s] = m; if (!m) this.arriving[s] = null }) // asked for again next time
-    }
+    return Promise.all([this.pet?.species, this.nextOne().species, save.run && !save.run.foe.shadow && save.run.foe.species].filter(Boolean).map((s) => this.fetchBody(s)))
+  },
+  // A phone has little memory: only the bodies in use and those fetched last stay.
+  shed(...using) {
+    const held = Object.keys(this.models).filter((s) => this.models[s] && !using.includes(s))
+    for (const s of held.slice(0, Math.max(0, held.length - 3))) { delete this.models[s]; dropModel(s) }
   },
 
-  // The gatekeeper's body comes over the net only when someone gets that far: on a weak signal it may not be here yet.
-  lacking() { return [this.purpose !== 'care' && this.nextOne().species, this.pet?.species].filter((s) => s && isKeeper(s) && !this.models[s]) },
+  // On a weak signal a body may not be here yet when it is wanted.
+  lacking() { return [this.purpose !== 'care' && this.nextOne().species, this.pet?.species].filter((s) => s && !this.models[s]) },
   async bring(next) {
     if (!this.lacking().length) return next() // it came after all, while the page still said it had not
     const { hud } = this, turn = this.bringing = {}, called = () => withEnd(SPECIES[this.lacking()[0]].name, '을', '를')
@@ -65,12 +72,11 @@ const game = {
     this.state = 'sheet'
     if (this.stage) hud.fight(false)
     hud.sheet({ solid: !this.stage, title: `${called()} 부르는 중이에요`, big: '인터넷에서 모습을 받아 오고 있어요. 잠시만 기다려 주세요.', buttons: [back] })
-    this.fetchKeepers()
-    await Promise.race([Promise.all(this.lacking().map((s) => this.arriving[s])), new Promise((ok) => setTimeout(ok, 30000))])
+    await Promise.race([Promise.all(this.lacking().map((s) => this.fetchBody(s))), new Promise((ok) => setTimeout(ok, 30000))])
     if (this.bringing !== turn) return
     this.bringing = null
     if (!this.lacking().length) return next()
-    const others = this.lacking().includes(this.pet?.species) && !(this.purpose !== 'care' && this.lacking()[0] === this.nextOne().species) && this.save.pets.some((p) => !isKeeper(p.species))
+    const others = this.lacking().includes(this.pet?.species) && !(this.purpose !== 'care' && this.lacking()[0] === this.nextOne().species) && this.save.pets.some((p) => this.models[p.species])
     hud.sheet({ solid: !this.stage, title: `${called()} 부르지 못했어요`, big: `인터넷 연결이 약한 것 같아요.${this.purpose === 'deep' ? ' 하트와 축복은 그대로 있어요.' : ''}`, buttons: [{ text: '다시 부르기', id: 'retry', do: () => this.bring(next) },
       ...(others ? [{ text: '다른 펫과 가기', id: 'swap', quiet: true, do: () => this.choose(() => next()) }] : []), back] })
   },
@@ -78,10 +84,10 @@ const game = {
   // ---- before the room --------------------------------------------------------
   home() {
     const { hud, save, pet } = this
-    this.fetchKeepers()
+    this.fetchSoon()
     if ((WHERE === 'kakao' || WHERE === 'inside') && !this.staying) return this.outside()
     if (pet && (pet.offered?.length || ripe(pet))) return this.lessons([pet]) // left before choosing
-    const gathered = collection(save.pets, save.level, save.met, save.seen), risk = atRisk(save)
+    const gathered = collection(save.pets, save.road, save.met, save.seen), risk = atRisk(save)
     hud.sheet(pet ? {
       picture: this.portrait({ view: 'wide', pet, foe: this.nextOne() }, pet.name),
       title: `${withEnd(pet.name, '이', '가')} 기다려요`,
@@ -133,14 +139,17 @@ const game = {
 
   // Pictures are drawn after the page is there, and never while the camera starts or runs.
   portrait(job, alt) {
+    const one = job.pet || job.foe, face = job.view === 'face' && SPECIES[one.species].face
+    if (face) return { alt, dark: !job.pet, into: (show) => show(face) } // drawn beforehand: nobody loads fifty bodies for a book
     return { alt, into: (show, gone) => {
       this.wanted.push({ ...job, show, gone })
       clearTimeout(this.painting)
       this.painting = setTimeout(async () => {
         await this.loading
-        const jobs = this.wanted.splice(0), late = jobs.filter((j) => [j.pet, j.foe].some((o) => o && isKeeper(o.species) && !this.models[o.species])), draw = (list) => (this.stage ? null : paint(this.models, list, () => this.starting))
-        await draw(jobs.filter((j) => !late.includes(j)))
-        if (late.length) { await Promise.all(Object.values(this.arriving)); await draw(late.filter((j) => [j.pet, j.foe].every((o) => !o || !isKeeper(o.species) || this.models[o.species]))) } // nobody is drawn without its body
+        const jobs = this.wanted.splice(0).filter((j) => !j.gone()), needs = (j) => [j.pet, j.foe].filter(Boolean).map((o) => o.species), here = (j) => needs(j).every((s) => this.models[s])
+        const late = jobs.filter((j) => !here(j)), draw = (list) => (this.stage ? null : paint(this.models, list, () => this.starting))
+        await draw(jobs.filter(here))
+        for (const j of late) { if (this.stage || j.gone()) continue; await Promise.all(needs(j).map((s) => this.fetchBody(s))); if (here(j)) await draw([j]) } // nobody is drawn without its body
       }, 60)
     } }
   },
@@ -148,19 +157,21 @@ const game = {
   profile() {
     const { pet } = this, kind = SPECIES[pet.species], form = formOf(pet)
     this.hud.sheet({ solid: true, picture: this.portrait({ view: 'wide', pet }, pet.name), title: pet.name,
-      facts: [['종류', calledIn(pet)], ...this.about(pet).slice(0, 3)],
+      facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...this.about(pet).slice(0, 3)],
       long: [...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)])],
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }, { text: '이름 바꾸기', id: 'rename', quiet: true, do: () => this.christen(pet, undefined, () => this.profile(), '새 이름을 지어 주세요') }] })
   },
 
   // Everything there is to gather. What was met but not won over is a dark shape, the rest a question.
-  book() {
-    const { kinds, count, all } = collection(this.save.pets, this.save.level, this.save.met, this.save.seen)
-    this.hud.sheet({ solid: true, title: `모은 몬스터 ${count} / ${all}`,
-      text: count === all ? '모두 모았어요.' : `아래 두 칸은 자란 모습이에요. 내 펫을 키우거나, ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마지막 여섯 칸은 깊은 문을 지키는 문지기라서, ${nth(DEEP.claim)} 문마다 나와요. ${nth(DEEP.last)} 문만은 달라요.${this.save.ends ? ' 그 문을 지난 뒤로는 방으로 찾아오기도 해요.' : ''}` : ''}`,
-      grid: kinds.map((k, i) => ({ id: `kind${i}`, title: k.met ? nature(k).name : '?', marks: k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]),
-        dim: !k.owned, picture: k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, form: k.shape } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
-        do: k.met && (() => this.page(k)) })),
+  book(grade = 0, keep = false) {
+    const { kinds, count, all } = collection(this.save.pets, this.save.road, this.save.met, this.save.seen), bodies = new Set(kinds.map((k) => k.species)), mine = new Set(this.save.pets.map((p) => p.species))
+    const list = kinds.filter((k) => !grade || k.grade === grade).sort((a, b) => a.grade - b.grade), of = (g) => [...bodies].filter((s) => SPECIES[s].grade === g)
+    this.hud.sheet({ solid: true, keep, title: `모은 몬스터 ${mine.size} / ${bodies.size}종`,
+      text: count === all ? '모두 모았어요.' : `빛깔과 자란 모습까지는 ${count} / ${all}이에요. 아래 두 칸이 자란 모습이고, 내 펫을 키우거나 ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마루와 우레는 깊은 문의 ${nth(DEEP.claim)} 문마다 기다려요.${this.save.ends ? ' 그림자를 이긴 뒤로는 방으로 찾아오기도 해요.' : ''}` : ''}`,
+      tabs: [{ id: 'grade0', text: '전체', on: !grade, do: () => this.book(0, true) }, ...Object.entries(GRADES).map(([g, q]) => ({ id: `grade${g}`, text: `${q.name} ${of(+g).filter((s) => mine.has(s)).length}/${of(+g).length}`, colour: q.colour, on: grade === +g, do: () => this.book(+g, true) }))],
+      grid: list.map((k) => ({ id: `kind${kinds.indexOf(k)}`, title: k.met ? nature(k).name : '?', tag: [GRADES[k.grade].name, GRADES[k.grade].colour], marks: k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]),
+        dim: !k.owned, picture: k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, ...(!SPECIES[k.species].face && { form: k.shape }) } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
+        do: k.met && (() => this.page(k, grade)) })),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
   },
 
@@ -183,12 +194,12 @@ const game = {
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
   },
 
-  page(k) {
+  page(k, grade = 0) {
     const one = { species: k.species, variant: k.variant }, mine = this.save.pets.filter((p) => p.species === k.species && p.variant === k.variant)
-    this.hud.sheet({ solid: true, picture: this.portrait(k.owned ? { view: 'wide', pet: { ...one, form: k.shape } } : { view: 'wide', foe: one }, ''), title: nature(k).name, big: nature(k).hint,
-      facts: [['함께하는 펫', mine.map((p) => p.name).join(', ') || '아직 없음'], ...k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, f.owned ? '모았어요' : '아직'])],
+    this.hud.sheet({ solid: true, picture: this.portrait(k.owned ? { view: 'wide', pet: { ...one, form: k.shape } } : { view: 'wide', foe: one }, ''), title: nature(k).name, big: nature(k).hint, text: SPECIES[k.species].story,
+      facts: [['등급', GRADES[k.grade].name], ['기술', SPECIES[k.species].skills.map((q) => q[1]).join(', ')], ['함께하는 펫', mine.map((p) => p.name).join(', ') || '아직 없음'], ...k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, f.owned ? '모았어요' : '아직'])],
       long: k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, SPECIES[k.species].forms[f.form].text]),
-      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.book() }] })
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.book(grade) }] })
   },
 
   about(pet) {
@@ -395,19 +406,18 @@ const game = {
   // ---- finding a place on the floor ---------------------------------------------
   // Known ones come in order, after that anyone may. One that got away comes back.
   nextOne() {
-    const { save } = this, step = save.level - 1
+    const { save } = this
     if (this.purpose === 'deep' && save.run) return save.run.foe.shadow && this.pet ? shadowOf(this.pet) : save.run.foe
-    if (step < ROUTE.length && !(save.next < COMERS.length)) return { species: ROUTE[step][0], variant: ROUTE[step][1], form: null }
     if (!(save.next < COMERS.length)) {
-      const one = drawNext(save.pets, save.level, Math.random, save.ends > 0)
+      const one = drawNext(save.pets, save.level, Math.random, save.ends > 0, save.road)
       save.next = one.at
-      save.wild = one.form
+      if (one.form) save.wild = one.form; else delete save.wild
       store(save)
     }
     const [species, variant] = COMERS[save.next]
     return { species, variant, form: SPECIES[species].forms[save.wild] ? save.wild : null }
   },
-  nextFoe() { const one = this.nextOne(), v = one.form ? { hint: SPECIES[one.species].forms[one.form].wild } : nature(one); return `다음 상대는 ${calledIn(one)}, ${this.save.level}단계예요. ${this.save.tries ? '지난 싸움으로 지쳐 있어요. ' : ''}${v.hint}` },
+  nextFoe() { const one = this.nextOne(), v = one.form ? { hint: SPECIES[one.species].forms[one.form].wild } : nature(one); return `다음 상대는 ${gradeOf(one.species).name} 등급 ${calledIn(one)}, ${this.save.level}단계예요. ${this.save.tries ? '지난 싸움으로 지쳐 있어요. ' : ''}${v.hint}` },
   // A kind never beaten before gives more time, one that won last time comes back tired.
   mercy() { return { fresh: !this.save.met[this.nextOne().species] && !this.nextOne().shadow, tries: this.purpose === 'deep' ? 0 : this.save.tries } },
 
@@ -420,8 +430,9 @@ const game = {
     const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet), form: pet.form })
     for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
     beast?.wearPlates({ head: 1, left: 1, right: 1 })
-    if (beast && (isKeeper(species) || shadow)) this.effects.heaven.prepare(stage.renderer)
+    if (beast && (SPECIES[species].grade > 3 || shadow)) this.effects.heaven.prepare(stage.renderer)
     stage.ready([beast, petBeast].filter(Boolean).map((b) => b.root))
+    this.shed(species, pet?.species, this.pet?.species)
     this.ready = { purpose, pet, beast, petBeast, foe: calledIn(foe), shadow: !!shadow }
   },
 
@@ -565,6 +576,7 @@ const game = {
     const { save, last } = this
     save.failed = 0
     save.level = Math.max(save.level, last.level + 1)
+    if (this.purpose !== 'deep' && save.next === save.road && save.road < ROUTE.length) save.road++
     delete save.next
     delete save.wild
     const pet = { species: last.species, variant: last.variant, name: nature(last).name, met: Date.now(), tricks: [nature(last).native], wins: 0, mood: 0, born: last.level, ...(last.form && { form: last.form }) }
@@ -579,7 +591,7 @@ const game = {
     const s = last.stats
     // What the chance was made of, so that the player can find a way of their own to raise it.
     const facts = [['걸린 시간', `${Math.round(last.time)}초`], ['맞은 횟수', `${s.hurt}번`], ...this.readings(last.mind), ['계약할 확률', `${Math.round(last.chance * 100)}%`],
-      ...last.parts.filter(([, v]) => v >= 0.005).map(([k, v]) => [`· ${k}`, `+${Math.round(v * 100)}%`])]
+      ...last.parts.filter(([, v]) => Math.abs(v) >= 0.005).map(([k, v]) => [`· ${k}`, `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`])]
     if (end === 'fled') {
       hud.sheet({ title: '놓쳤어요', big: '다음에 이기면 계약할 확률이 20% 더 높아요. 빨리 이기거나 덜 맞아도 올라가요.', facts, buttons: [{ text: this.fighter ? '다음' : '다시 만나러 가기', id: 'again', do: () => this.lessons([this.fighter]) }] })
       return
@@ -650,7 +662,7 @@ const game = {
 
   after() {
     const { pet, save } = this
-    this.fetchKeepers()
+    this.fetchSoon()
     this.state = 'sheet'
     this.purpose = 'fight'
     const known = `partner-${pet.species}`, first = !save.seen[known]
@@ -676,7 +688,7 @@ const game = {
   // Between two gates. Whatever is still to be chosen comes first, also after the page was closed.
   deep() {
     const { save, hud, pet } = this, { run } = save
-    this.fetchKeepers()
+    this.fetchSoon()
     this.state = 'sheet'
     save.seen.deep = true // found without being told
     this.purpose = 'deep'
@@ -891,7 +903,7 @@ const game = {
 game.save.pets.forEach(normal)
 game.obey()
 // Fetched while the first page is read, so that the tap leads straight into the room.
-game.loading = Promise.all([loadSurfaces(), ...Object.keys(SPECIES).filter((s) => !isKeeper(s)).map(async (s) => { game.models[s] = await loadModel(s) })])
+game.loading = Promise.all([loadSurfaces(), game.fetchSoon()])
 // Safari opens its magnifier on a tap followed by a hold, which is how the lance is thrown. Only this stops it.
 for (const touch of ['touchstart', 'touchend']) document.getElementById('view').addEventListener(touch, (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })
 document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) { if (e.isPrimary || game.finger == null) game.finger = e.pointerId; game.tap(e) } })

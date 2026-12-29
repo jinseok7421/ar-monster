@@ -16,9 +16,14 @@ export const STEPS = {
   carve: { name: '새기는 손', text: '룬에 새김 넣기', of: 4, now: (s) => Object.keys(s.cut || {}).length },
   grow: { name: '함께 자라다', text: '펫을 키우기', of: 5, now: (s) => n(s, 'grown') },
   rest: { name: '느긋한 오후', text: '펫의 기분을 최고로 만들기', of: 5, now: (s) => n(s, 'care') },
-  kinds: { name: '다섯 갈래', text: '다섯 종류와 모두 계약하기', of: Object.keys(SPECIES).length, now: (s) => new Set(s.pets.map((p) => p.species)).size },
+  kinds: { name: '다섯 갈래', text: '서로 다른 다섯 종류와 계약하기', of: 5, now: (s) => new Set(s.pets.map((p) => p.species)).size },
   half: { name: '반 권의 책', text: '몬스터 모으기', of: 24, now: (s) => book(s).count },
-  book: { name: '다 채운 책', text: '몬스터를 빠짐없이 모으기', of: 48, now: (s) => book(s).count },
+  book: { name: '두꺼운 책', text: '몬스터와 자란 모습을 48가지 모으기', of: 48, now: (s) => book(s).count },
+  many: { name: '열다섯 갈래', text: '서로 다른 열다섯 종류와 계약하기', of: 15, now: (s) => kinds(s).length },
+  crowd: { name: '서른 갈래', text: '서로 다른 서른 종류와 계약하기', of: 30, now: (s) => kinds(s).length },
+  fifty: { name: '쉰 갈래', text: '서로 다른 쉰 종류와 계약하기', of: 50, now: (s) => kinds(s).length },
+  hero: { name: '영웅을 만나다', text: '영웅 등급과 계약하기', of: 1, now: (s) => kinds(s).filter((k) => SPECIES[k].grade === 4).length },
+  legend: { name: '전설을 만나다', text: '전설 등급과 계약하기', of: 1, now: (s) => kinds(s).filter((k) => SPECIES[k].grade === 5).length },
   gates: { name: '다섯째 문', text: '깊은 문 다섯을 지나기', of: 5, now: (s) => s.deep || 0 },
   end: { name: '거울 앞에서', text: '열째 문의 그림자를 이기기', of: 1, now: (s) => s.ends || 0 },
   far: { name: '너머', text: '깊은 문 열다섯을 지나기', of: 15, now: (s) => s.deep || 0 },
@@ -26,7 +31,8 @@ export const STEPS = {
   vows: { name: '무거운 맹세', text: '맹세 넷을 한꺼번에 걸고 그림자를 이기기', of: 4, now: (s) => s.vowed || 0 },
   days: { name: '날마다', text: '오늘의 문에 들어간 날', of: 7, now: (s) => n(s, 'days') },
 }
-const book = (s) => collection(s.pets, s.level, s.met, s.seen)
+const kinds = (s) => [...new Set(s.pets.map((p) => p.species))]
+const book = (s) => collection(s.pets, s.road ?? s.level - 1, s.met, s.seen)
 export const trail = (save) => Object.entries(STEPS).map(([id, { name, text, of, now }]) => ({ id, name, text, of, now: Math.min(of, now(save)) }))
 export const reached = (save) => trail(save).filter((t) => t.now >= t.of)
 // Those not told yet; the mark for having been told is kept with the other things seen.

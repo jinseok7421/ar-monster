@@ -29,6 +29,12 @@ export function loadModel(species) {
   return models.get(species)
 }
 
+// Gives back the memory of a body nobody needs now. It is fetched again, mostly out of the browser's own store, when it is.
+export function dropModel(species) {
+  models.get(species)?.then((scene) => scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k of ['map', 'emissiveMap']) m[k]?.dispose(); m.dispose() } }))
+  models.delete(species)
+}
+
 // Pictures of real surfaces: the grain of stone, and a hole broken through a floor.
 export const surfaces = { stone: null, hole: null }
 let surfacesWait = null
@@ -237,7 +243,7 @@ export class Beast {
     const toRoot = this.root.matrixWorld.clone().invert()
     this.standing = new Map([this.body, ...Object.values(byName)].map((o) => [o, toRoot.clone().multiply(o.matrixWorld).invert()]))
     this.rig = new Rig(this.body, (n) => byName[n])
-    this.motion = kind.floats ? new Swim(this.rig, { mid: kind.mid }) : new Motion(this.rig, { leg: kind.leg })
+    this.motion = kind.floats ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff }) : new Motion(this.rig, { leg: kind.leg })
     this.joints = byName
     this.shadow = shadow
     this.stone = shadow ? 0x15121d : kind.variants?.[variant]?.stone ?? kind.stone

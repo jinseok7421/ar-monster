@@ -1,4 +1,6 @@
 // Everything that differs between monsters. Metres and seconds; x side, y up, z forward.
+import { FIFTY, GRADES, NEWCOMERS } from './fifty.js'
+
 export const SPECIES = {
   bau: {
     name: '바우',
@@ -264,19 +266,24 @@ export const SPECIES = {
       { name: '서리 우레', tint: 0xf2f4ff, light: 7, glow: 0x8fe3ff, fire: 0x58c8ff, stone: 0x8d9db5, native: 'chase', hint: '자주 빛을 그려요. 화면 가운데로 끝까지 따라가세요.', habit: { likes: 'trace', hp: 1.05 } },
     ],
   },
+  ...FIFTY,
 }
+for (const [species, grade] of [['bau', 1], ['gru', 2], ['neoul', 3], ['maru', 4], ['ure', 5]]) SPECIES[species].grade = grade
+export { GRADES, NEWCOMERS }
+export const gradeOf = (species) => GRADES[SPECIES[species].grade]
 
-// Who comes, in this order; afterwards anyone.
+// The first ones, in this order. From the third on others come in between, and afterwards anyone does.
 export const ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['neoul', 0], ['bau', 2], ['gru', 1], ['neoul', 1], ['bau', 3], ['gru', 2], ['neoul', 2]]
 // Those who only wait behind the deep gates, one at every fifth.
 export const KEEPERS = [['maru', 0], ['ure', 0], ['maru', 1], ['ure', 1], ['maru', 2], ['ure', 2]]
 // Whoever may stand in the room, by the number that a save keeps. The keepers come once the end of the way has been seen.
-export const COMERS = [...ROUTE, ...KEEPERS]
+// New ones are only ever added at the end, or a save would point at somebody else.
+export const COMERS = [...ROUTE, ...KEEPERS, ...NEWCOMERS]
 export const isKeeper = (species) => KEEPERS.some(([s]) => s === species)
 // The order before the third kind came: what an older save counts by.
 export const OLD_ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru', 1], ['bau', 3], ['gru', 2]]
 // From here on some have already grown, and fight accordingly.
-export const WILD = { from: ROUTE.length + 1, share: 0.65, keepers: 0.3 }
+export const WILD = { from: ROUTE.length + 1, share: 0.65, keepers: 0.2, between: 0.55, alone: 2 }
 // '불꽃 자람' + '서리 바우' -> '불꽃 서리 바우'
 export const calledIn = ({ species, variant, form }) => (form ? `${SPECIES[species].forms[form].name.split(' ')[0]} ` : '') + SPECIES[species].variants[variant].name
 export const nature = ({ species, variant }) => SPECIES[species].variants[variant]

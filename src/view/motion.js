@@ -26,7 +26,7 @@ export class Motion {
     this.time += dt
     const time = this.time
     const k = s.length ? clamp(s.t / s.length, 0, 1) : 0
-    const p = { ...REST }
+    const p = { ...REST }, d = s.data || {}
     let quick = 9
     this.breath = 1
 
@@ -92,6 +92,13 @@ export class Motion {
       case 'storm:open': p.pitch = 0.1; p.front = 0.08; p.headX = 0.45; p.headY = Math.sin(time * 2.4) * 0.2; p.tailX = -0.3; this.breath = 3; break // spent, its horn hangs low
       case 'trace:warn': p.headX = -0.15 + Math.sin(s.t * 9) * 0.25; p.headY = Math.sin(s.t * 6.5) * 0.7; p.scrape = 0.6; p.tailX = 0.5; quick = 12; break // draws with its antlers
       case 'trace:run': p.drop = 0.03; p.headX = 0.05; p.headY = 0; p.shiver = k * 0.7; p.tailX = 0.6; this.breath = 2 + k * 2; break
+      case 'swell:warn': { // draws the wave up out of the floor with its head, high or low
+        const high = d.rings?.[0].high
+        p.pitch = (high ? -0.4 : 0.1) * smooth(k * 1.6); p.headX = (high ? -0.5 : 0.65) * smooth(k * 1.6); p.headY = 0; p.front = high ? 0 : 0.08; p.tailX = high ? 0.9 : -0.3; p.shiver = k; this.breath = 2 + k * 2; break
+      }
+      case 'swell:run': { const next = d.rings?.find((r) => !r.sent); p.headX = next ? (next.high ? -0.45 : 0.6) : 0.1; p.pitch = next ? (next.high ? -0.35 : 0.08) : 0; p.jaw = 0.4; quick = 12; break }
+      case 'swell:open': case 'trace:open': p.drop = 0.04; p.headX = 0.4; p.headY = Math.sin(time * 3) * 0.35; p.jaw = 0.3; p.tailX = -0.2; this.breath = 3; break
+      case 'sing': p.pitch = -0.22 * smooth(k * 2); p.headX = -0.6; p.headY = 0; p.jaw = 0.65; p.tailX = 0.5; p.shiver = 0.4; this.breath = 3; break
       case 'hop': p.lift = Math.sin(k * Math.PI) * 0.22; p.pitch = -0.2 * Math.cos(k * Math.PI); quick = 20; break
       case 'stagger': p.front = 0.13; p.pitch = 0.2; p.headX = 0.6; p.headY = Math.sin(time * 5) * 0.35; p.headZ = Math.cos(time * 5) * 0.3; p.tailX = -0.5; p.roll = Math.sin(time * 3.3) * 0.07; p.jaw = 0.25; this.breath = 3
         if (s.data?.toss) { p.front = 0; p.pitch = -0.5; p.headX = -0.35; p.jaw = 0.6; p.tailX = 0.4; p.kick = (s.y || 0) > 0.05 ? 1 : 0; quick = 9 } // hangs in the air, its chest to the player

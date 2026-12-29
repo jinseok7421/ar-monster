@@ -3,10 +3,12 @@
 import * as THREE from 'three'
 import { mayFlash } from './flash.js'
 import { circle } from './runes.js'
+import { SPECIES } from '../game/species.js'
 
 const LOOKS = {
   ure: { dark: 0x120d26, cloud: 0x5a4aa0, speed: 1, most: 0.64, far: [4, 9] }, // a storm: far lightning now and then
   maru: { dark: 0x1c120a, cloud: 0x9a6c3c, speed: 0.4, most: 0.57 }, // dust of old stone, almost still
+  legend: { dark: 0x0c1826, cloud: 0x4f7a8c, speed: 0.7, most: 0.6 }, // high thin air
   shadow: { dark: 0x07060d, cloud: 0x2f2a55, speed: 0.55, most: 0.74 }, // the end of the way: nearly night
 }
 const RISE = 2.4, TILT = 0.19 // seconds until it is all there; how high the circle stands over the eyes
@@ -70,7 +72,7 @@ export class Heaven {
 
   // The keeper is at `at`, the player at `me`: the circle rises behind it.
   open(species, colour, at, me) {
-    const look = LOOKS[species]
+    const look = LOOKS[species] || (SPECIES[species]?.grade === 5 && LOOKS.legend)
     if (!look) return this.close() // what is still fading keeps its own look
     this.look = look
     if (!this.dome) this.make()

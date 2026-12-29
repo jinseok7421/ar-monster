@@ -7,7 +7,7 @@ import { CUTS, known, SPELLS } from './game/spells.js'
 import { APP, keep, kept as filed } from './app.js'
 
 const KEY = 'ar-monster', MARK = 'ARM1.'
-const fresh = () => ({ version: 2, pets: [], active: 0, level: 1, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
+const fresh = () => ({ version: 3, pets: [], active: 0, level: 1, road: 0, failed: 0, fights: 0, wins: 0, seen: {}, met: {}, tries: 0, spell: 'spark' })
 
 export function load() {
   let text = null
@@ -19,7 +19,7 @@ export function load() {
     if (!fits(save)) { setAside(text); const { set, run } = save; save = { ...clean(save) || fresh(), ...(set && typeof set === 'object' && { set }), ...(run && { run }) } }
     if (save.run && !sound(save.run)) delete save.run
     if (save.run) mend(save.run)
-    return upgrade({ ...fresh(), ...save })
+    return upgrade({ ...fresh(), road: undefined, ...save })
   } catch { setAside(text); return fresh() }
 }
 // A damaged save is not written over before a copy of it lies beside it.
@@ -29,17 +29,22 @@ function fits(save) {
   const count = (v, low = 0) => v === undefined || (Number.isInteger(v) && v >= low), box = (v) => v === undefined || (!!v && typeof v === 'object' && !Array.isArray(v)), sums = (v) => box(v) && Object.values(v || {}).every((n) => count(n))
   return box(save) && Array.isArray(save.pets) && save.pets.every((p) => p && Object.hasOwn(SPECIES, p.species) && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant) && typeof p.name === 'string' && ['wins', 'born', 'mood', 'met', 'more'].every((k) => count(p[k]))
       && (p.form == null || Object.hasOwn(SPECIES[p.species].forms, p.form)) && [p.tricks, p.offered].every((l) => l == null || (Array.isArray(l) && l.every((t) => typeof t === 'string' && Object.hasOwn(TRICKS, t)))))
-    && (save.pets.length ? !!save.pets[save.active === undefined ? 0 : save.active] : true) && count(save.level, 1) && ['failed', 'fights', 'wins', 'tries', 'deep', 'ends', 'vowed', 'next', 'light'].every((k) => count(save[k])) && ['seen', 'met', 'cut', 'set', 'last', 'safe'].every((k) => box(save[k])) && sums(save.won) && sums(save.tally)
+    && (save.pets.length ? !!save.pets[save.active === undefined ? 0 : save.active] : true) && count(save.level, 1) && ['road', 'failed', 'fights', 'wins', 'tries', 'deep', 'ends', 'vowed', 'next', 'light'].every((k) => count(save[k])) && ['seen', 'met', 'cut', 'set', 'last', 'safe'].every((k) => box(save[k])) && sums(save.won) && sums(save.tally)
     && (save.next === undefined || !!COMERS[save.next] || !(save.version >= 2)) && (save.day === undefined || (typeof save.day?.of === 'string' && count(save.day.best)))
 }
 const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
 // Version 1 knew two kinds, and the order in which they come has changed. Whoever was already past the place
 // where the third kind now stands meets it next.
 export function upgrade(save) {
-  if (save.version >= 2) return save
-  save.version = 2
+  if (save.version >= 2) return onTheRoad(save)
   if (OLD_ROUTE[save.next]) save.next = place(OLD_ROUTE[save.next])
   else { delete save.next; delete save.wild; if (save.level > 4) save.next = place(['neoul', 0]) }
+  return onTheRoad(save)
+}
+// Up to version 2 the level said how far along the first ones the player was. Now others come in between.
+function onTheRoad(save) {
+  if (save.version !== 3 || !(save.road >= 0)) save.road = Math.min(ROUTE.length, save.level - 1)
+  save.version = 3
   return save
 }
 // What the player has set on this phone. sound: 0 off, 1 low, 2 as made. calm: softer flashes. room: how much floor there is.
@@ -107,7 +112,7 @@ function clean(raw) {
   if (raw.won && typeof raw.won === 'object') one.won = each(raw.won, (v) => whole(v, 0, 1e6))
   if (raw.cut && typeof raw.cut === 'object') one.cut = each(raw.cut, (v, id) => (typeof v === 'string' && Object.hasOwn(CUTS[id], v) ? v : null))
   if (raw.next !== undefined && Number.isInteger(raw.next) && raw.next >= 0) { one.next = raw.next; if (typeof raw.wild === 'string') one.wild = raw.wild }
-  const save = upgrade({ ...fresh(), version: raw.version >= 2 ? 2 : 1, ...one, pets, active: whole(raw.active, 0, Math.max(0, pets.length - 1)), level: whole(raw.level, 1, 999), failed: whole(raw.failed, 0, 50),
+  const save = upgrade({ ...fresh(), version: raw.version >= 3 ? 3 : raw.version >= 2 ? 2 : 1, road: raw.version >= 3 ? whole(raw.road, 0, ROUTE.length) : undefined, ...one, pets, active: whole(raw.active, 0, Math.max(0, pets.length - 1)), level: whole(raw.level, 1, 999), failed: whole(raw.failed, 0, 50),
     fights: whole(raw.fights, 0, 1e6), wins: whole(raw.wins, 0, 1e6), tries: whole(raw.tries, 0, 50), spell: known(raw.spell),
     seen: ticks(raw.seen, (k) => /^[a-z-]{1,20}$/.test(k)), met: ticks(raw.met, (k) => Object.hasOwn(SPECIES, k)) })
   // Who comes next must be someone who exists.

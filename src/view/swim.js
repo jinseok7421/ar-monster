@@ -9,8 +9,10 @@ const REST = {
 }
 
 export class Swim {
-  constructor(rig, { mid = 1.2 } = {}) {
+  constructor(rig, { mid = 1.2, raised = 0, stiff = 1 } = {}) {
     this.rig = rig
+    this.stiff = stiff // below 1: there are no wings, only something at the sides that hardly moves
+    this.raised = raised // wings that were made spread upwards already
     this.mid = mid
     this.now = { ...REST }
     this.time = Math.random() * 10
@@ -53,6 +55,29 @@ export class Swim {
       case 'taunt': p.headX = -0.3; p.jaw = 0.5; p.beat = 0.75; p.rate = 8; p.pitch = -0.3; break
       case 'sing': p.pitch = -0.55 * smooth(k * 2); p.headX = -0.35; p.jaw = 0.6; p.up = 0.7; p.beat = 0.1; p.shiver = 0.5; break
       case 'charge:warn': p.lift = -0.35 * this.mid; p.pitch = 0.25; p.back = 0.6; p.beat = 0.1; quick = 12; break // gathers itself, low
+      case 'charge:aim': p.lift = -0.25 * this.mid; p.back = 0.35; p.beat = 0.2; p.rate = 6; p.headX = 0.2; p.shiver = 0.3; break
+      case 'charge:run': p.lift = -0.32 * this.mid; p.back = 1.1; p.beat = 0.08; p.pitch = 0.18; p.headX = -0.15; p.headY = 0; p.tailX = 0.3; quick = 22; break
+      case 'charge:open': p.lift = -0.2 * this.mid; p.back = -0.3; p.beat = 0.5; p.rate = 9; p.pitch = -0.35 * (1 - k); p.headY = Math.sin(time * 9) * 0.45 * (1 - k); break
+      case 'rocks:warn': p.pitch = -0.4 * smooth(k * 1.3); p.headX = -0.4 * smooth(k * 1.3); p.jaw = 0.5 * k; p.up = 0.45; p.beat = 0.12; p.shiver = k * 0.6; break
+      case 'rocks:throw': { const snap = s.t < 0.16; p.pitch = snap ? 0.25 : -0.3; p.headX = snap ? 0.4 : -0.35; p.jaw = snap ? 0.75 : 0.3; p.up = snap ? -0.5 : 0.4; quick = snap ? 32 : 9; break }
+      case 'flash:warn': p.pitch = -0.35 * smooth(k * 2); p.up = 0.9 * smooth(k * 1.6); p.beat = 0.04; p.headX = -0.35; p.headY = 0; p.shiver = k; quick = 9; break // spreads itself wide, its belly to the player
+      case 'wave:warn': p.lift = 0.22 * smooth(k * 1.4); p.up = 0.95 * smooth(k * 1.4); p.beat = 0.04; p.pitch = -0.3 * smooth(k * 1.4); p.shiver = k * 0.5; quick = 10; break
+      case 'wave:run': { const hit = s.t < 0.3; p.lift = hit ? -0.4 * this.mid : -0.2 * this.mid; p.up = hit ? -0.8 : 0; p.pitch = hit ? 0.2 : 0; p.beat = hit ? 0 : 0.4; quick = hit ? 30 : 6; break } // beats down on the floor
+      case 'hush:warn': case 'hush:listen': p.lift = -0.25 * this.mid; p.beat = 0.1; p.rate = 1.6; p.back = 0.4; p.headX = 0.1; p.headZ = Math.sin(time * 1.1) * 0.3; quick = 5; break
+      case 'still:warn': { const strike = s.t < 0.22; p.lift = (strike ? -0.35 : -0.15) * this.mid; p.up = strike ? -0.7 : 0.1; p.beat = 0.08; p.headX = 0.45; p.headY = 0; p.pitch = strike ? 0.2 : 0.08; quick = strike ? 26 : 8; break }
+      case 'still:notice': case 'still:blink': p.beat = 0.1; p.headX = 0.4; p.headY = 0; quick = 12; break
+      case 'still:stare': p.up = 0.6; p.beat = 0.03; p.pitch = -0.2 * smooth(k * 6); p.headX = -0.05; p.shiver = 0.25; quick = 16; break
+      case 'creep:warn': p.back = 0.6; p.beat = 0; p.headX = 0.2; p.headY = 0; quick = 5; break
+      case 'creep:run': p.lift = -0.15 * this.mid; p.back = 0.5; p.beat = 0; p.headX = 0.1; p.jaw = 0.15; quick = 14; break
+      case 'creep:swipe': { const strike = s.t < 0.2; p.pitch = strike ? 0.35 : -0.1; p.slide = strike ? 0.16 : 0; p.back = strike ? -0.5 : 0.1; p.jaw = strike ? 0.7 : 0.2; quick = strike ? 30 : 8; break }
+      case 'storm:notice': case 'storm:warn': case 'storm:back': { const strike = s.t > s.length - 0.16; p.pitch = strike ? 0.25 : -0.5 * smooth(k * 1.6); p.up = strike ? -0.7 : 0.9 * smooth(k * 1.6); p.beat = 0.05; p.headX = strike ? 0.4 : -0.45 * smooth(k * 1.6); p.headY = 0; p.jaw = 0.4 * k; p.shiver = strike ? 0 : k; quick = strike ? 34 : 7; break }
+      case 'trace:warn': p.headX = Math.sin(s.t * 9) * 0.25; p.headY = Math.sin(s.t * 6.5) * 0.6; p.roll = Math.sin(s.t * 6.5) * 0.25; p.beat = 0.5; p.rate = 6; quick = 12; break
+      case 'trace:run': p.up = 0.3; p.beat = 0.1; p.headY = 0; p.shiver = k * 0.7; break
+      case 'mend:warn': p.lift = -0.35 * this.mid * smooth(k * 3); p.back = 1.1; p.beat = 0.02; p.headX = 0.6; p.headY = 0.4; p.shiver = k * 0.8; break
+      case 'rocks:open': case 'flash:open': case 'wave:open': case 'hush:open': case 'still:open': case 'creep:open': case 'storm:open': case 'trace:open': p.beat = 0.26; p.rate = 3.6; p.headY = Math.sin(time * 3) * 0.45; p.headX = 0.15; p.up = -0.05; p.jaw = 0.25; p.lift = -0.08 * this.mid; break
+      case 'leap': p.pitch = -0.4 + k * 0.8; p.up = 0.8 - k * 1.5; p.beat = 0; p.jaw = 0.4; quick = 18; break
+      case 'rear': p.pitch = -0.6 * smooth(k * 2.4); p.up = 0.9 * smooth(k * 2.4); p.beat = 0.05; p.headX = -0.4; p.jaw = 0.4; quick = 20; break
+      case 'gaze': p.up = 0.55; p.beat = 0.03; p.headX = 0; p.shiver = 0.4; quick = 16; break
       case 'slam': p.lift = -0.3 * this.mid + 0.5 * smooth((s.t - 0.45) / 0.3); p.pitch = -0.7 * smooth((s.t - 0.4) / 0.25); p.back = 1; p.beat = 0.1; quick = 18; break
     }
     const n = this.now, glide = 1 - Math.exp(-quick * dt)
@@ -74,7 +99,7 @@ export class Swim {
     rig.turn('tail1', -n.tailX * 0.4, n.tailY * 0.5 + wag); rig.turn('tail2', -n.tailX * 0.3, n.tailY * 0.5 + wag * 1.4); rig.turn('tail3', 0, wag * 1.8)
     // The front flippers beat like wings, their ends a little late; the hind ones steer.
     for (const [side, way] of [['L', 1], ['R', -1]]) {
-      const lag = Math.sin(stroke - 0.9), raise = n.up + beat * n.beat - n.limp * 0.35, feather = Math.cos(stroke) * n.beat * 0.55
+      const lag = Math.sin(stroke - 0.9), raise = n.up * (1 - Math.abs(this.raised)) - this.raised + beat * n.beat - n.limp * 0.35, feather = Math.cos(stroke) * n.beat * 0.55
       rig.turn(`F${side}1`, feather, way * n.back * 1.05, way * raise * 0.8)
       rig.turn(`F${side}2`, feather * 0.5, way * n.back * 0.35, way * (n.up * 0.3 + lag * n.beat * 0.75 - n.limp * 0.3))
       rig.turn(`F${side}3`, 0, 0, way * (Math.sin(stroke - 1.6) * n.beat * 0.5 - n.limp * 0.2))

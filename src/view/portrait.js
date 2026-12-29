@@ -88,7 +88,14 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   }
   scene.updateMatrixWorld(true)
   if (view === 'face') for (const { signs } of made) if (signs) signs.visible = false // they would run across the face
-  if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
+  const skull = view === 'face' && made[0].kind.face && made[0].kind.shape.find((q) => q.part === 'body' && q.joint === 'head')
+  if (view === 'face' && made[0].kind.whole) { // all of it: known by its wings, not by its face
+    camera.position.y += 0.7; camera.fov = 23; camera.updateProjectionMatrix(); camera.lookAt(made[0].mouth(scene).lerp(new THREE.Vector3(0, made[0].mouth(scene).y, 0), 0.7))
+  } else if (skull) { // heads of every size: nearer to the middle of the head than to the nose, and as wide as it needs
+    const at = made[0].partAt(skull, scene), mouth = made[0].mouth(scene)
+    camera.fov *= Math.min(1.6, Math.max(1.05, skull.r / 0.095)); camera.updateProjectionMatrix()
+    camera.lookAt(new THREE.Vector3(at.x, at.y, at.z).lerp(mouth, 0.4))
+  } else if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
   else { camera.lookAt(pet ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h) }
   beasts.push(...made)
   const gl = renderer.getContext(), known = renderer.info.programs.length

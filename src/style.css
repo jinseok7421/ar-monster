@@ -50,6 +50,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 .shot{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:4px;background:#161020;opacity:0;transition:opacity .4s;font-weight:800;font-size:30px;line-height:1;color:var(--line)}.shot.on{opacity:1}
 .cell b{font-size:14.5px;line-height:1.25;white-space:nowrap}.cell.dim b{color:var(--dim);font-weight:700}
 .cell span{display:flex;gap:4px}.cell em{flex:1;font-style:normal;font-size:12px;line-height:1.6;border-radius:6px;color:#9488a8;background:#161020}.cell em.on{background:var(--ember);color:#231302;font-weight:800}
+.shot.dark{filter:brightness(.16) saturate(.7)}
+.cell.toned{position:relative;border-color:var(--tone)}.cell.dim.toned{border-color:var(--line)}.sheet .cell small{position:absolute;right:9px;top:9px;padding:0 6px;border-radius:5px;background:#0a0612cc;color:var(--tone);font-size:11.5px;font-weight:800;line-height:1.6}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}.tabs button{min-height:44px;padding:0 13px;border-radius:7px;background:#211a2f;border:1px solid var(--line);color:var(--tone,var(--bone));font-size:14px;font-weight:800}.tabs button.on{border-color:var(--tone,var(--gold));box-shadow:inset 0 0 0 1px var(--tone,var(--gold))}
 .links{display:flex;flex-wrap:wrap;gap:0 20px;margin:-4px 0}
 .sheet small{color:var(--dim);font-size:12.5px}
 .facts{display:grid;grid-template-columns:fit-content(64%) minmax(0,1fr);gap:0 16px;margin:0}

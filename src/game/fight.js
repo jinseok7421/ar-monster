@@ -1,7 +1,7 @@
 // The rules of a fight. No drawing, no sound: it reports what happened through `events`,
 // so the same code runs on the phone and against simulated players in the tests.
 import { angleTo, clamp, dist, random, rayBall, smooth, toRoom, turn, wrap } from './math.js'
-import { SPECIES, isKeeper } from './species.js'
+import { GRADES, SPECIES, isKeeper } from './species.js'
 import { ATTACKS, WAYS } from './attacks.js'
 import { Mind, MIND } from './mind.js'
 import { BURST, CUT, CUTS, fade, fan, known, LANCE, SNARE, SPELLS } from './spells.js'
@@ -965,7 +965,8 @@ export class Fight {
       ['하트를 지켜서', 0.04 * Math.max(0, this.hearts)],
       ['아슬아슬하게 피하고, 갑옷을 깨고, 허를 찔러서', Math.min(0.1, (s.perfect + s.broken + this.mind.fooled) * 0.02)],
       ['지난번에 놓쳐서', failedBefore * 0.2],
+      [`등급이 ${GRADES[this.kind.grade].name}이라서`, -GRADES[this.kind.grade].harder],
     ]
   }
-  bondChance(failedBefore = 0) { return clamp(this.bondParts(failedBefore).reduce((sum, [, v]) => sum + v, 0), 0, 0.95) }
+  bondChance(failedBefore = 0) { return clamp(this.bondParts(failedBefore).reduce((sum, [, v]) => sum + v, 0), 0.05, 0.95) }
 }
