@@ -21,7 +21,7 @@ function pose(scene, models, one, { x, z, yaw, act }, eye, wild) {
 }
 
 // Moves the frame to where the bodies are, so that a low bear fills the picture as well as a tall wolf.
-function fit(camera, beasts, w, h) {
+function fit(camera, beasts, w, h, room = 1) {
   const box = new THREE.Box2(), v = new THREE.Vector3()
   camera.updateMatrixWorld(true)
   for (const { joints, core } of beasts) for (const o of [...Object.values(joints), core]) {
@@ -40,7 +40,7 @@ function fit(camera, beasts, w, h) {
     const b = signs.geometry.boundingBox
     for (let i = 0; i < 8; i++) { signs.localToWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)).project(camera); box.min.y = Math.min(box.min.y, v.y); box.max.y = Math.max(box.max.y, v.y + 0.02) }
   }
-  const middle = box.getCenter(new THREE.Vector2()), size = box.getSize(new THREE.Vector2()), k = Math.max(size.x, size.y) / 2, fw = w / k, fh = h / k
+  const middle = box.getCenter(new THREE.Vector2()), size = box.getSize(new THREE.Vector2()), k = Math.max(size.x, size.y) / 2 * room, fw = w / k, fh = h / k
   camera.setViewOffset(fw, fh, ((middle.x + 1) / 2) * fw - w / 2, ((1 - middle.y) / 2) * fh - h / 2, w, h)
 }
 
@@ -90,7 +90,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   if (view === 'face') for (const { signs } of made) if (signs) signs.visible = false // they would run across the face
   const skull = view === 'face' && made[0].kind.face && made[0].kind.shape.find((q) => q.part === 'body' && q.joint === 'head')
   if (view === 'face' && made[0].kind.whole) { // all of it: known by its wings, not by its face
-    camera.position.y += 0.7; camera.fov = 23; camera.updateProjectionMatrix(); camera.lookAt(made[0].mouth(scene).lerp(new THREE.Vector3(0, made[0].mouth(scene).y, 0), 0.7))
+    const box = new THREE.Box3().setFromObject(made[0].root), c = box.getCenter(new THREE.Vector3()); camera.position.set(c.x - 0.5, c.y + 1, 3.1); camera.lookAt(c); fit(camera, made, w, h, 1.28 * made[0].kind.whole)
   } else if (skull) { // heads of every size: nearer to the middle of the head than to the nose, and as wide as it needs
     const at = made[0].partAt(skull, scene), mouth = made[0].mouth(scene)
     camera.fov *= Math.min(1.6, Math.max(1.05, skull.r / 0.095)); camera.updateProjectionMatrix()
