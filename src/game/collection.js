@@ -34,7 +34,7 @@ export function drawNext(pets, level, rand = Math.random, free = false, road = R
   const first = ROUTE.length + KEEPERS.length, may = COMERS.map(([species, variant], at) => ({ at, species, variant, grade: SPECIES[species].grade })).filter((o) => (o.at >= first || (o.at < ROUTE.length && road >= ROUTE.length)) && GRADES[o.grade].from <= level)
   const grade = pick(Object.keys(GRADES).filter((g) => may.some((o) => o.grade === +g)), (g) => GRADES[g].often, rand)
   const kinds = [...new Set(may.filter((o) => o.grade === +grade).map((o) => o.species))]
-  const species = pick(kinds, (s) => (pets.some((p) => p.species === s) ? 1 : 3), rand)
+  const species = pick(kinds, (s) => (pets.some((p) => p.species === s) ? 1 : 3) * (level < WILD.until && SPECIES[s].small ? WILD.small : 1), rand)
   const { at } = pick(may.filter((o) => o.species === species), (o) => (has(pets, o.species, o.variant) ? 1 : 3), rand), known = has(pets, ...COMERS[at])
   const grown = level === WILD.from || (level > WILD.from && rand() < (known ? WILD.share : WILD.share / 2)) // who is new comes as it is, mostly
   return grown ? pick(shapes(at, Object.keys(SPECIES[species].forms)), (a) => a.weight, rand) : { at, form: null }

@@ -303,8 +303,8 @@ export class Fight {
     const f = this.foe, open = f.phase === 'open', reels = f.act === 'stagger'
     if (f.act === 'dive' && f.phase === 'fall') return
     const up = f.act === 'dive' && !open, k = 1 - Math.exp(-dt * (reels ? 9 : 5))
-    f.y += ((reels ? -0.22 : up ? WAYS.dive.high : f.act === 'dive' ? -0.35 : 0) - f.y) * k
-    f.tip += ((reels || open ? 1.05 : up ? 0.45 : 0) - f.tip) * k
+    f.y += (Math.max(-(this.kind.foot ?? 9), reels ? -0.22 : up ? WAYS.dive.high : f.act === 'dive' ? -0.35 : 0) - f.y) * k // a small one has its feet near the floor
+    f.tip += ((reels || open ? 1.05 : up ? 0.45 : 0) * (this.kind.lean ?? 1) - f.tip) * k
   }
 
   walk(dt, to, speed) {

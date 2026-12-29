@@ -1,5 +1,5 @@
 // Everything that differs between monsters. Metres and seconds; x side, y up, z forward.
-import { FIFTY, GRADES, NEWCOMERS } from './fifty.js'
+import { FIFTY, GRADES, KEPT, NEWCOMERS, STARTERS } from './fifty.js'
 
 export const SPECIES = {
   bau: {
@@ -267,12 +267,13 @@ export const SPECIES = {
     ],
   },
   ...FIFTY,
+  ...KEPT,
 }
 for (const [species, grade] of [['bau', 1], ['gru', 2], ['neoul', 3], ['maru', 4], ['ure', 5]]) SPECIES[species].grade = grade
-export { GRADES, NEWCOMERS }
+export { GRADES, NEWCOMERS, STARTERS }
 export const gradeOf = (species) => GRADES[SPECIES[species].grade]
 
-// The first ones, in this order. From the third on others come in between, and afterwards anyone does.
+// The first ones, in this order. From the second on others come in between, and afterwards anyone does.
 export const ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['neoul', 0], ['bau', 2], ['gru', 1], ['neoul', 1], ['bau', 3], ['gru', 2], ['neoul', 2]]
 // Those who only wait behind the deep gates, one at every fifth.
 export const KEEPERS = [['maru', 0], ['ure', 0], ['maru', 1], ['ure', 1], ['maru', 2], ['ure', 2]]
@@ -283,5 +284,5 @@ export const isKeeper = (species) => KEEPERS.some(([s]) => s === species)
 // The order before the third kind came: what an older save counts by.
 export const OLD_ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru', 1], ['bau', 3], ['gru', 2]]
 // From here on some have already grown, and fight accordingly.
-export const WILD = { from: ROUTE.length + 1, share: 0.65, keepers: 0.2, between: 0.55, alone: 2 }
+export const WILD = { from: ROUTE.length + 1, share: 0.65, keepers: 0.2, between: 0.55, alone: 1, small: 4, until: 8 } // small: how much sooner the little ones turn up, below this step
 export const nature = ({ species, variant }) => SPECIES[species].variants[variant]

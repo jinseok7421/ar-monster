@@ -173,7 +173,7 @@ export const ATTACKS = {
         g.emit('shadow', { at: spot, length: f.length, read })
       } else if (f.phase === 'warn' || f.phase === 'fall') {
         if (dist(me, d.spot) < D.reach) d.inside = g.time
-        if (f.phase === 'fall') { const k = clamp(f.t / f.length, 0, 1) ** 1.6; f.x = d.start.x + (d.spot.x - d.start.x) * k; f.z = d.start.z + (d.spot.z - d.start.z) * k; f.y = d.start.y + (D.low - d.start.y) * k; f.tip = 0.45 - k * 0.75 }
+        if (f.phase === 'fall') { const k = clamp(f.t / f.length, 0, 1) ** 1.6; f.x = d.start.x + (d.spot.x - d.start.x) * k; f.z = d.start.z + (d.spot.z - d.start.z) * k; f.y = d.start.y + (Math.max(D.low, -(g.kind.foot ?? 9)) - d.start.y) * k; f.tip = 0.45 - k * 0.75 }
         if (!done) return
         if (f.phase === 'warn') return g.go('dive', D.fall, 'fall', { ...d, start: { x: f.x, y: f.y, z: f.z } })
         g.emit('crash', { x: f.x, z: f.z })

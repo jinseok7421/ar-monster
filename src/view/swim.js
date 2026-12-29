@@ -9,11 +9,15 @@ const REST = {
 }
 
 export class Swim {
-  constructor(rig, { mid = 1.2, raised = 0, stiff = 1 } = {}) {
+  constructor(rig, { mid = 1.2, raised = 0, stiff = 1, foot, hops = false, arms = 1 } = {}) {
     this.rig = rig
+    this.arms = arms // below 1: arms that hold something, and move with dignity
     this.stiff = stiff // below 1: there are no wings, only something at the sides that hardly moves
     this.raised = raised // wings that were made spread upwards already
     this.mid = mid
+    this.floor = foot === undefined ? 0.17 - mid : 0.01 - foot // how far down it lies on the floor
+    this.foot = foot
+    this.hops = hops // on two short legs, which do not step: it bounces along
     this.now = { ...REST }
     this.time = Math.random() * 10
     this.stroke = Math.random() * 6
@@ -24,7 +28,7 @@ export class Swim {
 
   update(dt, s, look) {
     this.time += dt
-    const time = this.time, k = s.length ? clamp(s.t / s.length, 0, 1) : 0, p = { ...REST }, floor = 0.17 - this.mid // lying on the floor
+    const time = this.time, k = s.length ? clamp(s.t / s.length, 0, 1) : 0, p = { ...REST }, { floor } = this // lying on the floor
     let quick = 7
     if (look) {
       p.headY = clamp(wrap(angleTo(s, look) - s.yaw), -0.9, 0.9)
@@ -80,17 +84,20 @@ export class Swim {
       case 'gaze': p.up = 0.55; p.beat = 0.03; p.headX = 0; p.shiver = 0.4; quick = 16; break
       case 'slam': p.lift = -0.3 * this.mid + 0.5 * smooth((s.t - 0.45) / 0.3); p.pitch = -0.7 * smooth((s.t - 0.4) / 0.25); p.back = 1; p.beat = 0.1; quick = 18; break
     }
+    if (this.arms < 1) { for (const key of ['up', 'back', 'limp', 'beat']) p[key] *= this.arms; p.pitch *= 0.5; p.roll *= 0.5; p.headZ *= 0.5 }
     const n = this.now, glide = 1 - Math.exp(-quick * dt)
     for (const key in p) n[key] = lerp(n[key], p[key], glide)
     this.flinch = Math.max(0, this.flinch - dt * 4)
     this.stroke += dt * n.rate
+    this.bounce = this.hops ? Math.abs(Math.sin(time * 7)) * 0.13 * go * (1 - n.limp) : 0
+    if (this.foot !== undefined && !['appear', 'dig'].includes(s.act)) n.lift = Math.max(n.lift, this.floor - (s.y || 0)) // feet stay above the floor
     this.pose(n, s)
   }
 
   pose(n, s) {
-    const { rig, time, stroke } = this, bob = Math.sin(time * 1.3) * 0.022 * (1 - n.limp), beat = Math.sin(stroke)
+    const { rig, time, stroke } = this, bob = this.hops ? this.bounce : Math.sin(time * 1.3) * 0.022 * (1 - n.limp), beat = Math.sin(stroke)
     const shiver = Math.sin(time * 70) * 0.005 * n.shiver
-    rig.move('hips', shiver, n.lift + bob - beat * n.beat * 0.05, n.slide - this.flinch * 0.04)
+    rig.move('hips', shiver, n.lift + bob - (this.hops ? 0 : beat * n.beat * 0.05), n.slide - this.flinch * 0.04)
     rig.turn('hips', n.pitch - (s.tip || 0) + Math.sin(time * 0.9) * 0.02 - this.flinch * 0.08, n.twist, n.roll + Math.sin(time * 0.7) * 0.03)
     rig.turn('neck', n.headX * 0.45 - n.pitch * 0.4 + (s.tip || 0) * 0.35, n.headY * 0.4, n.headZ * 0.3)
     rig.turn('head', n.headX * 0.55 - n.pitch * 0.3 + (s.tip || 0) * 0.35, n.headY * 0.55, n.headZ * 0.7)

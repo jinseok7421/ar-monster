@@ -30,6 +30,11 @@ function fit(camera, beasts, w, h, room = 1) {
     box.expandByPoint(new THREE.Vector2(v.x, v.y))
   }
   box.min.x -= 0.13; box.max.x += 0.13; box.min.y -= 0.1; box.max.y += 0.36 // the skin around the joints, and the ears
+  for (const { kind, root } of beasts) if (kind.small) root.traverse((o) => { // round ones reach far beyond their joints, down to the feet
+    if (!o.isSkinnedMesh) return
+    o.computeBoundingBox()
+    for (let i = 0; i < 8; i++) { const b = o.boundingBox; o.localToWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)).project(camera); box.expandByPoint(new THREE.Vector2(v.x, v.y - 0.12)); box.expandByPoint(new THREE.Vector2(v.x, v.y)) }
+  })
   for (const { extras } of beasts) for (const m of extras) { // horns and crystals reach further than that
     m.geometry.computeBoundingBox()
     const b = m.geometry.boundingBox

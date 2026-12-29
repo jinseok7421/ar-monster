@@ -244,7 +244,7 @@ export class Beast {
     const toRoot = this.root.matrixWorld.clone().invert()
     this.standing = new Map([this.body, ...Object.values(byName)].map((o) => [o, toRoot.clone().multiply(o.matrixWorld).invert()]))
     this.rig = new Rig(this.body, (n) => byName[n])
-    this.motion = kind.floats ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff }) : new Motion(this.rig, { leg: kind.leg })
+    this.motion = kind.floats ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff, foot: kind.foot, hops: kind.hops, arms: kind.arms }) : new Motion(this.rig, { leg: kind.leg })
     this.joints = byName
     this.shadow = shadow
     this.stone = shadow ? 0x15121d : kind.variants?.[variant]?.stone ?? kind.stone

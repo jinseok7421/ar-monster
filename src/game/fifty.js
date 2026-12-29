@@ -84,6 +84,21 @@ const ROWS = [
   ['ara', '아라', 4, 0x62e6ff, 0x3c4c60, 'veil', 'stomp', ['swell', 'still', 'dive'], 'rhythm', 'belly', '등에 섬을 싣고 다녀요. 섬에 사는 이들은 아직 몰라요.'],
   ['onsae', '온새', 5, 0xff7a2a, 0x6a3020, 'surge', 'lift', ['dive', 'storm', 'flash', 'blade'], 'heat', 'belly', '타고 남은 재에서 다시 태어나요. 이번이 몇 번째인지는 안 세요.'],
   ['hanbyeol', '한별', 5, 0xffe9a0, 0x242a48, 'petrify', 'lift', ['dive', 'trace', 'still', 'storm'], 'spark', 'belly', '밤하늘에서 가장 밝은 별이 눈을 뜨면 이 모습이에요.'],
+  // Small friends, spirits and beings of old tales: round bodies that float, or hop on two short legs.
+  ['saessak', '새싹', 1, 0x9bea6a, 0x5c6e4a, 'veil', 'slam', ['charge', 'hush', 'dive'], 'guard', 'chest', '방 안에 햇빛이 드는 자리를 가장 먼저 찾아내요. 물을 주면 잎을 흔들어요.'],
+  ['bulssi', '잉걸', 1, 0xff9a3c, 0x5a4c48, 'surge', 'slam', ['charge', 'storm', 'rocks'], 'heat', 'chest', '밤새 아궁이를 지키던 불씨가 부엉이를 따라 하다가 날개를 얻었어요.'],
+  ['mongsil', '몽실', 1, 0xffe9c8, 0x9a948c, 'veil', 'ambush', ['dive', 'hush', 'wave'], 'opening', 'chest', '구름 한 조각이 양 떼 사이에서 졸다가 눈을 떴어요. 아직도 자주 졸아요.'],
+  ['danpung', '단풍', 1, 0xff8a4a, 0x6e5240, 'blind', 'lift', ['dive', 'flash', 'hush'], 'chase', 'chest', '가장 예쁘게 물든 잎만 모자로 써요. 겨울에는 도토리를 나눠 줘요.'],
+  ['haechi', '해치', 3, 0x60d8d0, 0x4a7672, 'petrify', 'slam', ['charge', 'still', 'dive'], 'guard', 'chest', '옳고 그른 것을 가려 준다는 해태의 막내예요. 아직은 간식 앞에서 자주 헷갈려요.'],
+  ['pureumi', '푸르미', 4, 0x7af0c0, 0x5a8a72, 'surge', 'lift', ['dive', 'storm', 'swell', 'rocks'], 'spark', 'chest', '바다 밑 궁궐에서 가출한 아기 용이에요. 날개는 멋으로 달고 다녀요.'],
+  ['isul', '이슬', 1, 0x7fdcff, 0x5a7c80, 'veil', 'lift', ['swell', 'charge', 'dive'], 'rhythm', 'chest', '연잎 위에서 하룻밤을 자면 다음 날 아침 한 뼘 더 투명해져요.'],
+  ['cheongsa', '청사', 2, 0xffd05a, 0x6a4a50, 'blind', 'bolt', ['flash', 'charge', 'dive'], 'scent', 'chest', '혼례길을 밝히던 등불을 따라다니던 반딧불이에요. 길눈이 아주 밝아요.'],
+  ['byeolttong', '별똥', 2, 0xffc24a, 0x2e3a5a, 'petrify', 'lift', ['dive', 'still', 'storm'], 'spark', 'brow', '소원을 듣느라 떨어지는 것을 깜빡 잊었대요.'],
+  ['doran', '도란', 2, 0xffc27a, 0x70706a, 'taunt', 'stomp', ['rocks', 'still', 'wave'], 'guard', 'chest', '지나가던 사람들이 올려 둔 돌 하나하나의 소원을 다 외우고 있어요.'],
+  ['kkaebi', '깨비', 2, 0x7ad0ff, 0x5a6472, 'taunt', 'bolt', ['charge', 'trace', 'rocks'], 'opening', 'chest', '씨름 한 판 하자고 조르는 꼬마 도깨비예요. 지고도 이겼다고 우겨요.'],
+  ['dalto', '달토', 2, 0xfff0b0, 0x8a8a92, 'blind', 'ambush', ['hush', 'flash', 'wave'], 'chase', 'chest', '달에서 떡을 찧다가 고물을 쏟아서 내려왔어요. 보름마다 하늘을 봐요.'],
+  ['yeoubi', '여우비', 3, 0xff9ad0, 0x7a5a50, 'blind', 'bolt', ['trace', 'flash', 'creep'], 'scent', 'chest', '해가 떴는데 비가 오면 이 여우가 장가가는 날이래요. 벌써 아홉 번째예요.'],
+  ['aginuri', '누리', 4, 0xffd860, 0x8a7440, 'surge', 'bolt', ['storm', 'charge', 'swell', 'dive'], 'rhythm', 'chest', '여의주를 공처럼 가지고 노는 아기 용이에요. 잃어버리면 하루 종일 울어요.'],
 ]
 
 const TELLS = { // what a grown one does in a fight, by the way it grew: the words of species.js, for any kind
@@ -124,7 +139,7 @@ function make([id, name, grade, glow, stone, one, two, attacks, native, weak, st
     name, grade, story, role: a.role, weak: WEAK[weak], weakAt: weak,
     hp: Math.round((floats ? 325 : weak === 'back' ? 350 : 320) * open.tough), armour: Math.round(48 * open.tough), // hidden weak spots ask for time already
     skills: [[one, a.name], [two, z.name]], forms, attacks, opening: [...attacks.slice(0, 3), attacks[0]],
-    ...(floats ? { floats: true, mid: b.mid, raised: b.raised, stiff: b.stiff } : { leg: b.leg, mid: b.mid }), ...(b.whole && { whole: +b.whole }), distance: Math.min(2.35, 1.35 + b.reach), tall: b.tall, wide: b.wide,
+    ...(floats ? { floats: true, mid: b.mid, raised: b.raised, stiff: b.stiff, ...(b.foot !== undefined && { foot: b.foot, lean: 0.35, hops: b.hops, small: grade < 5 }) } : { leg: b.leg, mid: b.mid }), ...(b.whole && { whole: +b.whole }), distance: Math.min(2.35, 1.35 + b.reach), tall: b.tall, wide: b.wide,
     model: new URL(`../../assets/kinds/${id}.glb`, import.meta.url).href, face: new URL(`../../assets/faces/${id}.webp`, import.meta.url).href,
     glow, stone, throat: b.throat || Math.min(1.7, Math.max(0.55, 1.05 / k)), restless: 0.6,
     mouth: b.mouth, coreJoint: core.joint, coreTilt: TILT[weak], ...((weak === 'chest' || weak === 'brow') && { hidesCore: true }),
@@ -137,4 +152,14 @@ function make([id, name, grade, glow, stone, one, two, attacks, native, weak, st
 export const FIFTY = Object.fromEntries(ROWS.filter(([id]) => BODIES[id]).map((row) => [row[0], make(row, BODIES[row[0]])]))
 export const NEWCOMERS = Object.keys(BODIES).filter((id) => FIFTY[id]).map((id) => [id, 0]) // in the order their bodies were made
 export const ALL_ROWS = ROWS
+// The four who keep the corners of the sky, see kings.js. They are fought like the others, but nobody owns one.
+const KING_ROWS = [
+  ['dongnyeok', '동녘', 5, 0x7fb8ff, 0x5a6478, 'taunt', 'slam', ['blade', 'flash', 'storm', 'dive'], 'tear', 'chest', '해 뜨는 쪽을 지켜요. 칼은 겁을 주려는 것이 아니라 어둠을 가르려고 들었어요.'],
+  ['manyeok', '마녘', 5, 0xff8a5a, 0x7a5046, 'blind', 'bolt', ['flash', 'trace', 'swell', 'storm'], 'heat', 'chest', '여름의 빛을 거울에 모아요. 거짓말은 이 거울 앞에서 금방 들통나요.'],
+  ['haneuk', '하늬녘', 5, 0xdfe8ff, 0x7c828c, 'petrify', 'lift', ['still', 'dive', 'trace', 'wave'], 'opening', 'chest', '해 지는 쪽을 지켜요. 지팡이로 서쪽 하늘의 별을 하나씩 켜요.'],
+  ['nopnyeok', '높녘', 5, 0x7af0a0, 0x4e6654, 'veil', 'stomp', ['rocks', 'swell', 'still', 'storm'], 'guard', 'chest', '가장 긴 밤을 지켜요. 사람들의 착한 일을 하나도 빠뜨리지 않고 적어 두어요.'],
+]
+export const KEPT = Object.fromEntries(KING_ROWS.filter(([id]) => BODIES[id]).map((row) => [row[0], { ...make(row, BODIES[row[0]]), king: true, face: undefined, lean: 0.16, arms: row[0] === 'dongnyeok' ? 0.1 : 0.4 }]))
+// One of these may come along from the very first fight.
+export const STARTERS = ['saessak', 'bulssi', 'mongsil'].filter((id) => FIFTY[id])
 export const NEEDS = { ...Object.fromEntries(Object.values(FIRST).map((f) => [f.form, f.needs])), ...Object.fromEntries(Object.values(SECOND).map((f) => [f.form, f.needs])) }
