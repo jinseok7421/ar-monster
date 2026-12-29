@@ -284,6 +284,4 @@ export const isKeeper = (species) => KEEPERS.some(([s]) => s === species)
 export const OLD_ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru', 1], ['bau', 3], ['gru', 2]]
 // From here on some have already grown, and fight accordingly.
 export const WILD = { from: ROUTE.length + 1, share: 0.65, keepers: 0.2, between: 0.55, alone: 2 }
-// '불꽃 자람' + '서리 바우' -> '불꽃 서리 바우'
-export const calledIn = ({ species, variant, form }) => (form ? `${SPECIES[species].forms[form].name.split(' ')[0]} ` : '') + SPECIES[species].variants[variant].name
 export const nature = ({ species, variant }) => SPECIES[species].variants[variant]

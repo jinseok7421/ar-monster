@@ -8,14 +8,15 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { Motion } from './motion.js'
 import { Swim } from './swim.js'
 import { JOINTS, Rig } from './rig.js'
-import { SPECIES } from '../game/species.js'
+import { kindAt, kindOf } from '../game/evolved.js'
 import { random } from '../game/math.js'
 import { carved, row } from './runes.js'
 
 const models = new Map()
 
+// By the name of the body, see `bodyKey`.
 export function loadModel(species) {
-  const url = SPECIES[species].model
+  const url = kindAt(species).model
   if (!url) return Promise.resolve(null)
   if (!models.has(species)) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -195,8 +196,8 @@ function simpleSwimmer(kind) {
 }
 
 export class Beast {
-  constructor(species, model, { variant = 0, scale = 1, form = null, wild = false, shadow = false } = {}) {
-    const kind = SPECIES[species]
+  constructor(species, model, { variant = 0, scale = 1, form = null, evolved = 0, wild = false, shadow = false } = {}) {
+    const kind = kindOf({ species, evolved })
     this.kind = kind
     this.variant = variant
     this.root = new THREE.Group()

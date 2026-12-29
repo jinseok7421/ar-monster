@@ -1,7 +1,8 @@
 // The course of a visit: permission, finding the floor, a fight, winning the monster over.
 import { askMotionPermission, hasWebXR, setFineness, startAR, startDesktop, startNative, startXR } from './ar-camera.js'
 import { Body } from './game/body.js'
-import { COMERS, gradeOf, isKeeper, calledIn, GRADES, nature, ROUTE, SPECIES, WILD } from './game/species.js'
+import { bodyKey, calledIn, canEvolve, EVOLVED, kindAt, kindOf, natureOf } from './game/evolved.js'
+import { COMERS, gradeOf, isKeeper, GRADES, nature, ROUTE, SPECIES, WILD } from './game/species.js'
 import { collection, drawNext, metAs } from './game/collection.js'
 import { biteAt, claimable, DEEP, enter, enterDay, GIFTS, levelAt, open, pass, passed, powerAt, rushAt, shadowOf, take, today, vowed, VOWS, vowsOf } from './game/deep.js'
 import { colour, COLOURS, colours, count, news, reached, told, trail } from './game/trail.js'
@@ -14,7 +15,7 @@ import { listen, play, score, setVolume, soundState, unlockSound, wakeSound } fr
 import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
 import { CareMode } from './modes/care.js'
-import { about, bodySize, formOf, learn, lessonsFor, normal, ripe, SKILLS, winsToGrow, offer, SLOTS, TRICKS } from './game/tricks.js'
+import { about, bodySize, evolves, formOf, learn, lessonsFor, normal, ripe, roarOf, SKILLS, winsToEvolve, winsToGrow, offer, SLOTS, TRICKS } from './game/tricks.js'
 import { advice, nth, withEnd } from './words.js'
 import { compose } from './view/photo.js'
 import { RoomLight } from './view/light.js'
@@ -23,6 +24,7 @@ import { forPages } from './view/runes.js'
 import { APP, canShare, copy, share, tell } from './app.js'
 import { alone as fromHome, browserName, outOfKakao, place } from './where.js'
 import { called, carvable, CUT, cutOf, CUTS, due, GIVEN, held, owned, skilled, SPELLS, suits, uncarved, wonWith } from './game/spells.js'
+
 
 forPages(document.documentElement.style)
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
@@ -55,7 +57,7 @@ const game = {
   // Who is at the side, who comes next, and who waits at the gate.
   fetchSoon() {
     const { save } = this
-    return Promise.all([this.pet?.species, this.nextOne().species, save.run && !save.run.foe.shadow && save.run.foe.species].filter(Boolean).map((s) => this.fetchBody(s)))
+    return Promise.all([this.pet, this.nextOne(), save.run && !save.run.foe.shadow && save.run.foe, this.pet && evolves(this.pet) && { ...this.pet, evolved: 1 }].filter(Boolean).map((o) => this.fetchBody(bodyKey(o))))
   },
   // A phone has little memory: only the bodies in use and those fetched last stay.
   shed(...using) {
@@ -64,11 +66,11 @@ const game = {
   },
 
   // On a weak signal a body may not be here yet when it is wanted.
-  lacking() { return [this.purpose !== 'care' && this.nextOne().species, this.pet?.species].filter((s) => s && !this.models[s]) },
+  lacking() { return [this.purpose !== 'care' && this.nextOne(), this.pet, this.evolving && evolves(this.pet) && { ...this.pet, evolved: 1 }].filter(Boolean).map(bodyKey).filter((s) => !this.models[s]) },
   async bring(next) {
     if (!this.lacking().length) return next() // it came after all, while the page still said it had not
-    const { hud } = this, turn = this.bringing = {}, called = () => withEnd(SPECIES[this.lacking()[0]].name, '을', '를')
-    const back = { text: '돌아가기', id: 'back', plain: true, do: () => { this.bringing = null; this.purpose = 'fight'; if (this.stage) this.after(); else this.home() } }
+    const { hud } = this, turn = this.bringing = {}, called = () => withEnd(kindAt(this.lacking()[0]).name, '을', '를')
+    const back = { text: '돌아가기', id: 'back', plain: true, do: () => { this.bringing = null; this.evolving = false; this.purpose = 'fight'; if (this.stage) this.after(); else this.home() } }
     this.state = 'sheet'
     if (this.stage) hud.fight(false)
     hud.sheet({ solid: !this.stage, title: `${called()} 부르는 중이에요`, big: '인터넷에서 모습을 받아 오고 있어요. 잠시만 기다려 주세요.', buttons: [back] })
@@ -76,7 +78,7 @@ const game = {
     if (this.bringing !== turn) return
     this.bringing = null
     if (!this.lacking().length) return next()
-    const others = this.lacking().includes(this.pet?.species) && !(this.purpose !== 'care' && this.lacking()[0] === this.nextOne().species) && this.save.pets.some((p) => this.models[p.species])
+    const others = this.pet && this.lacking().includes(bodyKey(this.pet)) && !(this.purpose !== 'care' && this.lacking()[0] === bodyKey(this.nextOne())) && this.save.pets.some((p) => this.models[bodyKey(p)])
     hud.sheet({ solid: !this.stage, title: `${called()} 부르지 못했어요`, big: `인터넷 연결이 약한 것 같아요.${this.purpose === 'deep' ? ' 하트와 축복은 그대로 있어요.' : ''}`, buttons: [{ text: '다시 부르기', id: 'retry', do: () => this.bring(next) },
       ...(others ? [{ text: '다른 펫과 가기', id: 'swap', quiet: true, do: () => this.choose(() => next()) }] : []), back] })
   },
@@ -94,11 +96,12 @@ const game = {
       big: this.nextFoe(),
       text: this.unkept(),
       buttons: [
+        ...this.evolveButton(),
         { text: '싸우러 가기', id: 'go', do: (b) => this.begin(b, 'fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: (b) => this.begin(b, 'care') },
         ...this.deepButton(),
         ...(risk ? [{ text: save.safe ? '새 펫도 보관해 두기' : '아직 보관 안 했어요 · 보관하기', id: 'keep', quiet: true, marked: true, do: () => this.keeping() }] : []),
-        { text: `살펴보기${pet.form ? '' : ` · ${winsToGrow(pet)}번 더 이기면 자라요`}`, id: 'about', quiet: true, do: () => this.profile() },
+        { text: `살펴보기${!pet.form ? ` · ${winsToGrow(pet)}번 더 이기면 자라요` : canEvolve(pet.species) && !pet.evolved && !evolves(pet) ? ` · ${winsToEvolve(pet)}번 더 이기면 진화해요` : ''}`, id: 'about', quiet: true, do: () => this.profile() },
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.home()) }] : []),
         ...this.runeButton(() => this.home()),
         { text: `모은 몬스터 ${gathered.count} / ${gathered.all}`, id: 'book', quiet: true, do: () => this.book() },
@@ -139,14 +142,14 @@ const game = {
 
   // Pictures are drawn after the page is there, and never while the camera starts or runs.
   portrait(job, alt) {
-    const one = job.pet || job.foe, face = job.view === 'face' && SPECIES[one.species].face
+    const one = job.pet || job.foe, face = job.view === 'face' && kindOf(one).face
     if (face) return { alt, dark: !job.pet, into: (show) => show(face) } // drawn beforehand: nobody loads fifty bodies for a book
     return { alt, into: (show, gone) => {
       this.wanted.push({ ...job, show, gone })
       clearTimeout(this.painting)
       this.painting = setTimeout(async () => {
         await this.loading
-        const jobs = this.wanted.splice(0).filter((j) => !j.gone()), needs = (j) => [j.pet, j.foe].filter(Boolean).map((o) => o.species), here = (j) => needs(j).every((s) => this.models[s])
+        const jobs = this.wanted.splice(0).filter((j) => !j.gone()), needs = (j) => [j.pet, j.foe].filter(Boolean).map(bodyKey), here = (j) => needs(j).every((s) => this.models[s])
         const late = jobs.filter((j) => !here(j)), draw = (list) => (this.stage ? null : paint(this.models, list, () => this.starting))
         await draw(jobs.filter(here))
         for (const j of late) { if (this.stage || j.gone()) continue; await Promise.all(needs(j).map((s) => this.fetchBody(s))); if (here(j)) await draw([j]) } // nobody is drawn without its body
@@ -155,10 +158,10 @@ const game = {
   },
 
   profile() {
-    const { pet } = this, kind = SPECIES[pet.species], form = formOf(pet)
+    const { pet } = this, kind = kindOf(pet), form = formOf(pet)
     this.hud.sheet({ solid: true, picture: this.portrait({ view: 'wide', pet }, pet.name), title: pet.name,
       facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...this.about(pet).slice(0, 3)],
-      long: [...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)])],
+      long: [...(pet.evolved ? [[kind.name, kind.story], roarOf(pet.species)] : []), ...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)])],
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }, { text: '이름 바꾸기', id: 'rename', quiet: true, do: () => this.christen(pet, undefined, () => this.profile(), '새 이름을 지어 주세요') }] })
   },
 
@@ -167,9 +170,9 @@ const game = {
     const { kinds, count, all } = collection(this.save.pets, this.save.road, this.save.met, this.save.seen), bodies = new Set(kinds.map((k) => k.species)), mine = new Set(this.save.pets.map((p) => p.species))
     const list = kinds.filter((k) => !grade || k.grade === grade).sort((a, b) => a.grade - b.grade), of = (g) => [...bodies].filter((s) => SPECIES[s].grade === g)
     this.hud.sheet({ solid: true, keep, title: `모은 몬스터 ${mine.size} / ${bodies.size}종`,
-      text: count === all ? '모두 모았어요.' : `빛깔과 자란 모습까지는 ${count} / ${all}이에요. 아래 두 칸이 자란 모습이고, 내 펫을 키우거나 ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마루와 우레는 깊은 문의 ${nth(DEEP.claim)} 문마다 기다려요.${this.save.ends ? ' 그림자를 이긴 뒤로는 방으로 찾아오기도 해요.' : ''}` : ''}`,
+      text: count === all ? '모두 모았어요.' : `빛깔과 자란 모습까지는 ${count} / ${all}이에요. 아래 칸이 자란 모습과 진화예요. 내 펫을 키우거나 ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마루와 우레는 깊은 문의 ${nth(DEEP.claim)} 문마다 기다려요.${this.save.ends ? ' 그림자를 이긴 뒤로는 방으로 찾아오기도 해요.' : ''}` : ''}`,
       tabs: [{ id: 'grade0', text: '전체', on: !grade, do: () => this.book(0, true) }, ...Object.entries(GRADES).map(([g, q]) => ({ id: `grade${g}`, text: `${q.name} ${of(+g).filter((s) => mine.has(s)).length}/${of(+g).length}`, colour: q.colour, on: grade === +g, do: () => this.book(+g, true) }))],
-      grid: list.map((k) => ({ id: `kind${kinds.indexOf(k)}`, title: k.met ? nature(k).name : '?', tag: [GRADES[k.grade].name, GRADES[k.grade].colour], marks: k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]),
+      grid: list.map((k) => ({ id: `kind${kinds.indexOf(k)}`, title: k.met ? nature(k).name : '?', tag: [GRADES[k.grade].name, GRADES[k.grade].colour], marks: [...k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]), ...(k.last !== undefined ? [['진화', !!k.last]] : [])],
         dim: !k.owned, picture: k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, ...(!SPECIES[k.species].face && { form: k.shape }) } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
         do: k.met && (() => this.page(k, grade)) })),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
@@ -196,15 +199,16 @@ const game = {
 
   page(k, grade = 0) {
     const one = { species: k.species, variant: k.variant }, mine = this.save.pets.filter((p) => p.species === k.species && p.variant === k.variant)
-    this.hud.sheet({ solid: true, picture: this.portrait(k.owned ? { view: 'wide', pet: { ...one, form: k.shape } } : { view: 'wide', foe: one }, ''), title: nature(k).name, big: nature(k).hint, text: SPECIES[k.species].story,
-      facts: [['등급', GRADES[k.grade].name], ['기술', SPECIES[k.species].skills.map((q) => q[1]).join(', ')], ['함께하는 펫', mine.map((p) => p.name).join(', ') || '아직 없음'], ...k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, f.owned ? '모았어요' : '아직'])],
-      long: k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, SPECIES[k.species].forms[f.form].text]),
+    this.hud.sheet({ solid: true, picture: this.portrait(k.owned ? { view: 'wide', pet: k.last ? { ...one, form: k.last.form, evolved: 1 } : { ...one, form: k.shape } } : { view: 'wide', foe: one }, ''), title: nature(k).name, big: nature(k).hint, text: SPECIES[k.species].story,
+      facts: [['등급', GRADES[k.grade].name], ['기술', SPECIES[k.species].skills.map((q) => q[1]).join(', ')], ['함께하는 펫', mine.map((p) => p.name).join(', ') || '아직 없음'], ...k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, f.owned ? '모았어요' : '아직']), ...(k.last !== undefined ? [['진화', k.last ? natureOf({ ...one, evolved: 1 }).name : '아직']] : [])],
+      long: k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, SPECIES[k.species].forms[f.form].text]).concat(k.last ? [[EVOLVED[k.species].name, EVOLVED[k.species].story]] : []),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.book(grade) }] })
   },
 
   about(pet) {
     return [['이긴 싸움', `${pet.wins}번`], ['기분', pet.mood >= 3 ? '최고' : `${pet.mood} / 3`],
       ['자람', formOf(pet)?.name || `${winsToGrow(pet)}번 더 이기면`],
+      ...(canEvolve(pet.species) ? [['진화', pet.evolved ? kindOf(pet).name : !pet.form ? '먼저 자라야 해요' : evolves(pet) ? '지금 할 수 있어요' : `${winsToEvolve(pet)}번 더 이기면`]] : []),
       ['기술', SPECIES[pet.species].skills.map((s) => s[1]).join(', ')],
       ['배운 것', pet.tricks.map((t) => TRICKS[t].name).join(', ') || '아직 없음']]
   },
@@ -212,8 +216,8 @@ const game = {
   choose(back) {
     const { save, hud } = this, order = save.pets.map((p, i) => [p, i]).sort(([, a], [, b]) => (b === save.active) - (a === save.active) || b - a) // the one at the side first, then whoever came last
     hud.sheet({ solid: true, title: '누구와 갈까요?', cards: order.map(([p, i]) => ({
-      id: `pet${i}`, picture: this.stage ? null : this.portrait({ view: 'face', pet: p }, ''), title: p.name + (i === save.active ? ' · 지금 함께' : p.offered?.length ? ` · 배울 것 ${1 + (p.more || 0)}개` : ''),
-      text: `${formOf(p)?.name || SPECIES[p.species].role} · 이긴 싸움 ${p.wins}번\n${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
+      id: `pet${i}`, picture: this.stage ? null : this.portrait({ view: 'face', pet: p }, ''), title: p.name + (evolves(p) ? ' · 진화할 수 있어요' : i === save.active ? ' · 지금 함께' : p.offered?.length ? ` · 배울 것 ${1 + (p.more || 0)}개` : ''),
+      text: `${p.evolved ? `${kindOf(p).name} · ` : ''}${formOf(p)?.name || SPECIES[p.species].role} · 이긴 싸움 ${p.wins}번\n${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
       do: () => { save.active = i; this.keep(); if (p.offered?.length || ripe(p)) this.lessons([p], () => { this.grew = false; back() }); else back() }, // what a new one learns is chosen when it first comes along
     })), buttons: [{ text: '그대로 가기', plain: true, do: back }] })
   },
@@ -425,14 +429,14 @@ const game = {
   // moment it appears would freeze the picture, and a freeze can cost the phone its place; see Stage.ready.
   prepare(purpose) {
     const { stage, companion: pet } = this
-    const foe = this.nextOne(), { species, variant, form, shadow } = foe
-    const beast = purpose !== 'care' ? new Beast(species, this.models[species], { variant, form, wild: true, shadow }) : null
-    const petBeast = pet && new Beast(pet.species, this.models[pet.species], { variant: pet.variant, scale: bodySize(pet), form: pet.form })
+    const foe = this.nextOne(), { species, variant, form, evolved, shadow } = foe
+    const beast = purpose !== 'care' ? new Beast(species, this.models[bodyKey(foe)], { variant, form, evolved, wild: true, shadow }) : null
+    const petBeast = pet && new Beast(pet.species, this.models[bodyKey(pet)], { variant: pet.variant, scale: bodySize(pet), form: pet.form, evolved: pet.evolved })
     for (const b of [beast, petBeast]) if (b) { b.root.position.set(0, -40, 0); stage.world.add(b.root) }
     beast?.wearPlates({ head: 1, left: 1, right: 1 })
     if (beast && (SPECIES[species].grade > 3 || shadow)) this.effects.heaven.prepare(stage.renderer)
     stage.ready([beast, petBeast].filter(Boolean).map((b) => b.root))
-    this.shed(species, pet?.species, this.pet?.species)
+    this.shed(...[foe, pet, this.pet, this.pet && { ...this.pet, evolved: 1 }].filter(Boolean).map(bodyKey))
     this.ready = { purpose, pet, beast, petBeast, foe: calledIn(foe), shadow: !!shadow }
   },
 
@@ -500,7 +504,7 @@ const game = {
     const { save, ready, effects } = this, pet = this.purpose === 'care' ? this.pet : this.companion
     this.ready = null
     // Long fins need room: a creature of the air comes out a little further on, over whatever stands there.
-    const care = this.purpose === 'care', air = SPECIES[care ? pet.species : this.nextOne().species].floats ? (care ? 1.3 : 1.75) - this.spot.distance : 0
+    const care = this.purpose === 'care', air = kindOf(care ? pet : this.nextOne()).floats ? (care ? 1.3 : 1.75) - this.spot.distance : 0
     if (air > 0) { const k = 1 + air / Math.max(0.3, Math.hypot(this.spot.x - this.body.x, this.spot.z - this.body.z)); this.spot = { ...this.spot, x: this.body.x + (this.spot.x - this.body.x) * k, z: this.body.z + (this.spot.z - this.body.z) * k } }
     this.hud.guide('')
     this.hud.buttons([])
@@ -654,6 +658,24 @@ const game = {
       } })) })
   },
 
+  // The last change: a whole new body. It happens in the room, and only when the player wants it.
+  evolveButton() { const { pet } = this; return pet && evolves(pet) ? [{ text: `${withEnd(pet.name, '이', '가')} 진화할 수 있어요`, id: 'evolve', marked: true, plain: true, do: () => this.offerChange() }] : [] },
+  offerChange() {
+    const { pet } = this, to = { ...pet, evolved: 1 }, back = () => { this.evolving = false; if (this.stage) this.after(); else this.home() }
+    this.hud.sheet({ solid: !this.stage, picture: this.stage ? undefined : this.portrait({ view: 'wide', foe: { species: pet.species, variant: pet.variant, form: pet.form, evolved: 1, shadow: true } }, ''), title: '본모습이 깨어나려 해요', big: `${withEnd(pet.name, '은', '는')} ${withEnd(natureOf(to).name, '이', '가')} 돼요. 몸이 바뀌고 새 힘을 얻어요. 자란 모습과 배운 것은 그대로예요.`,
+      long: [roarOf(pet.species)], buttons: [{ text: '방에서 진화시키기', id: 'change', do: (b) => { this.evolving = true; if (this.stage) this.find('care'); else this.begin(b, 'care') } }, { text: '나중에', id: 'later', plain: true, do: back }] })
+  },
+  // Its new body, made ready out of sight before anything is seen to happen.
+  nextBody() {
+    const { pet, stage } = this, to = { ...pet, evolved: 1 }, model = this.models[bodyKey(to)]
+    if (!evolves(pet) || !model) return null
+    const beast = new Beast(pet.species, model, { variant: pet.variant, scale: bodySize(pet), form: pet.form, evolved: 1 })
+    beast.root.position.set(0, -40, 0)
+    stage.world.add(beast.root); stage.ready([beast.root])
+    return beast
+  },
+  changed(pet) { pet.evolved = 1; this.evolving = false; this.keep() },
+
   forget(pet, trick, next) {
     this.hud.sheet({ solid: !this.stage, title: '무엇을 잊을까요?', big: `새로 배울 것: ${TRICKS[trick].name}. ${about(trick, pet.species)}`,
       cards: pet.tricks.map((t, i) => ({ id: `forget${i}`, title: TRICKS[t].name, text: about(t, pet.species), do: () => { learn(pet, trick, t); play('chirp'); next() } })),
@@ -671,7 +693,7 @@ const game = {
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`,
       big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.nextFoe(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: this.unkept() || this.tidings(),
       facts: first && !pet.mood ? undefined : this.about(pet),
-      buttons: [{ text: '다음 상대 부르기', id: 'again', do: () => this.find('fight') },
+      buttons: [...this.evolveButton(), { text: '다음 상대 부르기', id: 'again', do: () => this.find('fight') },
         { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(),
         ...(save.pets.length > 1 ? [{ text: '함께 갈 펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.after()) }] : []), ...this.runeButton(() => this.after()), { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.after()) }] })
   },
@@ -764,7 +786,7 @@ const game = {
   },
   through(fight, run) {
     const { save } = this, { shadow } = run.foe
-    if (shadow) { save.ends = (save.ends || 0) + 1; save.vowed = Math.max(save.vowed || 0, run.vows?.length || 0); const { species, variant, form, name } = this.pet; run.ending = { species, variant, form: form || null, name } } else {
+    if (shadow) { save.ends = (save.ends || 0) + 1; save.vowed = Math.max(save.vowed || 0, run.vows?.length || 0); const { species, variant, form, evolved, name } = this.pet; run.ending = { species, variant, form: form || null, ...(evolved && { evolved: 1 }), name } } else {
       save.met[fight.species] = true
       if (isKeeper(fight.species)) save.seen[metAs(run.foe)] = true
     }
@@ -848,7 +870,7 @@ const game = {
           { text: '다시 찍기', id: 'retake', plain: true, do: () => done(true) }, { text: '돌아가기', id: 'back', quiet: true, do: () => done(false) }] })
     }
   },
-  careOver() { this.setMode(null); this.after() },
+  careOver() { this.evolving = false; this.setMode(null); this.after() },
 
   // ---- every frame ------------------------------------------------------------------
   frame(dt) {

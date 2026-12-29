@@ -3,8 +3,10 @@
 import { angleTo, clamp, dist, turn, wrap } from '../game/math.js'
 import { play, setThroat } from '../view/sound.js'
 import { count } from '../game/trail.js'
+import { bodySize } from '../game/tricks.js'
 
 const REACH = 0.3 // distance at which it can pick something up with its mouth
+const nameOf = (beast, pet) => beast.kind.variants[pet.variant].name
 const JOYS = ['stroke', 'food', 'ball']
 
 export class CareMode {
@@ -33,24 +35,61 @@ export class CareMode {
   }
 
   buttons() {
-    const { hud } = this.game, off = !!this.thing
+    const { hud } = this.game, off = !!this.thing || !!this.change
+    this.next ||= this.change ? null : this.game.nextBody() // the body it may change into, once it is here
     hud.buttons([
+      ...(this.next && !this.change ? [{ text: '진화', id: 'evolve', off, main: true, do: () => this.evolve() }] : []),
       { text: '먹이', id: 'food', off, do: () => this.give('food') },
       { text: '공', id: 'ball', off, do: () => this.give('ball') },
-      ...(this.game.canPhoto ? [{ text: '사진', id: 'photo', off: off || this.smiling > 0, do: () => this.smile() }] : []),
-      { text: '싸우러 가기', id: 'leave', main: true, do: () => this.game.careOver() },
+      ...(this.game.canPhoto && !this.next ? [{ text: '사진', id: 'photo', off: off || this.smiling > 0, do: () => this.smile() }] : []),
+      { text: '싸우러 가기', id: 'leave', main: !this.next, do: () => this.game.careOver() },
     ])
   }
 
   // Turns to the player and is pleased; then the picture is taken.
   smile() {
     if (this.game.body.resting) return this.game.body.wake()
-    if (this.thing || this.smiling > 0) return
+    if (this.thing || this.change || this.smiling > 0) return
     this.goal = null
     this.act('happy', 1.4)
     this.smiling = 0.75
     play('chirp', { ...this.at, y: 0.3 })
     this.buttons()
+  }
+
+  // It stands still, light gathers in it, and out of the light comes another body in the same place.
+  evolve() {
+    const { game } = this
+    if (game.body.resting) return game.body.wake()
+    if (this.thing || this.change || !this.next) return
+    this.change = { t: 0, rings: 0 }
+    this.goal = null
+    this.act('happy', 9)
+    game.changed(this.pet) // kept from this moment, whatever happens to the page
+    this.buttons()
+    play('gathered'); play('song', { ...this.at, y: 0.5 })
+  }
+  changing(dt) {
+    const c = this.change, { effects, hud } = this.game, at = { x: this.at.x, y: 0.5, z: this.at.z }, tone = this.beast.glowColour
+    c.t += dt
+    if (!c.done) {
+      this.at.yaw = turn(this.at.yaw, angleTo(this.at, this.game.body), dt * 5)
+      this.beast.flash = Math.min(1.6, c.t * 0.9)
+      if (c.t > c.rings * 0.45) { c.rings++; effects.ring(at, tone, 0.6 + c.rings * 0.25); effects.burst(at, { count: 14, colour: tone, speed: 0.6, size: 0.05, life: 1, fall: -0.4 }); play('knot') }
+      if (c.t > 2.1) {
+        const old = this.beast, now = this.next
+        c.done = true; this.next = null; this.beast = now
+        now.root.scale.setScalar(old.root.scale.x * 0.92); now.sizeAim = bodySize(this.pet); now.flash = 1.6
+        old.dispose()
+        this.back = now.kind.shape.find((s) => s.joint === 'spine')
+        setThroat(now.kind.throat)
+        hud.white(this.game.set?.calm ? 0.25 : 0.7)
+        effects.ring(at, tone, 2.4); effects.burst(at, { count: 90, colour: tone, speed: 2.4, size: 0.07, life: 1.2, fall: -0.1 }); effects.dust(at, 20)
+        play('burst', at); play('bond'); play('roar', at)
+        this.act('happy', 2.6)
+      }
+    } else if (c.t > 2.6 && !c.said) { c.said = true; hud.call(nameOf(this.beast, this.pet), '본모습이 깨어났어요', 'power', 3) }
+    else if (c.t > 4.6) { this.change = null; this.buttons() }
   }
 
   // Height of its back.
@@ -71,7 +110,7 @@ export class CareMode {
   stroke(e) {
     const moved = this.finger ? Math.hypot(e.clientX - this.finger.x, e.clientY - this.finger.y) : 0
     this.finger = { x: e.clientX, y: e.clientY }
-    if (!this.game.body.steady || this.gap(e) > 0.42 * this.reach * this.beast.root.scale.x) return
+    if (this.change || !this.game.body.steady || this.gap(e) > 0.42 * this.reach * this.beast.root.scale.x) return
     if (this.thing && this.thing.state !== 'rest') return
     this.rub = Math.min(1.2, this.rub + Math.min(moved, 60) / 130)
     if (this.rub > 0.35 && this.at.act !== 'stroked') { this.act('stroked', 3); play('purr', { ...this.at, y: 0.3 }) }
@@ -80,7 +119,7 @@ export class CareMode {
 
   tap(e) {
     this.finger = null
-    if (!e || !this.game.body.steady || this.thing) return
+    if (!e || !this.game.body.steady || this.thing || this.change) return
     if (this.gap(e) < 0.4 * this.beast.root.scale.x) return // a touch on the pet itself: the stroking takes care of it
     const { from, dir } = this.line(e)
     if (dir.y > -0.1) return
@@ -95,7 +134,7 @@ export class CareMode {
   give(kind) {
     const { stage, body, effects } = this.game
     if (body.resting) return body.wake() // back from another page: the first touch only goes on
-    if (this.thing || !body.steady) return
+    if (this.thing || this.change || !body.steady) return
     const d = stage.look(), flat = Math.hypot(d.x, d.z) || 1
     const from = { x: body.x + d.x * 0.4, y: body.y - 0.25, z: body.z + d.z * 0.4 }
     // Lands where the player looks, between one and three metres away.
@@ -144,7 +183,8 @@ export class CareMode {
       at.speed = 0
       this.rub = Math.max(0, this.rub - dt * 0.8)
       this.moveThing(dt)
-      if (this.smiling > 0) {
+      if (this.change) this.changing(dt)
+      else if (this.smiling > 0) {
         at.yaw = turn(at.yaw, angleTo(at, body), dt * 7)
         this.still = 0
         if ((this.smiling -= dt) <= 0) { this.buttons(); game.photo() }
@@ -161,7 +201,9 @@ export class CareMode {
 
   guide() {
     const { hud } = this.game
-    if (this.thing?.state === 'rest') hud.guide('')
+    if (this.change) hud.guide('')
+    else if (this.game.evolving && this.next) hud.guide('아래의 진화를 눌러 주세요', '빛 속에서 몸이 바뀌어요')
+    else if (this.thing?.state === 'rest') hud.guide('')
     else if (!this.joys.has('stroke')) hud.guide('손가락으로 쓰다듬어 보세요', '바닥을 누르면 그리로 와요')
     else if (!this.thing && this.joys.size === 1 && this.joys.has('stroke') && (this.game.save.pets[this.game.save.active]?.mood || 0) < 3) hud.guide('먹이와 공도 줘 보세요', '기분이 최고면 다음 싸움이 쉬워져요')
     else hud.guide('')
@@ -260,6 +302,7 @@ export class CareMode {
     this.view.removeEventListener('pointermove', this.onMove)
     this.drop()
     this.beast.dispose()
+    this.next?.dispose()
     const { hud } = this.game
     hud.buttons([]); hud.guide(''); hud.arrow(null)
   }

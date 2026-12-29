@@ -4,14 +4,15 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Beast } from './beast.js'
+import { bodyKey } from '../game/evolved.js'
 import { circle } from './runes.js'
 
 const SIZES = { wide: [1080, 800], face: [240, 240] }
 const urls = new Map()
-const keyOf = (job) => JSON.stringify([job.view, ...[job.pet, job.foe].map((o) => o && [o.species, o.variant, o.form || null, !!o.shadow])])
+const keyOf = (job) => JSON.stringify([job.view, ...[job.pet, job.foe].map((o) => o && [o.species, o.variant, o.form || null, bodyKey(o), !!o.shadow])])
 
 function pose(scene, models, one, { x, z, yaw, act }, eye, wild) {
-  const beast = new Beast(one.species, models[one.species], { variant: one.variant, form: one.form, wild, shadow: one.shadow })
+  const beast = new Beast(one.species, models[bodyKey(one)], { variant: one.variant, form: one.form, evolved: one.evolved, wild, shadow: one.shadow })
   if (wild) beast.wearPlates(Object.fromEntries(Object.keys(beast.kind.plates).map((name) => [name, 1])))
   scene.add(beast.root)
   const state = { x, z, y: beast.kind.floats ? 0.62 - beast.kind.mid : 0, yaw, speed: 0, act, phase: '', t: 1.5, length: 9, calm: !wild }

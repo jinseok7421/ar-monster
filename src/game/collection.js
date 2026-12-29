@@ -1,4 +1,5 @@
 // What the player has gathered: every kind, and every kind in each of its two grown shapes.
+import { canEvolve } from './evolved.js'
 import { COMERS, GRADES, KEEPERS, NEWCOMERS, ROUTE, SPECIES, WILD } from './species.js'
 
 const has = (pets, species, variant, form) => pets.some((p) => p.species === species && p.variant === variant && (form === undefined || p.form === form))
@@ -15,9 +16,10 @@ export function collection(pets, road, beaten = null, seen = null) {
       species, variant, deep, grade: SPECIES[species].grade, owned: mine, shape: pets.find((p) => p.species === species && p.variant === variant && p.form)?.form,
       met: mine || (deep ? !!seen?.[metAs({ species, variant })] : i >= first ? !!beaten?.[species] : i <= road && (!beaten || species === 'bau' || !!beaten[species] || pets.some((p) => p.species === species))),
       forms: Object.keys(SPECIES[species].forms).map((form) => ({ form, owned: has(pets, species, variant, form) })),
+      last: canEvolve(species) ? pets.find((p) => p.species === species && p.variant === variant && p.evolved) || null : undefined, // the one that has evolved
     }
   })
-  return { kinds, count: kinds.reduce((n, k) => n + k.owned + k.forms.filter((f) => f.owned).length, 0), all: kinds.reduce((n, k) => n + 1 + k.forms.length, 0) }
+  return { kinds, count: kinds.reduce((n, k) => n + k.owned + k.forms.filter((f) => f.owned).length + !!k.last, 0), all: kinds.reduce((n, k) => n + 1 + k.forms.length + (k.last !== undefined), 0) }
 }
 
 const pick = (all, weight, rand) => { let left = rand() * all.reduce((n, a) => n + weight(a), 0); return all.find((a) => (left -= weight(a)) < 0) || all.at(-1) }

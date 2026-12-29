@@ -1,6 +1,7 @@
 // The rules of a fight. No drawing, no sound: it reports what happened through `events`,
 // so the same code runs on the phone and against simulated players in the tests.
 import { angleTo, clamp, dist, random, rayBall, smooth, toRoom, turn, wrap } from './math.js'
+import { kindOf } from './evolved.js'
 import { GRADES, SPECIES, isKeeper } from './species.js'
 import { ATTACKS, WAYS } from './attacks.js'
 import { Mind, MIND } from './mind.js'
@@ -14,7 +15,8 @@ export const RULES = {
   energy: 6, energyEvery: 0.42, energyRest: 0.45, shotGap: 0.16,
   damage: { core: 8, body: 3, plate: 1 },
   plateDamage: 6,
-  poise: 100, poiseCore: 9, stagger: 2.6,
+  poise: 100, poiseCore: 9, stagger: 2.6, roar: 7, breath: 20, // breath: seconds before it can roar again. roar: seconds between its two skills that still count as one after the other
+ 
   lane: 0.33, // half width of a charge
   duck: 0.2, // how far the phone must drop
   rockReach: 0.3,
@@ -37,11 +39,11 @@ const ORDER = ['head', 'left', 'right']
 
 const READYING = new Set(['aim', 'warn', 'rise', 'notice']) // the phases in which a blow is being prepared
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, ease = 1 }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, evolved = 0, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, ease = 1 }) {
     this.ease = ease // how much more time everything is given: what counts the seconds has to know
     this.bite = bite // hearts a blow costs
     this.dry = dry // power comes back slowly
-    this.kind = SPECIES[species]
+    this.kind = kindOf({ species, evolved })
     this.species = species
     this.form = this.kind.forms[form] ? form : null // how this monster has grown
     this.fires = []
@@ -111,6 +113,7 @@ export class Fight {
       spot: { a: 2.72, r: 1.12 }, hand: 1, // where it keeps, seen from the monster: angle away from the player, and distance
       tauntWait: pet.fresh ? 0 : 3, slamWait: pet.fresh ? 0 : 3, nipWait: 2,
     }
+    this.pair = [-99, -99] // when its two skills were last used, for the roar of an evolved one
     this.tricks = new Set(pet?.tricks || [])
     this.heat = 0 // seconds during which a bite makes shots hurt more
     this.scent = 0
@@ -792,6 +795,7 @@ export class Fight {
     }
     const side = (a, r) => { const y = angleTo(f, me) + a; return { x: f.x + Math.sin(y) * r, z: f.z + Math.cos(y) * r } }
     if (p.owes && p.act === 'follow') { p.owes = false; p.slamWait = 0; this.petSlam(2) }
+    if (p.evolved && p.act === 'follow' && Math.abs(this.pair[0] - this.pair[1]) < RULES.roar && Math.min(...this.pair) >= 0 && this.time >= (p.breath || 0) && !this.result) this.roar()
     if (p.act === 'follow') {
       // Keeps behind the monster as the player sees it, on whichever side is nearer, and hurries when left behind.
       const { a, r } = p.spot
@@ -914,6 +918,24 @@ export class Fight {
   // While the monster is blind, a pet grown by the moon keeps the player's shots from running out.
   get boundless() { return this.surge > 0 || (this.pet?.form === 'moon' && this.blind > 0) }
 
+  // An evolved one roars when both its skills were used closely one after the other: whatever the monster was at breaks off,
+  // the armour that is worn thinnest bursts, and the shots are full again. What comes on top goes by its first skill (ROARS in tricks.js).
+  roar() {
+    const f = this.foe, p = this.pet, broke = this.winding && this.stopped(), how = p.skills[0], at = this.middle()
+    const worn = ORDER.filter((q) => f.plates[q] > 0).sort((a, b) => f.plates[a] - f.plates[b]).slice(0, how === 'taunt' ? 2 : 1)
+    this.pair = [-99, -99]
+    p.roars = (p.roars || 0) + 1; p.breath = this.time + RULES.breath
+    this.energy = this.energyMax
+    for (const q of worn) { f.plates[q] = 0; this.breakPlate(q, at) }
+    if (how === 'blind') this.blind = 5
+    else if (how === 'veil') this.veil = Math.max(this.veil, 2.4)
+    else if (how === 'surge') { this.surge = RULES.surge.length; this.surged = 0 }
+    this.emit('petRoar', { broke, burst: worn.length, at, how }) // last, so that its name is what is read
+    const long = RULES.stagger + (how === 'petrify' ? 2 : 0)
+    if (f.act === 'stagger') { if (how === 'petrify') f.length = Math.max(f.length, f.t + long) } // reeling already: longer
+    else if (!this.result && this.braced?.act !== f.act && !this.rushing) this.stagger(long)
+  }
+
   // Does what the monster is doing just now end at the pet that dares it?
   meetsWall() {
     const f = this.foe
@@ -940,6 +962,7 @@ export class Fight {
     const p = this.pet
     if (!p || p.act !== 'follow' || p.tauntWait > 0 || this.result) return false
     p.act = p.skills[0]; p.t = 0; p.tauntWait = p.tauntEvery = 13 * 0.75 ** this.gift('haste'); p.parried = false
+    this.pair[0] = this.time
     this.drawKnot()
     if (this.braced) this.braced.used = true // left it to the pet after all
     this.emit({ blind: 'petGlow', veil: 'petSing', petrify: 'petGaze', surge: 'petRear' }[p.act] || 'petTaunt'); return true
@@ -950,6 +973,7 @@ export class Fight {
     const p = this.pet
     if (!p || (p.act !== 'follow' && force === 1) || p.slamWait > 0 || this.result) return false
     p.bites = p.form === 'thorn' ? 3 : 1
+    if (force === 1) this.pair[1] = this.time
     p.act = p.skills[1]; p.t = 0; p.force = force; p.slamWait = p.slamEvery = 11 * 0.75 ** this.gift('haste')
     this.drawKnot()
     this.emit(p.act === 'ambush' ? 'petHide' : 'petCharge'); return true

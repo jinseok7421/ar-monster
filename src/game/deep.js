@@ -40,7 +40,7 @@ export const powerAt = (gate) => DEEP.power * DEEP.harder ** Math.max(0, gate - 
 export const rushAt = (gate) => Math.max(0.58, DEEP.rush ** Math.max(0, gate - DEEP.hard)) // warnings and pauses grow shorter
 
 // Behind the tenth gate waits the shadow of the pet the player comes with.
-export const shadowOf = (pet) => ({ species: pet.species, variant: pet.variant, form: pet.form || null, shadow: true })
+export const shadowOf = (pet) => ({ species: pet.species, variant: pet.variant, form: pet.form || null, ...(pet.evolved && { evolved: 1 }), shadow: true })
 export function drawFoe(run, pets, rand = Math.random) {
   if (run.gate === DEEP.last) return { species: 'bau', variant: 0, form: null, shadow: true }
   const last = run.beaten.findLast((b) => !b.shadow)?.species, grown = run.gate >= DEEP.grown && rand() < (run.gate >= 8 ? 0.7 : 0.4)

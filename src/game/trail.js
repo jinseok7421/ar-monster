@@ -15,6 +15,8 @@ export const STEPS = {
   runes: { name: '네 가지 룬', text: '룬을 모두 얻기', of: 4, now: (s) => owned(s).length },
   carve: { name: '새기는 손', text: '룬에 새김 넣기', of: 4, now: (s) => Object.keys(s.cut || {}).length },
   grow: { name: '함께 자라다', text: '펫을 키우기', of: 5, now: (s) => n(s, 'grown') },
+  evolve: { name: '본모습', text: '펫을 진화시키기', of: 1, now: (s) => s.pets.filter((p) => p.evolved).length },
+  herd: { name: '열 가지 본모습', text: '서로 다른 열 종류를 진화시키기', of: 10, now: (s) => new Set(s.pets.filter((p) => p.evolved).map((p) => p.species)).size },
   rest: { name: '느긋한 오후', text: '펫의 기분을 최고로 만들기', of: 5, now: (s) => n(s, 'care') },
   kinds: { name: '다섯 갈래', text: '서로 다른 다섯 종류와 계약하기', of: 5, now: (s) => new Set(s.pets.map((p) => p.species)).size },
   half: { name: '반 권의 책', text: '몬스터 모으기', of: 24, now: (s) => book(s).count },
