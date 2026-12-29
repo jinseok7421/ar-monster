@@ -53,6 +53,18 @@ export const WORDS = {
   jagae: ['진주자개', '방마다 담아 둔 바다가 진주가 됐어요.'],
   haebi: ['노을해비', '날개를 펴면 하루에 노을이 두 번 져요.'],
   ara: ['큰아라', '섬에 사는 이들이 드디어 알았어요. 내리지 않기로 했대요.'],
+  saessak: ['꽃새싹', '머리에 봄이 통째로 피었어요. 졸릴 때는 꽃잎부터 오므려요.'],
+  bulssi: ['큰잉걸', '깃 끝에 켜 둔 불은 추운 사람을 만나면 저절로 밝아져요.'],
+  mongsil: ['뭉실', '털 속에 별이 숨어들었어요. 안고 자면 좋은 꿈을 꿔요.'],
+  danpung: ['온단풍', '날개를 펴면 그 자리만 가을이에요. 낙엽은 꼭 스스로 주워요.'],
+  isul: ['큰이슬', '갈기에서 떨어진 물방울마다 작은 연못이 생겨요.'],
+  doran: ['도란바위', '어깨에 새가 둥지를 틀어서 요즘은 살금살금 걸어요.'],
+  kkaebi: ['큰깨비', '씨름을 져 주는 법을 배웠어요. 그래도 웃음은 못 참아요.'],
+  dalto: ['달토끼', '이제 달까지 한걸음이에요. 돌아올 때는 늘 떡을 가져와요.'],
+  cheongsa: ['청사등', '길을 잃은 이가 있으면 배의 등불이 먼저 알아채요.'],
+  haechi: ['큰해치', '거짓말을 들으면 방울이 울려요. 내 거짓말은 못 들은 척해요.'],
+  pureumi: ['푸른미르', '이제는 정말 하늘을 날 수 있어요. 그런데 걷는 게 더 좋대요.'],
+  aginuri: ['온누리', '여의주를 잃어버리지 않게 됐어요. 가끔 나에게 맡기기도 해요.'],
 }
 
 const WEAK = { bau: 'back', gru: 'chest', neoul: 'belly', maru: 'chest' }
@@ -61,7 +73,7 @@ function make(id, b) {
   const { wears, eyes, pick, face, ...rest } = base
   return {
     ...rest, name, story, evolved: true, tall: b.tall, wide: b.wide, mid: b.mid, throat: Math.max(0.5, (base.throat || 1) * 0.86),
-    ...(b.floats ? { raised: b.raised, stiff: b.stiff } : { leg: b.leg }), whole: b.whole ? +b.whole : base.whole,
+    ...(b.floats ? { raised: b.raised, stiff: b.stiff, ...(b.foot !== undefined && { foot: b.foot, hops: b.hops }) } : { leg: b.leg }), whole: b.whole ? +b.whole : base.whole,
     forms: Object.fromEntries(Object.entries(base.forms).map(([f, { name: called, text, wild }]) => [f, { name: called, text, wild, ...look(f, b, k) }])),
     model: new URL(`../../assets/evolved/${id}.glb`, import.meta.url).href,
     ...(face && { face: new URL(`../../assets/faces/${id}-evolved.webp`, import.meta.url).href }), // drawn beforehand where there is only one colouring
