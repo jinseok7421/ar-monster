@@ -268,6 +268,7 @@ export class Beast {
     this.coreFlash = 0
     this.time = 0
     this.coreSize = 1
+    this.tame = kind.small && !wild && !shadow ? 0.36 : 1 // on a gentle friend nobody has to aim at it, and a big flower would hide its mouth
     this.extras = []
     if (kind.wears) this.dress(kind.wears, true, false)
     if (form) this.grow(form, true, wild)
@@ -498,7 +499,7 @@ export class Beast {
       for (const eye of this.eyes) { eye.material.opacity = Math.min(1, this.glare) * (1 - this.stony.value * 0.8) * seen; eye.scale.setScalar(0.05 + this.glare * 0.075) }
     }
     this.halo.material.opacity = (state.calm ? 0.12 : 0.3) + beat * (open ? 0.45 : 0.12) + this.coreFlash * 0.4 + flare * 0.5
-    this.core.scale.setScalar(this.bare * this.coreSize * (1 + this.coreFlash * 0.35 + flare * flare * 0.9))
+    this.core.scale.setScalar(this.tame * this.bare * this.coreSize * (1 + this.coreFlash * 0.35 + flare * flare * 0.9))
     for (const { material, flash } of this.skins) {
       flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
       if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)

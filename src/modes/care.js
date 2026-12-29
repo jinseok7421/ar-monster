@@ -22,7 +22,7 @@ export class CareMode {
     this.time = 0
     this.steps = 0
     beast.root.visible = true
-    setThroat(beast.kind.throat)
+    setThroat(beast.kind)
     this.back = beast.kind.shape.find((s) => s.joint === 'spine')
     this.reach = beast.kind.floats ? 1.15 : 1 // broader than long
     game.stage.world.add(beast.root)
@@ -82,7 +82,7 @@ export class CareMode {
         now.root.scale.setScalar(old.root.scale.x * 0.92); now.sizeAim = bodySize(this.pet); now.flash = 1.6
         old.dispose()
         this.back = now.kind.shape.find((s) => s.joint === 'spine')
-        setThroat(now.kind.throat)
+        setThroat(now.kind)
         hud.white(this.game.set?.calm ? 0.25 : 0.7)
         effects.ring(at, tone, 2.4); effects.burst(at, { count: 90, colour: tone, speed: 2.4, size: 0.07, life: 1.2, fall: -0.1 }); effects.dust(at, 20)
         play('burst', at); play('bond'); play('roar', at)

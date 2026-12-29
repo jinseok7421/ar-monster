@@ -92,7 +92,19 @@ function hiss(to, { type = 'lowpass', from, end = from, q = 1, length, volume, r
 
 // A throat: a rough low voice through two narrow bands, like the resonances of a mouth.
 let throat = 1 // smaller creatures sound higher
-export const setThroat = (k) => { throat = k || 1 }
+let soft = false // the gentle ones do not growl
+export const setThroat = (kind) => { throat = kind?.throat || 1; soft = !!kind?.small }
+
+// A small clear voice, half a hum and half a whistle. notes: [from, to, length, wait]
+function coo(to, notes, volume, breath = 0.12) {
+  const k = 0.75 + throat * 0.25 // big or small, it stays where the speaker of a phone can sing
+  for (const [from, end, length, wait = 0] of notes) {
+    tone(to, { type: 'triangle', from: from * k, end: end * k, length, volume, rise: 0.04, wait, wobble: 7, rate: 6.5 })
+    tone(to, { from: from * k * 2, end: end * k * 2.02, length: length * 0.8, volume: volume * 0.3, rise: 0.05, wait })
+    tone(to, { type: 'sawtooth', from: from * k * 0.5, end: end * k * 0.5, length: length * 0.9, volume: volume * 0.14, rise: 0.05, wait })
+    if (breath) hiss(to, { type: 'bandpass', from: from * k * 2.4, end: end * k * 2.4, q: 2, length: length * 0.7, volume: volume * breath, rise: 0.03, wait })
+  }
+}
 
 function voice(to, { pitch, end = pitch, length, volume, rough = 26, mouth = [420, 950], open = 1, rise = 0.05, wait = 0 }) {
   const t = ctx.currentTime + wait, mix = ctx.createGain()
@@ -183,13 +195,27 @@ const recipes = {
   tap: (o) => tone(o, { from: 520, end: 700, length: 0.06, volume: 0.12 }),
 }
 
+const gentle = {
+  growl: (o) => coo(o, [[400, 320, 0.34], [360, 300, 0.42, 0.36]], 0.32),
+  snarl: (o) => coo(o, [[430, 640, 0.2], [540, 800, 0.28, 0.19]], 0.42),
+  roar: (o) => coo(o, [[460, 940, 0.34], [940, 600, 0.8, 0.31]], 0.6, 0.25),
+  pain: (o) => coo(o, [[980, 500, 0.3]], 0.6),
+  whimper: (o) => coo(o, [[640, 440, 0.4], [560, 360, 0.55, 0.5]], 0.2),
+  purr: (o) => coo(o, [[300, 340, 0.55], [330, 300, 0.75, 0.5]], 0.14, 0.3),
+  chirp: (o) => coo(o, [[700, 1080, 0.14], [900, 1380, 0.17, 0.17]], 0.34),
+  throw: (o) => { coo(o, [[520, 800, 0.2]], 0.55); hiss(o, { type: 'bandpass', from: 500, end: 1400, length: 0.35, volume: 0.35 }) },
+  charge: (o) => { for (let i = 0; i < 6; i++) hiss(o, { from: 420, end: 120, length: 0.08, volume: 0.9, wait: i * 0.07 }); coo(o, [[500, 740, 0.45]], 0.42) },
+}
+export const gentleNames = Object.keys(gentle)
+
 const lastAt = {}
-export function play(name, at) {
+export function play(name, at, by) { // by: whose voice, if not that of the one set before
+  if (by) { const was = [throat, soft]; setThroat(by); play(name, at); [throat, soft] = was; return }
   if (!ctx || ctx.state !== 'running' || !recipes[name]) return
   const t = ctx.currentTime
   if (t - (lastAt[name] ?? -1) < 0.03) return
   lastAt[name] = t
-  recipes[name](place(at))
+  ;(soft && gentle[name] || recipes[name])(place(at))
 }
 export const soundNames = Object.keys(recipes)
 export const soundState = () => (ctx ? ctx.state : 'none')
