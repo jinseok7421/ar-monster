@@ -40,25 +40,25 @@ const WEAK = { back: '뒤쪽 약점', chest: '가슴 약점', brow: '이마 약�
 // id, name, grade, colour of its light, of its stone, first and second skill, attacks (the one it likes first), what it knows as a pet, where it is weak, and its story.
 const ROWS = [
   ['solbi', '솔비', 1, 0xffb347, 0x6a4a30, 'taunt', 'slam', ['sweep', 'charge', 'hush'], 'guard', 'back', '가을마다 비늘을 떨어뜨려요. 떨어진 자리마다 소나무가 자란대요.'],
-  ['moru', '모루', 1, 0xff7a2e, 0x3c3a3c, 'taunt', 'stomp', ['charge', 'still', 'rocks'], 'spark', 'brow', '대장장이의 모루가 백 년을 맞고 살아났다고 해요.'],
+  ['moru', '모루', 1, 0xff7a2e, 0x7a5a40, 'taunt', 'stomp', ['charge', 'still', 'rocks'], 'spark', 'chest', '대장간 옆에서 낮잠을 자다가 모루 소리에 정이 들었어요. 코끝이 늘 따뜻해요.'],
   ['neoreok', '너럭', 1, 0x9be05a, 0x55604a, 'veil', 'stomp', ['still', 'swell', 'rocks'], 'guard', 'brow', '등에 앉은 이끼가 이 산에서 가장 나이가 많아요.'],
   ['garam', '가람', 1, 0x5ad0ff, 0x4c5c66, 'veil', 'ambush', ['swell', 'wave', 'sweep'], 'rhythm', 'chest', '강이 마르는 해에는 돌아누워 물길을 바꿔 놓아요.'],
   ['irang', '이랑', 1, 0xe8c04a, 0x6e5a3c, 'taunt', 'ambush', ['wave', 'charge', 'rocks'], 'opening', 'back', '지나간 자리마다 밭이 갈려 있어서 농부들이 반겨요.'],
   ['dume', '두메', 1, 0x9fd8ff, 0x6c7278, 'surge', 'slam', ['charge', 'storm', 'rocks'], 'chase', 'brow', '구름보다 높은 바위에서 천둥을 먼저 듣고 내려와요.'],
-  ['neupi', '늪이', 1, 0x86f07a, 0x4a5638, 'blind', 'stomp', ['wave', 'flash', 'still'], 'scent', 'chest', '등에서 자란 버섯이 밤길을 밝혀 줘요. 먹으면 안 돼요.'],
-  ['dodam', '도담', 1, 0xff9ad8, 0x6e5a66, 'petrify', 'slam', ['rocks', 'charge', 'still'], 'opening', 'back', '잠든 동안 등의 수정이 조금씩 자라요. 그래서 아주 오래 자요.'],
-  ['moraemi', '모래미', 1, 0xffd36a, 0x8a7350, 'veil', 'slam', ['sweep', 'swell', 'charge'], 'tear', 'back', '모래 속에서 하루를 기다렸다가 해가 지면 나와요.'],
-  ['ari', '아리', 1, 0x7fe8d0, 0x55606a, 'blind', 'slam', ['creep', 'flash', 'charge'], 'scent', 'chest', '귀 끝의 수정으로 눈 오는 소리까지 들어요.'],
+  ['neupi', '늪이', 1, 0x86f07a, 0x86684a, 'blind', 'stomp', ['wave', 'flash', 'charge'], 'scent', 'chest', '머리에 쓴 버섯이 밤길을 밝혀 줘요. 비가 오면 옆자리를 내줘요.'],
+  ['dodam', '도담', 1, 0xff9ad8, 0x9a786a, 'petrify', 'slam', ['rocks', 'charge', 'still'], 'opening', 'chest', '잠든 동안 가슴의 수정이 조금씩 자라요. 그래서 아주 오래 자요.'],
+  ['moraemi', '모래미', 1, 0xffd36a, 0x8a7350, 'veil', 'slam', ['swell', 'charge', 'dive'], 'tear', 'chest', '모래 속에서 하루를 기다렸다가 해가 지면 나와요.'],
+  ['ari', '아리', 1, 0x7fe8d0, 0x949ea8, 'blind', 'slam', ['creep', 'flash', 'charge'], 'scent', 'chest', '귀 끝의 긴 털로 눈 오는 소리까지 들어요.'],
   ['bulti', '불티', 2, 0xff5a24, 0x3a302e, 'taunt', 'bolt', ['charge', 'trace', 'sweep'], 'heat', 'back', '꺼진 모닥불을 뒤져 마지막 불티를 삼키고 다녀요.'],
   ['galgi', '갈기', 2, 0xf0e08a, 0x6a4a34, 'surge', 'ambush', ['storm', 'charge', 'wave'], 'rhythm', 'chest', '바람보다 먼저 도착해서 바람을 기다려 준대요.'],
   ['soebi', '쇠비', 2, 0xff8a4a, 0x5c4a40, 'taunt', 'slam', ['charge', 'rocks', 'still'], 'guard', 'back', '비를 맞을수록 갑옷이 붉어지고 단단해져요.'],
   ['yeoul', '여울', 2, 0xff7fc0, 0x6a5a72, 'veil', 'bolt', ['swell', 'trace', 'hush'], 'tear', 'chest', '다친 곳이 하룻밤이면 새로 자라요. 나눠 주기도 해요.'],
   ['gudeul', '구들', 2, 0xff6a2a, 0x7a4a36, 'petrify', 'ambush', ['still', 'wave', 'rocks'], 'heat', 'chest', '겨울 산에서 길을 잃으면 이 곁에서 자면 돼요.'],
   ['dalmu', '달무', 2, 0xc9d4ff, 0x7c8290, 'blind', 'bolt', ['flash', 'trace', 'hush'], 'chase', 'chest', '달무리가 진 밤에만 뛰어요. 발자국이 남지 않아요.'],
-  ['byeoru', '벼루', 2, 0x8a7dff, 0x2e2c38, 'petrify', 'bolt', ['charge', 'trace', 'still'], 'rhythm', 'brow', '나쁜 꿈을 갈아 먹으로 만들어요. 그 먹은 지워지지 않아요.'],
-  ['godeu', '고드', 3, 0x9ff2ff, 0x7c98a8, 'surge', 'stomp', ['still', 'charge', 'storm'], 'opening', 'brow', '가시 하나가 녹는 데 여름이 열 번 걸려요.'],
+  ['byeoru', '벼루', 2, 0x8a7dff, 0x2e2c38, 'petrify', 'bolt', ['charge', 'trace', 'still', 'rocks'], 'rhythm', 'brow', '나쁜 꿈을 갈아 먹으로 만들어요. 그 먹은 지워지지 않아요.'],
+  ['godeu', '고드', 3, 0x9ff2ff, 0x7c98a8, 'surge', 'stomp', ['charge', 'still', 'wave'], 'opening', 'brow', '가시 하나가 녹는 데 여름이 열 번 걸려요.'],
   ['geomeun', '거믄', 3, 0xb06bff, 0x24202c, 'surge', 'slam', ['charge', 'storm', 'sweep'], 'spark', 'brow', '화산이 식은 자리에서 걸어 나왔어요. 등은 아직 뜨거워요.'],
-  ['beodeul', '버들', 3, 0xb8f07a, 0x6a6a50, 'veil', 'stomp', ['sweep', 'swell', 'still'], 'guard', 'chest', '봄이 어디쯤 왔는지 목을 들어 알려 줘요.'],
+  ['beodeul', '버들', 3, 0xb8f07a, 0x6a6a50, 'veil', 'stomp', ['sweep', 'swell', 'wave'], 'guard', 'chest', '봄이 어디쯤 왔는지 목을 들어 알려 줘요.'],
   ['bangul', '방울', 3, 0xffcf5a, 0x4a6a5e, 'petrify', 'stomp', ['wave', 'charge', 'still'], 'chase', 'brow', '걸을 때마다 몸에서 종소리가 나요. 멀리서도 길을 찾아와요.'],
   ['igeul', '이글', 3, 0xff4a1c, 0x2e2624, 'surge', 'bolt', ['storm', 'trace', 'sweep'], 'heat', 'back', '숨을 참으면 용암이 굳고, 화가 나면 다시 흘러요.'],
   ['janbyeol', '잔별', 4, 0x9cc4ff, 0x20243a, 'blind', 'ambush', ['creep', 'flash', 'wave'], 'scent', 'brow', '하늘에서 별이 하나 사라지면 털에 하나가 더 켜져요.'],
@@ -68,7 +68,7 @@ const ROWS = [
   ['bureum', '부름', 1, 0xffc75a, 0x5c4a38, 'blind', 'lift', ['dive', 'flash', 'hush'], 'scent', 'belly', '이름을 세 번 부르면 대답해요. 네 번은 부르지 마세요.'],
   ['narae', '나래', 1, 0x9be87a, 0x5a6248, 'veil', 'lift', ['swell', 'dive', 'flash'], 'opening', 'back', '날개의 눈은 자는 동안에도 깨어 있어요.'],
   ['gao', '가온', 1, 0xffd890, 0x8a7a5e, 'veil', 'bolt', ['blade', 'swell', 'trace'], 'rhythm', 'brow', '사막이 바다였던 때의 햇빛이 등딱지 속에 남아 있어요.'],
-  ['eoseu', '어스름', 1, 0xb58cff, 0x40364e, 'blind', 'ambush', ['hush', 'flash', 'wave'], 'chase', 'belly', '해가 진 뒤 처음 나는 소리가 이 날갯짓이에요.'],
+  ['eoseu', '어스름', 1, 0xb58cff, 0x6a5a80, 'blind', 'ambush', ['hush', 'flash', 'wave'], 'chase', 'chest', '해가 진 뒤 처음 나는 소리가 이 날갯짓이에요.'],
   ['bineul', '비늘', 1, 0xff8f5a, 0x7a4e3a, 'taunt', 'lift', ['dive', 'blade', 'rocks'], 'guard', 'belly', '비늘 한 닢이면 배를 살 수 있대요. 그래도 안 줘요.'],
   ['maeji', '매지', 2, 0x7fb4ff, 0x4e5a68, 'surge', 'lift', ['blade', 'storm', 'dive'], 'chase', 'belly', '비구름의 앞머리에서 날아요. 이 새가 보이면 빨래를 걷으세요.'],
   ['hanui', '하늬', 2, 0xa8f0ff, 0x8c98a0, 'petrify', 'lift', ['blade', 'still', 'dive'], 'rhythm', 'belly', '서쪽 바람은 모두 이 날개에서 시작해요.'],
@@ -91,7 +91,7 @@ const ROWS = [
   ['danpung', '단풍', 1, 0xff8a4a, 0x6e5240, 'blind', 'lift', ['dive', 'flash', 'hush'], 'chase', 'chest', '가장 예쁘게 물든 잎만 모자로 써요. 겨울에는 도토리를 나눠 줘요.'],
   ['haechi', '해치', 3, 0x60d8d0, 0x4a7672, 'petrify', 'slam', ['charge', 'still', 'dive'], 'guard', 'chest', '옳고 그른 것을 가려 준다는 해태의 막내예요. 아직은 간식 앞에서 자주 헷갈려요.'],
   ['pureumi', '푸르미', 4, 0x7af0c0, 0x5a8a72, 'surge', 'lift', ['dive', 'storm', 'swell', 'rocks'], 'spark', 'chest', '바다 밑 궁궐에서 가출한 아기 용이에요. 날개는 멋으로 달고 다녀요.'],
-  ['isul', '이슬', 1, 0x7fdcff, 0x5a7c80, 'veil', 'lift', ['swell', 'charge', 'dive'], 'rhythm', 'chest', '연잎 위에서 하룻밤을 자면 다음 날 아침 한 뼘 더 투명해져요.'],
+  ['isul', '이슬', 1, 0x7fdcff, 0x5a7c80, 'veil', 'lift', ['charge', 'swell', 'wave', 'dive'], 'rhythm', 'chest', '연잎 위에서 하룻밤을 자면 다음 날 아침 한 뼘 더 투명해져요.'],
   ['cheongsa', '청사', 2, 0xffd05a, 0x6a4a50, 'blind', 'bolt', ['flash', 'charge', 'dive'], 'scent', 'chest', '혼례길을 밝히던 등불을 따라다니던 반딧불이에요. 길눈이 아주 밝아요.'],
   ['byeolttong', '별똥', 2, 0xffc24a, 0x2e3a5a, 'petrify', 'lift', ['dive', 'still', 'storm'], 'spark', 'brow', '소원을 듣느라 떨어지는 것을 깜빡 잊었대요.'],
   ['doran', '도란', 2, 0xffc27a, 0x70706a, 'taunt', 'stomp', ['rocks', 'still', 'wave'], 'guard', 'chest', '지나가던 사람들이 올려 둔 돌 하나하나의 소원을 다 외우고 있어요.'],
@@ -161,5 +161,5 @@ const KING_ROWS = [
 ]
 export const KEPT = Object.fromEntries(KING_ROWS.filter(([id]) => BODIES[id]).map((row) => [row[0], { ...make(row, BODIES[row[0]]), king: true, face: undefined, lean: 0.16, arms: row[0] === 'dongnyeok' ? 0.1 : 0.4 }]))
 // One of these may come along from the very first fight.
-export const STARTERS = ['saessak', 'bulssi', 'mongsil'].filter((id) => FIFTY[id])
+export const STARTERS = ['saessak', 'danpung', 'mongsil'].filter((id) => FIFTY[id])
 export const NEEDS = { ...Object.fromEntries(Object.values(FIRST).map((f) => [f.form, f.needs])), ...Object.fromEntries(Object.values(SECOND).map((f) => [f.form, f.needs])) }
