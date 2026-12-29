@@ -73,8 +73,8 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   const [w, h] = SIZES[view]
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(view === 'face' ? 10.5 : 22, w / h, 0.1, 20), made = []
   scene.environment = environment
-  scene.environmentIntensity = 0.22
-  const key = new THREE.DirectionalLight(0xffe9cf, 2.5), rim = new THREE.DirectionalLight(0xbfd2ff, 6)
+  scene.environmentIntensity = 0.42
+  const key = new THREE.DirectionalLight(0xffe9cf, 3.1), rim = new THREE.DirectionalLight(0xbfd2ff, 6)
   key.position.set(1.6, 2, 2.6); rim.position.set(-1.5, 2.2, -2.6)
   scene.add(key, rim)
   camera.position.set(0, 0.62, 3.1)
