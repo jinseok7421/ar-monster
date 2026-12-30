@@ -83,7 +83,6 @@ function make(id, b) {
   }
 }
 export const EVOLVED = Object.fromEntries(Object.keys(WORDS).filter((id) => EVOLVED_BODIES[id]).map((id) => [id, make(id, EVOLVED_BODIES[id])]))
-Object.assign(EVOLVED.neoul, { small: false, lean: 1 }) // the grown turtle rears right up, so that its belly shows from the front
 
 export const canEvolve = (species) => Object.hasOwn(EVOLVED, species)
 // The kind as it stands there now, and the name its body is kept under. one: a pet, or a monster.
