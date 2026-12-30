@@ -13,7 +13,7 @@ import { Stage } from './view/stage.js'
 import { Effects } from './view/effects.js'
 import { Hud } from './view/hud.js'
 import { Beast, dropModel, loadModel, loadSurfaces } from './view/beast.js'
-import { listen, play, score, setVolume, soundState, unlockSound, wakeSound } from './view/sound.js'
+import { listen, play, score, setThroat, setVolume, soundState, unlockSound, wakeSound } from './view/sound.js'
 import { FightMode } from './modes/fight.js'
 import { BondMode } from './modes/bond.js'
 import { CareMode } from './modes/care.js'
@@ -172,8 +172,8 @@ const game = {
   portrait(job, alt) {
     const one = job.pet || job.foe, face = job.view === 'face' && faceOf(one)
     if (face) return { alt, dark: !job.pet, into: (show) => show(face) } // drawn beforehand: nobody loads fifty bodies for a book
-    return { alt, into: (show, gone) => {
-      this.wanted.push({ ...job, show, gone })
+    return { alt, into: (show, gone, alive) => {
+      this.wanted.push({ ...job, show, gone, ...(job.view === 'wide' && { alive, touched: (kind) => { wakeSound(); setThroat(kind); play('chirp') } }) })
       clearTimeout(this.painting)
       this.painting = setTimeout(async () => {
         await this.loading

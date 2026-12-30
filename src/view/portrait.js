@@ -18,6 +18,7 @@ function pose(scene, models, one, { x, z, yaw, act }, eye, wild) {
   const state = { x, z, y: beast.kind.floats || beast.kind.upright ? 0.62 - beast.kind.mid : 0, yaw, speed: 0, act, phase: '', t: 1.5, length: 9, calm: !wild }
   for (let i = 0; i < 45; i++) beast.update(1 / 30, state, eye)
   beast.shade.visible = false
+  beast.stands = { state, eye, wild }
   return beast
 }
 
@@ -104,7 +105,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
     camera.fov *= Math.min(1.6, Math.max(1.05, skull.r / 0.095)); camera.updateProjectionMatrix()
     camera.lookAt(new THREE.Vector3(at.x, at.y, at.z).lerp(mouth, 0.4))
   } else if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
-  else { camera.lookAt(pet && foe ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h) }
+  else { camera.lookAt(pet && foe ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h, made[0].kind.small ? 1.08 : 1) } // room to hop
   beasts.push(...made)
   const gl = renderer.getContext(), known = renderer.info.programs.length
   renderer.compile(scene, camera)
@@ -113,12 +114,48 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   if (busy()) return null
   renderer.setSize(w, h, false)
   renderer.render(scene, camera)
+  if (view === 'wide') lives.set(keyOf({ view, pet, foe }), { scene, camera, made, w, h })
   await finished(gl, busy)
   if (busy() || gl.isContextLost()) return null // the phone took the memory back: better no picture than an empty one for good
   return new Promise((ok) => (view === 'wide' ? soften(renderer.domElement, w, h) : renderer.domElement).toBlob((b) => ok(b && URL.createObjectURL(b))))
 }
 
-let painter = null, turn = Promise.resolve()
+let painter = null, turn = Promise.resolve(), drawing = false
+const lives = new Map() // the scenes of the wide pictures, as long as the painter is there
+
+// ---- the picture comes alive ---------------------------------------------------
+// It breathes, blinks and now and then does something; touched, it is glad. `put` is given the canvas and answers whether it is still
+// wanted. Where a frame takes too long the still picture stays: nobody should wait for a page because of this.
+const WHIMS = [['happy', 1.4], ['sing', 1.8], ['stroked', 1.6]]
+function live(life, job, busy) {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return
+  const owner = painter, { scene, camera, made, w, h } = life, canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = canvas.getContext('2d')
+  const each = made.map((beast) => ({ beast, ...beast.stands, left: 0, wait: 1.2 + Math.random() * 2 }))
+  let last = 0, frames = 0, took = 0, shown = false, turnOf = 0
+  const act = (one, name, length) => { Object.assign(one.state, { act: name, t: 0, length }); one.left = length }
+  const own = each.find((o) => !o.wild)
+  if (own) canvas.onclick = () => { const [name, length] = WHIMS[[0, 2, 1][turnOf++ % 3]]; act(own, name, length); own.wait = 3; job.touched?.(own.beast.kind) }
+  const tick = (now) => {
+    if (painter !== owner || busy() || job.gone?.()) return canvas.remove()
+    requestAnimationFrame(tick)
+    if (drawing || now - last < 30) return // others are being painted, or thirty pictures a second are enough
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.03)
+    if (last && !shown) took = Math.max(took * 0.7, now - last)
+    last = now
+    for (const one of each) {
+      one.state.t += dt
+      if (one.left > 0) { if ((one.left -= dt) <= 0) { act(one, 'stand', 9); one.left = 0 } }
+      else if ((one.wait -= dt) <= 0) { one.wait = 3 + Math.random() * 4; if (one.wild) act(one, 'taunt', 1); else act(one, ...WHIMS[Math.floor(Math.random() * WHIMS.length)]) }
+      one.beast.update(dt, one.state, one.eye)
+    }
+    const { renderer } = owner
+    if (renderer.domElement.width !== w || renderer.domElement.height !== h) renderer.setSize(w, h, false)
+    renderer.render(scene, camera)
+    g.clearRect(0, 0, w, h); g.drawImage(renderer.domElement, 0, 0)
+    if (++frames === 8 && !shown) { if (took > 70 && !globalThis.patient) { painter === owner && (last = Infinity); job.gone = () => true; return } shown = true; job.alive(canvas) }
+  }
+  requestAnimationFrame(tick)
+}
 
 function open() {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
@@ -133,6 +170,7 @@ export function putAway() {
   if (!painter) return turn
   const { renderer, environment, beasts } = painter
   painter = null
+  lives.clear()
   return turn = turn.then(() => { // the picture on the easel is given up first
     for (const beast of beasts) beast.dispose()
     environment.dispose()
@@ -143,18 +181,21 @@ export function putAway() {
 
 // jobs: [{view, pet, foe, show(url)}]. Draws what is not known yet, one after another, letting the page breathe.
 export function paint(models, jobs, busy) {
-  const missing = jobs.filter((job) => { const url = urls.get(keyOf(job)); if (url) job.show(url); return !url })
+  const missing = jobs.filter((job) => { const url = urls.get(keyOf(job)); if (url) job.show(url); return !url || (job.alive && painter && lives.has(keyOf(job))) })
   turn = turn.then(async () => {
     try {
       for (const job of missing) {
         if (busy()) return
         if (job.gone?.()) continue // the page it was for has been left
-        if (painter?.renderer.getContext().isContextLost()) { for (const b of painter.beasts) b.dispose(); painter = null }
+        if (painter?.renderer.getContext().isContextLost()) { for (const b of painter.beasts) b.dispose(); painter = null; lives.clear() }
+        drawing = true
         const url = urls.get(keyOf(job)) || await draw(painter ||= open(), models, job, busy)
         if (url) { urls.set(keyOf(job), url); job.show(url) }
+        drawing = false
+        if (url && job.alive && !job.gone?.() && lives.has(keyOf(job))) live(lives.get(keyOf(job)), job, busy)
         await new Promise((ok) => setTimeout(ok))
       }
-    } catch (err) { if (!busy()) console.warn('portrait', err) } // the page does without
+    } catch (err) { drawing = false; if (!busy()) console.warn('portrait', err) } // the page does without
   })
   return turn
 }
