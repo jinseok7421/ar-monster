@@ -9,7 +9,8 @@ const REST = {
 }
 
 export class Swim {
-  constructor(rig, { mid = 1.2, raised = 0, stiff = 1, foot, hops = false, arms = 1 } = {}) {
+  constructor(rig, { mid = 1.2, raised = 0, stiff = 1, foot, hops = false, arms = 1, small = false } = {}) {
+    this.small = small // a big head on a small body: it falls back, not onto the weak spot of the breast
     this.rig = rig
     this.arms = arms // below 1: arms that hold something, and move with dignity
     this.stiff = stiff // below 1: there are no wings, only something at the sides that hardly moves
@@ -48,7 +49,7 @@ export class Swim {
       case 'swell:warn': { const high = d.rings?.[0].high; p.up = (high ? 0.95 : -0.75) * smooth(k * 1.6); p.lift = (high ? 0.1 : -0.12) * smooth(k * 1.6); p.beat = 0.05; p.headX = high ? -0.4 : 0.35; p.shiver = k; break }
       case 'swell:run': { const next = d.rings?.find((r) => !r.sent); p.up = next ? (next.high ? 0.9 : -0.7) : 0; p.beat = next ? 0.05 : 0.4; quick = 12; break }
       case 'blade:open': case 'swell:open': case 'dive:open': p.beat = 0.3; p.rate = 4; p.headY = Math.sin(time * 3) * 0.4; p.headX = -0.2; p.up = 0.15; p.jaw = 0.25; break
-      case 'stagger': p.limp = 1; p.beat = 0.12; p.rate = 11; p.headX = 0.3; p.headY = Math.sin(time * 5) * 0.4; p.headZ = Math.cos(time * 5) * 0.3; p.roll = Math.sin(time * 3.1) * 0.16; p.jaw = 0.3; break
+      case 'stagger': p.limp = 1; p.beat = 0.12; p.rate = 11; p.headX = this.small ? -0.3 : 0.3; p.headY = Math.sin(time * 5) * 0.4; p.headZ = Math.cos(time * 5) * 0.3; p.roll = Math.sin(time * 3.1) * 0.16; p.jaw = 0.3; break
       case 'hop': p.pitch = -0.3 * Math.cos(k * Math.PI); p.lift = Math.sin(k * Math.PI) * 0.18; p.beat = 0.7; p.rate = 10; quick = 18; break
       case 'down': p.lift = floor; p.limp = 1; p.beat = 0.05; p.rate = 1.5; p.headX = 0.3; p.headY *= 0.4; p.roll = 0.1; quick = 3.2; break
       case 'sit': p.lift = -0.3 * this.mid; p.beat = 0.16; p.rate = 1.7; p.back = 0.35; p.headX = 0.1; quick = 4; break
