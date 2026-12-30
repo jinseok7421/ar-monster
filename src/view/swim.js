@@ -10,8 +10,12 @@ const REST = {
 
 const LOOKS = new Set(['stand', 'sit', 'down', 'stroked', 'happy', undefined])
 
+// Heads that were made looking to one side: how far (in radians) they have to turn to look straight ahead.
+export const AIM = { 'hanui+': 0.68, aginuri: 0.13, sangun: 0.12, 'sangun+': 0.08, igeul: 0.12, 'igeul+': 0.24, janbyeol: -0.25, gru: -0.25, moru: -0.2, moraemi: 0.2, irang: -0.1, isul: 0.1, chorong: 0.1 }
+
 export class Swim {
-  constructor(rig, { mid = 1.2, raised = 0, stiff = 1, foot, hops = false, arms = 1, small = false } = {}) {
+  constructor(rig, { mid = 1.2, raised = 0, stiff = 1, foot, hops = false, arms = 1, small = false, aim = 0 } = {}) {
+    this.aim = aim // a head that was made looking to one side is turned back by this much
     this.small = small // a big head on a small body: it falls back, not onto the weak spot of the breast
     this.rig = rig
     this.arms = arms // below 1: arms that hold something, and move with dignity
@@ -102,8 +106,8 @@ export class Swim {
     const shiver = Math.sin(time * 70) * 0.005 * n.shiver
     rig.move('hips', shiver, n.lift + bob - (this.hops ? 0 : beat * n.beat * 0.05), n.slide - this.flinch * 0.04)
     rig.turn('hips', n.pitch - (s.tip || 0) + Math.sin(time * 0.9) * 0.02 - this.flinch * 0.08, n.twist, n.roll + Math.sin(time * 0.7) * 0.03)
-    rig.turn('neck', n.headX * 0.45 - n.pitch * 0.4 + (s.tip || 0) * 0.35, n.headY * 0.4, n.headZ * 0.3)
-    rig.turn('head', n.headX * 0.55 - n.pitch * 0.3 + (s.tip || 0) * 0.35, n.headY * 0.55, n.headZ * 0.7)
+    rig.turn('neck', n.headX * 0.45 - n.pitch * 0.4 + (s.tip || 0) * 0.35, n.headY * 0.4 + this.aim * 0.4, n.headZ * 0.3)
+    rig.turn('head', n.headX * 0.55 - n.pitch * 0.3 + (s.tip || 0) * 0.35, n.headY * 0.55 + this.aim * 0.6, n.headZ * 0.7)
     rig.turn('jaw', n.jaw * 0.6)
     const wag = Math.sin(time * 1.6) * 0.14
     rig.turn('tail1', -n.tailX * 0.4, n.tailY * 0.5 + wag); rig.turn('tail2', -n.tailX * 0.3, n.tailY * 0.5 + wag * 1.4); rig.turn('tail3', 0, wag * 1.8)

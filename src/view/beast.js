@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { Motion } from './motion.js'
-import { Swim } from './swim.js'
+import { AIM, Swim } from './swim.js'
 import { Bounce } from './bounce.js'
 import { EYE_CODE, Gaze, LID_CODE, LID_VARS } from './gaze.js'
 import { JOINTS, Rig } from './rig.js'
@@ -252,7 +252,7 @@ export class Beast {
     const toRoot = this.root.matrixWorld.clone().invert()
     this.standing = new Map([this.body, ...Object.values(byName)].map((o) => [o, toRoot.clone().multiply(o.matrixWorld).invert()]))
     this.rig = new Rig(this.body, (n) => byName[n])
-    this.motion = kind.floats || kind.upright ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff, foot: kind.foot, hops: kind.hops, arms: kind.arms, small: kind.small }) : new Motion(this.rig, { leg: kind.leg })
+    this.motion = kind.floats || kind.upright ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff, foot: kind.foot, hops: kind.hops, arms: kind.arms, small: kind.small, aim: AIM[species + (evolved ? '+' : '')] }) : new Motion(this.rig, { leg: kind.leg })
     this.soft = this.motion instanceof Swim ? new Bounce(this.body, { hops: kind.hops, arms: kind.arms, mid: kind.mid }) : null
     this.joints = byName
     this.shadow = shadow

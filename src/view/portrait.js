@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Beast } from './beast.js'
 import { bodyKey } from '../game/evolved.js'
+import { LIDS } from '../game/lids.js'
 import { circle } from './runes.js'
 
 const SIZES = { wide: [1080, 800], face: [240, 240] }
@@ -81,7 +82,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   scene.add(key, rim)
   camera.position.set(0, 0.62, 3.1)
   const eye = { x: 0, y: 0.6, z: 3 }
-  if (pet) made.push(pose(scene, models, pet, { x: view === 'face' || !foe ? 0 : -0.24, z: 0, yaw: view === 'face' ? 0.45 : 0.42, act: 'stand' }, eye, false))
+  if (pet) made.push(pose(scene, models, pet, { x: view === 'face' || !foe ? 0 : -0.24, z: 0, yaw: view !== 'face' ? 0.26 : LIDS[bodyKey(pet)] ? 0 : 0.5, act: 'stand' }, eye, false))
   // The fierce ones stand in a dark cave's light; a gentle one is seen by day.
   if (made[0]?.kind.small) { scene.environmentIntensity = 0.62; key.intensity = 3.1; key.color.set(0xfff3e2); key.position.set(0.9, 1.7, 3.2); rim.intensity = 3.6 }
   if (foe) {
