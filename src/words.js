@@ -31,7 +31,7 @@ const CAUGHT = {
   look: '늘 같은 쪽을 봐서 읽혔어요. 머리 위에 눈이 뜨면 빛이 가는 쪽의 반대를 보세요.',
 }
 const CLOSED = { maru: '이마의 결정은 눈을 뜨고 노려볼 때 드러나요. 발은 멈춘 채 그때 쏘세요.', ure: '뿔 사이의 결정은 벼락을 부르는 동안 드러나요. 동그라미 안으로 들어가서 그때 쏘세요.' }
-const BACK = '하늘 자람 우레는 벼락을 두 번 불러요. 첫 벼락은 발밑 동그라미 안에서 넘기고, 바로 뒤로 물러나 두 번째를 피하세요.'
+const BACK = '하늘 모습 우레는 벼락을 두 번 불러요. 첫 벼락은 발밑 동그라미 안에서 넘기고, 바로 뒤로 물러나 두 번째를 피하세요.'
 export function advice(fight) {
   if (CAUGHT[fight.mind?.caught]) return CAUGHT[fight.mind.caught]
   const [worst] = Object.entries(fight.stats.by).sort((a, b) => b[1] - a[1])[0] || []

@@ -132,7 +132,7 @@ const WORDS = { // what growing does for a pet, by the skill it belongs to
   echo: '장막 안에서 입힌 상처가, 장막이 걷힐 때 한 번 더 울려요.', storm: '띄운 상대가 더 오래 떠 있고, 어디를 맞혀도 약점을 맞힌 것처럼 아파요.', gaze: '굳은 상대를 맞힐 때마다 굳은 시간이 조금씩 늘어요. 2초까지 늘어요.', quake: '내리밟으면 갑옷 두 개가 한꺼번에 절반쯤 깨지고, 갑옷이 없으면 넘어져요.',
   sky: '충전한 동안 세 번 맞힐 때마다 하늘에서 벼락이 떨어져요.', rune: '벼락 돌진으로 공격을 끊으면 충전이 바로 돌아와요.',
 }
-const CALLED = { wall: '바위 자람', ember: '불꽃 자람', moon: '달빛 자람', thorn: '가시 자람', echo: '메아리 자람', storm: '폭풍 자람', gaze: '눈빛 자람', quake: '지진 자람', sky: '하늘 자람', rune: '룬 자람' }
+const CALLED = { wall: '바위 모습', ember: '불꽃 모습', moon: '달빛 모습', thorn: '가시 모습', echo: '메아리 모습', storm: '폭풍 모습', gaze: '눈빛 모습', quake: '지진 모습', sky: '하늘 모습', rune: '룬 모습' }
 
 const TILT = { back: 1.1, chest: -1.35, brow: 0.35, belly: -2.6 }
 function make([id, name, grade, glow, stone, one, two, attacks, native, weak, story], b) {

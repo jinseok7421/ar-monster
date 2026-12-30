@@ -85,6 +85,7 @@ svg .full{fill:currentColor;stroke:none}
 .facts{display:grid;grid-template-columns:fit-content(64%) minmax(0,1fr);gap:0;margin:0}
 .facts dt{padding-right:16px!important}.facts dt,.facts dd{margin:0;padding:8px 0;border-bottom:1px solid var(--line)}
 .facts dt{color:var(--dim)}.facts dd{align-content:end;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.facts .long{grid-column:1/-1}.facts dt.long{border:0;padding-bottom:0}.facts dd.long{text-align:left;padding-top:2px;font-weight:600}
 .chance{font-size:64px;font-weight:900;line-height:1;letter-spacing:-.03em;color:var(--ember);font-variant-numeric:tabular-nums}
 textarea{font:16px/1.35 ui-monospace,monospace;width:100%;border-radius:15px;border:2px solid var(--line);background:var(--stone);color:var(--bone);padding:10px 14px;resize:none;word-break:break-all;-webkit-user-select:text;user-select:text}
 input[type=text]{font:inherit;font-size:20px;font-weight:700;width:100%;min-height:54px;border-radius:15px;border:2px solid var(--line);

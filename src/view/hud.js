@@ -75,9 +75,9 @@ export class Hud {
     }
     if (parts.input) { const i = add('input'); Object.assign(i, { type: 'text', enterKeyHint: 'done', maxLength: 10, value: parts.input.value, autocomplete: 'off' }); i.setAttribute('aria-label', parts.input.label); parts.input.ref(i) }
     if (parts.area) { const t = add('textarea'); Object.assign(t, { rows: 4, value: parts.area.value || '', readOnly: !!parts.area.value, spellcheck: false, placeholder: parts.area.hint || '' }); t.setAttribute('aria-label', parts.area.label); parts.area.ref?.(t) }
-    if (parts.facts) {
+    if (parts.facts) { // a sentence goes below its name, not squeezed beside it
       const d = add('dl', undefined, 'facts')
-      for (const [k, v] of parts.facts) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
+      for (const [k, v] of parts.facts) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; if (String(v).length > 13) a.className = b.className = 'long'; d.append(a, b) }
     }
     if (parts.swatches) {
       const row = add('div', undefined, 'swatches')
@@ -93,7 +93,7 @@ export class Hud {
     }
     if (parts.long) {
       const d = add('dl', undefined, 'long')
-      for (const [k, v] of parts.long) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; d.append(a, b) }
+      for (const [k, v] of parts.long) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; if (String(v).length > 13) a.className = b.className = 'long'; d.append(a, b) }
     }
     if (parts.tabs) {
       const row = add('div', undefined, 'tabs')
@@ -107,7 +107,7 @@ export class Hud {
         if (c.picture) picture(e, c.picture, 'shot'); else { const q = document.createElement('i'); q.className = 'shot on'; q.textContent = '?'; e.append(q) }
         b.textContent = c.title
         if (c.tag) { const t = document.createElement('small'); t.textContent = c.tag[0]; e.style.setProperty('--tone', c.tag[1]); e.classList.add('toned'); e.append(t) }
-        for (const [name, on] of c.marks) { const t = document.createElement('em'); t.textContent = name; if (on) t.className = 'on'; if (name !== '?') { t.setAttribute('role', 'img'); t.setAttribute('aria-label', `${name} 자람 ${on ? '모았어요' : '아직'}`) } m.append(t) }
+        for (const [name, on] of c.marks) { const t = document.createElement('em'); t.textContent = name; if (on) t.className = 'on'; if (name !== '?') { t.setAttribute('role', 'img'); t.setAttribute('aria-label', `${name} 모습 ${on ? '모았어요' : '아직'}`) } m.append(t) }
         e.append(b, m); g.append(e)
       }
     }
@@ -165,7 +165,7 @@ export class Hud {
     const now = performance.now(), one = this.popped
     if (one && now - one.at < 90) { one.sum += amount; if (kind === 'core') one.e.className = 'pop core'; one.e.textContent = Math.max(1, Math.round(one.sum * 10)); return }
     this.pops ||= Array.from({ length: 6 }, () => { const e = document.createElement('div'); e.className = 'pop'; e.setAttribute('aria-hidden', 'true'); $('hud').append(e); return e })
-    const e = this.pops[this.turn = ((this.turn ?? -1) + 1) % 6], x = (at.x * 0.5 + 0.5) * innerWidth + [0, -44, 44, -22, 22, 0][this.turn] + (Math.random() - 0.5) * 12, y = (0.5 - at.y * 0.5) * innerHeight - 16 - [0, 6, 6, 26, 26, 40][this.turn] // side by side: laid over each other nothing could be read
+    const e = this.pops[this.turn = ((this.turn ?? -1) + 1) % 6], x = (at.x * 0.5 + 0.5) * innerWidth + [0, -66, 66, -36, 36, 0][this.turn] + (Math.random() - 0.5) * 12, y = (0.5 - at.y * 0.5) * innerHeight - 16 - [0, 10, 10, 42, 42, 74][this.turn] // side by side: laid over each other nothing could be read
     e.className = `pop ${kind}`; e.textContent = Math.max(1, Math.round(amount * 10)); this.popped = { e, at: now, sum: amount }
     const big = this.calm ? 1 : 1.5, to = `translate(${x}px,${y}px) translate(-50%,-50%)`
     e.getAnimations?.().forEach((a) => a.cancel())
