@@ -107,7 +107,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 /* in the room */
 .pop.love{font-size:30px;color:#ff7d9b}.pop.doze{font-size:26px;color:#cfe3ff}
 #mood{position:absolute;left:0;right:0;top:calc(14px + var(--top));display:flex;gap:10px;justify-content:center;align-items:center;font-size:18px}
-#mood[hidden]{display:none}#mood span{display:flex;gap:5px}#mood i{width:22px;height:20px;background:#0008;clip-path:polygon(50% 100%,6% 50%,6% 22%,26% 4%,50% 20%,74% 4%,94% 22%,94% 50%)}#mood i.on{background:#ff7d9b;animation:arrive .4s cubic-bezier(.2,1.8,.4,1)}
+#mood[hidden]{display:none}#mood small{margin:0 -4px 0 4px;font-size:13px;opacity:.85}#mood span{display:flex;gap:5px}#mood i{width:22px;height:20px;background:#0008;clip-path:polygon(50% 100%,6% 50%,6% 22%,26% 4%,50% 20%,74% 4%,94% 22%,94% 50%)}#mood i.on{background:#ff7d9b;animation:arrive .4s cubic-bezier(.2,1.8,.4,1)}
 #bar svg{width:22px;height:22px;display:block;margin:0 auto 1px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 .pop{position:absolute;left:0;top:0;opacity:0;font-size:22px;font-weight:900;color:#fff;font-variant-numeric:tabular-nums}
 .pop.core{font-size:36px;color:#ffd15c}.pop.plate{font-size:17px;color:#cfc8bc}.pop.side{font-size:20px;color:#9fe8c0}
