@@ -58,6 +58,7 @@ export class BondMode {
     if (this.held >= BOND.pulse) {
       this.held = 0
       this.done++
+      at.act = this.done === 1 ? 'sit' : 'stroked'; at.t = 0 // lifts its head, then leans towards the player
       play('beat', { ...at, y: this.high })
       effects.ring(at, this.colour, 0.9 + this.done * 0.25)
       effects.gate(at, { colour: this.colour, size: 0.6 + this.done * 0.1, strength: 0.3 + this.done * 0.2, hold: 6 })
@@ -78,9 +79,9 @@ export class BondMode {
       game.joins()
       at.act = 'happy'
       play('bond'); play('chirp', { ...at, y: this.high })
-      hud.call('계약을 맺었다', '', 'good', 2)
+      hud.call('계약을 맺었다!', '', 'good', 2)
       effects.gate(at, { colour: this.colour, size: 1, hold: 1.6 })
-      effects.burst({ x: at.x, y: this.high + 0.2, z: at.z }, { count: 60, colour: 0xffb04d, speed: 1.4, size: 0.06, life: 1.2, fall: 0.4 })
+      effects.cheer({ x: at.x, y: this.high + 0.2, z: at.z }, this.colour, 130)
     } else {
       this.end = 'fled'
       at.act = 'dig'

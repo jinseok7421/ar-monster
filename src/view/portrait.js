@@ -79,7 +79,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   scene.add(key, rim)
   camera.position.set(0, 0.62, 3.1)
   const eye = { x: 0, y: 0.6, z: 3 }
-  if (pet) made.push(pose(scene, models, pet, { x: view === 'face' ? 0 : -0.24, z: 0, yaw: view === 'face' ? 0.45 : 0.42, act: 'stand' }, eye, false))
+  if (pet) made.push(pose(scene, models, pet, { x: view === 'face' || !foe ? 0 : -0.24, z: 0, yaw: view === 'face' ? 0.45 : 0.42, act: 'stand' }, eye, false))
   // The fierce ones stand in a dark cave's light; a gentle one is seen by day.
   if (made[0]?.kind.small) { scene.environmentIntensity = 0.62; key.intensity = 3.1; key.color.set(0xfff3e2); key.position.set(0.9, 1.7, 3.2); rim.intensity = 3.6 }
   if (foe) {
@@ -89,7 +89,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
     made.push(beast)
   }
   if (view === 'wide') { // each stands in the circle it was called through
-    for (const [one, x, z] of [pet && [pet, -0.24, 0], foe && (pet ? [foe, 0.62, -1.25] : [foe, 0, 0])].filter(Boolean)) {
+    for (const [one, x, z] of [pet && [pet, foe ? -0.24 : 0, 0], foe && (pet ? [foe, 0.62, -1.25] : [foe, 0, 0])].filter(Boolean)) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2).rotateY(0.3), new THREE.MeshBasicMaterial({ map: circle(), color: made[one === pet ? 0 : made.length - 1].glowColour.clone().lerp(new THREE.Color(0xffffff), 0.15), transparent: true, opacity: one === pet ? 0.75 : 0.5, depthWrite: false }))
       m.position.set(x, 0.002, z); scene.add(m)
     }
@@ -104,7 +104,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
     camera.fov *= Math.min(1.6, Math.max(1.05, skull.r / 0.095)); camera.updateProjectionMatrix()
     camera.lookAt(new THREE.Vector3(at.x, at.y, at.z).lerp(mouth, 0.4))
   } else if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
-  else { camera.lookAt(pet ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h) }
+  else { camera.lookAt(pet && foe ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h) }
   beasts.push(...made)
   const gl = renderer.getContext(), known = renderer.info.programs.length
   renderer.compile(scene, camera)

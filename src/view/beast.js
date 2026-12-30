@@ -7,6 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { Motion } from './motion.js'
 import { Swim } from './swim.js'
+import { Bounce } from './bounce.js'
+import { Gaze, LID_CODE, LID_VARS } from './gaze.js'
 import { JOINTS, Rig } from './rig.js'
 import { kindAt, kindOf } from '../game/evolved.js'
 import { random } from '../game/math.js'
@@ -206,6 +208,7 @@ export class Beast {
     this.root.add(this.body)
     this.root.scale.setScalar(scale)
     this.skins = []
+    this.gaze = new Gaze(species + (evolved ? '+' : ''))
     this.body.traverse((o) => {
       if (!o.isMesh) return
       casts(o)
@@ -218,17 +221,20 @@ export class Beast {
       // Another fire: whatever is orange (or mossy, see `pick`) in the picture of the skin takes the variant's colour.
       const other = kind.variants?.[variant]?.fire, fire = { value: new THREE.Color(other ?? 0xffffff) }, turned = { value: other === undefined ? 0 : 1 }, pick = { value: new THREE.Vector3(...(kind.pick || [1, 0, -1.15])) }
       o.material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, { flash, fire, turned, gone, pick, stony, dusk })
-        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone, stony, dusk;\n' + shader.fragmentShader
+        shader.vertexShader = 'varying vec3 vRest;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;')
+        Object.assign(shader.uniforms, this.gaze.uniforms, { flash, fire, turned, gone, pick, stony, dusk })
+        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone, stony, dusk;\n' + LID_VARS + shader.fragmentShader
           // Fading by leaving out dots needs no second way of drawing, so nothing stutters.
           .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (gone > 0. && fract(sin(dot(floor(gl_FragCoord.xy / 2.), vec2(12.9898, 78.233))) * 43758.5453) < gone) discard;')
           .replace('#include <map_fragment>', `#include <map_fragment>
+            ${LID_CODE}
             { float hot = clamp(dot(diffuseColor.rgb, pick) * 14., 0., 1.) * turned;
               float light = dot(diffuseColor.rgb, vec3(.35, .5, .15));
               diffuseColor.rgb = mix(diffuseColor.rgb, light * (fire * 2.1 + .1), hot);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .475, .44) * (.16 + 1.5 * sqrt(clamp(light, 0., .3)) * .55), stony * .9);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .02) + light * .05, dusk); }`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            totalEmissiveRadiance *= 1. - max(lid, lash);
             { float e = max(totalEmissiveRadiance.r, totalEmissiveRadiance.g);
               // Hit, it lights up along its outline and in its own markings: lit evenly it looked like a model without its skin.
               float edge = 1. - abs(dot(normal, normalize(vViewPosition))), own = dot(diffuseColor.rgb, vec3(.35, .5, .15));
@@ -246,6 +252,7 @@ export class Beast {
     this.standing = new Map([this.body, ...Object.values(byName)].map((o) => [o, toRoot.clone().multiply(o.matrixWorld).invert()]))
     this.rig = new Rig(this.body, (n) => byName[n])
     this.motion = kind.floats || kind.upright ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff, foot: kind.foot, hops: kind.hops, arms: kind.arms }) : new Motion(this.rig, { leg: kind.leg })
+    this.soft = this.motion instanceof Swim ? new Bounce(this.body, { hops: kind.hops, arms: kind.arms, mid: kind.mid }) : null
     this.joints = byName
     this.shadow = shadow
     this.stone = shadow ? 0x15121d : kind.variants?.[variant]?.stone ?? kind.stone
@@ -453,6 +460,8 @@ export class Beast {
 
   hit(part, strong) {
     this.motion.hit(part === 'core' ? 1 : 0.35)
+    this.soft?.hit(part === 'core' ? 1 : 0.35)
+    this.gaze.hit()
     if (part === 'core') this.coreFlash = 1
     this.flash = part === 'plate' ? 0.25 : strong ? 1 : 0.6
   }
@@ -465,6 +474,8 @@ export class Beast {
     this.root.rotation.y = state.yaw
     const statue = state.act === 'creep' && state.phase === 'run' && !state.speed // no breath, no tail
     this.motion.update(statue ? 0 : dt, state, look)
+    this.soft?.update(statue ? 0 : dt, state)
+    this.gaze.update(dt, state)
     this.flash = Math.max(0, this.flash - dt * 6)
     this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
     const flare = state.act === 'flash' && state.phase === 'warn' ? state.t / state.length : 0

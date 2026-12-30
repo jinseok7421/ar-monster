@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { RULES } from '../game/fight.js'
 import { leaning, WAYS } from '../game/attacks.js'
 import { angleTo, smooth } from '../game/math.js'
+import { missileMaterial, missileShape, TRAIL } from './missiles.js'
 import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
 import { band, circle, eye, rim } from './runes.js'
 import { Storm } from './storm.js'
@@ -44,6 +45,10 @@ export class Effects {
       sample.visible = false
       this.group.add(sample)
     }
+    const thrown = new THREE.Mesh(missileShape('snow'), missileMaterial())
+    thrown.visible = false
+    casts(thrown)
+    this.group.add(thrown)
     this.hole = new THREE.Mesh(new THREE.CircleGeometry(surfaces.hole ? 0.8 : 0.62, 40), new THREE.MeshBasicMaterial({ map: surfaces.hole || holeTexture(), transparent: true, opacity: 0, depthWrite: false }))
     this.hole.rotation.x = -Math.PI / 2
     this.hole.position.y = 0.004
@@ -51,8 +56,8 @@ export class Effects {
   }
 
   // ---- things to give to a pet ----------------------------------------------
-  makeFood(colour) {
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.7, roughness: 0.3, flatShading: true }))
+  makeFood() { // its own copies, for they are thrown away with it
+    const m = new THREE.Mesh(missileShape('peach').clone(), missileMaterial().clone())
     casts(m)
     return m
   }
@@ -108,6 +113,8 @@ export class Effects {
     }
   }
 
+  // Joy: bright bits of every colour go up like a fountain and drift down.
+  cheer(at, own, count = 90) { for (const [colour, share] of [[own, 0.4], [0xffd76a, 0.25], [0xff8fb0, 0.2], [0x8fe3ff, 0.15]]) this.burst(at, { count: Math.round(count * share), colour, speed: 1.7, size: 0.05, life: 1.5, fall: 1.5, up: 1.5, spread: 0.12 }) }
   dust(at, count = 16, size = 0.22) { this.burst({ x: at.x, y: 0.06, z: at.z }, { count, colour: new THREE.Color(0xb3a48f).multiplyScalar(this.bright ** 1.5), speed: 0.9, size, life: 0.9, fall: 0.3, up: 0.35, spread: 0.4 }) }
 
   updateSparks(dt) {
@@ -345,14 +352,15 @@ export class Effects {
         continue
       }
       if (!v) {
-        const mesh = new THREE.Mesh(this.rockGeometry, this.rockMaterial)
+        const own = missileShape(this.thrown), mesh = new THREE.Mesh(own || this.rockGeometry, own ? missileMaterial() : this.rockMaterial)
         casts(mesh)
+        if (this.thrown === 'ember' || this.thrown === 'sun') { const glow = new THREE.Sprite(this.halo ||= new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff8a2c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(0.42); mesh.add(glow) }
         const aim = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: 0xffd36b, transparent: true, depthTest: false, depthWrite: false }))
         const spot = new THREE.Mesh(this.spotGeometry, new THREE.MeshBasicMaterial({ color: 0xff4a22, transparent: true, side: THREE.DoubleSide, depthWrite: false }))
         spot.rotation.x = -Math.PI / 2
         spot.position.set(r.to.x, 0.014, r.to.z)
         this.group.add(mesh, aim, spot)
-        v = { mesh, aim, spot }
+        v = { mesh, aim, spot, trail: TRAIL[this.thrown], drip: 0 }
         this.rocks.set(r.id, v)
       }
       const k = Math.min(1, r.t / r.length)
@@ -360,6 +368,7 @@ export class Effects {
       v.mesh.rotation.x += dt * 6; v.mesh.rotation.z += dt * 4
       v.aim.position.copy(v.mesh.position)
       v.aim.scale.setScalar(0.5 - k * 0.24)
+      if (v.trail && dt > 0 && (v.drip -= dt) <= 0) { v.drip = 0.045; this.burst(v.mesh.position, { count: 1, colour: v.trail[0], speed: 0.15, size: 0.045, life: 0.55, fall: v.trail[1], up: 0.1, spread: 0.05 }) }
       v.spot.material.opacity = 0.35 + k * 0.6
     }
     for (const [id, v] of this.rocks) if (!alive.has(id)) { this.group.remove(v.mesh, v.aim); v.aim.material.dispose(); if (v.spot) { this.group.remove(v.spot); v.spot.material.dispose() } for (const p of v.parts || []) p.material.dispose(); this.rocks.delete(id) }

@@ -16,7 +16,7 @@ export async function compose(source, name, kind, behind) {
   }
   const k = Math.min(1, LONG / Math.max(source.width, source.height)), c = document.createElement('canvas'), g = c.getContext('2d')
   const w = c.width = Math.round(source.width * k), h = c.height = Math.round(source.height * k), u = Math.min(w, h) / 100
-  g.fillStyle = '#110d18'
+  g.fillStyle = '#1c1532'
   g.fillRect(0, 0, w, h)
   g.imageSmoothingQuality = 'high'
   g.drawImage(source, 0, 0, w, h)

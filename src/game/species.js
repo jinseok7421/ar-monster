@@ -49,7 +49,7 @@ export const SPECIES = {
       { name: '바우', tint: 0xffffff, native: 'heat', hint: '돌진한 뒤 뒤쪽 약점이 드러나요.' },
       { name: '검은 바우', tint: 0x5d5a6e, glow: 0x58b8ff, fire: 0x2f8dff, stone: 0x41404c, native: 'chase', hint: '돌진을 두 번 이어서 할 때가 많아요.', habit: { again: 0.55, likes: 'charge' } },
       { name: '이끼 바우', tint: 0x9aa583, glow: 0xb4f04a, fire: 0x5f7a34, stone: 0x56653f, native: 'guard', hint: '갑옷이 두껍고 돌을 많이 던져요.', habit: { armour: 1.45, hp: 0.9, rocks: 1, likes: 'rocks' } },
-      { name: '서리 바우', tint: 0xdfe9f2, glow: 0xa6f3ff, fire: 0x7fdcf5, stone: 0xa9b8c6, native: 'opening', hint: '꼬리를 자주, 더 빨리 휘둘러요.', habit: { sweep: 0.86, armour: 0.8, likes: 'sweep' } },
+      { name: '서리 바우', tint: 0xdfe9f2, glow: 0xa6f3ff, fire: 0x7fdcf5, stone: 0xa9b8c6, native: 'opening', hint: '빙 돌며 휩쓸기를 자주, 더 빨리 해요.', habit: { sweep: 0.86, armour: 0.8, likes: 'sweep' } },
     ],
   },
   // Quick and light. Hides its weak spot in the chest and only bares it to blind you.
@@ -298,3 +298,5 @@ export const OLD_ROUTE = [['bau', 0], ['bau', 1], ['gru', 0], ['bau', 2], ['gru'
 // From here on some have already grown, and fight accordingly.
 export const WILD = { from: ROUTE.length + 1, share: 0.65, keepers: 0.2, between: 0.55, alone: 1, small: 4, until: 8 } // small: how much sooner the little ones turn up, below this step
 export const nature = ({ species, variant }) => SPECIES[species].variants[variant]
+// The small picture of one, where it was drawn beforehand: those with several colourings have one for each.
+for (const id of ['bau', 'gru', 'neoul', 'maru', 'ure']) SPECIES[id].variants.forEach((v, i) => { v.face = new URL(`../../assets/faces/${id}-${i}.webp`, import.meta.url).href })

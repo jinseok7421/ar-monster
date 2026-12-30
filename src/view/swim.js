@@ -17,7 +17,7 @@ export class Swim {
     this.mid = mid
     this.floor = foot === undefined ? 0.17 - mid : 0.01 - foot // how far down it lies on the floor
     this.foot = foot
-    this.hops = hops // on two short legs, which do not step: it bounces along
+    this.hops = hops // on two short legs, which do not step: bounce.js moves it along
     this.now = { ...REST }
     this.time = Math.random() * 10
     this.stroke = Math.random() * 6
@@ -89,13 +89,12 @@ export class Swim {
     for (const key in p) n[key] = lerp(n[key], p[key], glide)
     this.flinch = Math.max(0, this.flinch - dt * 4)
     this.stroke += dt * n.rate
-    this.bounce = this.hops ? Math.abs(Math.sin(time * 7)) * 0.13 * go * (1 - n.limp) : 0
     if (this.foot !== undefined && !['appear', 'dig'].includes(s.act)) n.lift = Math.max(n.lift, this.floor - (s.y || 0)) // feet stay above the floor
     this.pose(n, s)
   }
 
   pose(n, s) {
-    const { rig, time, stroke } = this, bob = this.hops ? this.bounce : Math.sin(time * 1.3) * 0.022 * (1 - n.limp), beat = Math.sin(stroke)
+    const { rig, time, stroke } = this, bob = this.hops ? 0 : Math.sin(time * 1.3) * 0.022 * (1 - n.limp), beat = Math.sin(stroke)
     const shiver = Math.sin(time * 70) * 0.005 * n.shiver
     rig.move('hips', shiver, n.lift + bob - (this.hops ? 0 : beat * n.beat * 0.05), n.slide - this.flinch * 0.04)
     rig.turn('hips', n.pitch - (s.tip || 0) + Math.sin(time * 0.9) * 0.02 - this.flinch * 0.08, n.twist, n.roll + Math.sin(time * 0.7) * 0.03)

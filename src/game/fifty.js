@@ -2,6 +2,9 @@
 // measured from the models and stands in bodies.js. What they do is put together from the attacks and skills there are:
 // a first skill, a second one, and the attacks that go with them, so that no two fight alike.
 import { BODIES } from './bodies.js'
+import { THROWS, thrownBy } from './throws.js'
+
+const jong = (word) => (word.charCodeAt(word.length - 1) - 44032) % 28 > 0
 
 // 1 to 5. often: how likely one of that grade comes; harder: how much it asks for in a bond; tough: what it can take;
 // from: the step from which it may come at all.
@@ -30,7 +33,7 @@ const SECOND = {
 }
 // What a player should know about the attack a kind likes best.
 const HINTS = {
-  charge: '달려들기 전에 바닥에 붉은 길이 보여요. 그 길에서 비켜나세요.', sweep: '몸을 웅크리면 꼬리가 와요. 자세를 낮추세요.', rocks: '돌을 자주 던져요. 쏘면 부서지고 마력도 돌아와요.',
+  charge: '달려들기 전에 바닥에 붉은 길이 보여요. 그 길에서 비켜나세요.', sweep: '몸을 비틀면 빙 돌면서 휩쓸어요. 자세를 낮추세요.', rocks: '돌을 자주 던져요. 쏘면 부서지고 마력도 돌아와요.',
   flash: '몸이 환해지면 몇 발 쏘고, 터지기 직전에 딴 데를 보세요.', wave: '땅을 자주 울려요. 고리가 올 때 폰을 높이 드세요.', hush: '숨으면 움직이지도 쏘지도 말고 기다리세요.',
   blade: '칼바람을 날려요. 칼날이 기운 쪽으로 폰을 기울이세요.', dive: '날아올라 내리꽂아요. 바닥의 그림자에서 비켜나세요.', swell: '물결을 보내요. 높이 오면 숙이고, 낮게 오면 폰을 드세요.',
   creep: '보고 있으면 못 와요. 혼불을 쏘고 얼른 다시 보세요.', still: '바닥의 금을 피한 다음에는 그대로 멈추세요.', storm: '벼락을 부르면 도망가지 말고 발밑으로 다가가세요.', trace: '공중의 빛을 화면 가운데로 끝까지 따라가세요.',
@@ -145,7 +148,7 @@ function make([id, name, grade, glow, stone, one, two, attacks, native, weak, st
     mouth: b.mouth, coreJoint: core.joint, coreTilt: TILT[weak], ...((weak === 'chest' || weak === 'brow') && { hidesCore: true }),
     ...(b.eyes && { eyes: b.eyes }), ...((grade > 3 || b.signs) && { signs: { count: 12, r: 0.36 * k + 0.08, y: b.tall * (floats ? 1 : 0.62), z: b.back[0][3], size: 0.085 } }), ...(b.wears && { wears: b.wears }),
     shape: [{ part: 'core', ...core, ...(still && { eyes: true }) }, ...b.shape], plates: b.plates,
-    variants: [{ name, tint: b.tint ?? 0xffffff, ...(b.light && { light: b.light }), native, hint: HINTS[attacks[0]], habit: { likes: attacks[0] } }],
+    variants: [{ name, tint: b.tint ?? 0xffffff, ...(b.light && { light: b.light }), native, hint: HINTS[attacks[0]].replace('돌을 자주', `${THROWS[thrownBy(id)].name}${jong(THROWS[thrownBy(id)].name) ? '을' : '를'} 자주`), habit: { likes: attacks[0] } }],
   }
 }
 // Only those whose body is there.
