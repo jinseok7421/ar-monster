@@ -59,7 +59,7 @@ export class Bounce {
       case 'happy': { const b = time * 6.2; p.jump = Math.abs(Math.sin(b)) * 0.17; p.squash = 0.86 + Math.abs(Math.sin(b)) * 0.26; p.tilt = Math.sin(b) * 0.14; break }
       case 'taunt': { const b = time * 7; p.jump = Math.abs(Math.sin(b)) * 0.07; p.squash = 0.88 + Math.abs(Math.sin(b)) * 0.2; p.lean = -0.12; break }
       case 'stroked': p.squash = 0.93 + Math.sin(time * 3) * 0.025; p.tilt = 0.15; break
-      case 'eat': p.lean = 0.16; p.squash = 0.94 + Math.sin(time * 15) * 0.035; break
+      case 'eat': { const dip = s.t < 0.6; p.lean = dip ? 0.14 : 0; p.squash = dip ? 0.93 : 0.98 + Math.sin(time * 15) * 0.03; break }
       case 'sleep': p.squash = 0.84 + Math.sin(time * 1.5) * 0.035; p.lean = 0.08; p.tilt = 0.06; break
       case 'sit': p.squash = 0.95 + breath * 0.022; break
       case 'sing': p.squash = 1.08 + Math.sin(time * 6) * 0.04; p.lean = -0.14; p.tilt = Math.sin(time * 3) * 0.12; break

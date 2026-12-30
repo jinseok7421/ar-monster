@@ -61,7 +61,7 @@ export class Swim {
       case 'sit': p.lift = -0.3 * this.mid; p.beat = 0.16; p.rate = 1.7; p.back = 0.35; p.headX = 0.1; quick = 4; break
       case 'happy': p.roll = Math.sin(time * 3.4) * 0.35; p.lift = Math.sin(time * 6) * 0.06; p.beat = 0.65; p.rate = 7; p.headZ = Math.sin(time * 5) * 0.25; p.jaw = 0.25; break
       case 'stroked': p.lift = -0.25 * this.mid; p.headX = -0.25; p.headZ = 0.35; p.headY *= 0.3; p.beat = 0.12; p.rate = 1.6; p.back = 0.25; quick = 4; break
-      case 'eat': p.lift = floor + 0.14; p.pitch = 0.3; p.headX = 0.25; p.headY = 0; p.jaw = 0.25 + Math.sin(time * 17) * 0.25; p.beat = 0.2; quick = 6; break
+      case 'eat': { const dip = s.t < 0.6 ? 1 : 0; p.lift = floor + 0.14 * dip; p.pitch = 0.2 * dip; p.headX = dip ? 0.3 : -0.06 + Math.sin(time * 15) * 0.05; p.headY = 0; p.headZ = dip ? 0 : Math.sin(time * 5) * 0.08; p.jaw = 0.25 + Math.sin(time * 17) * 0.25; p.beat = 0.12; quick = 9; break } // one bite, then it chews with its face up
       case 'sleep': p.lift = floor; p.back = 0.7; p.beat = 0.02; p.rate = 0.8; p.headX = 0.3; quick = 1.8; break
       case 'taunt': p.headX = -0.3; p.jaw = 0.5; p.beat = 0.75; p.rate = 8; p.pitch = -0.3; break
       case 'sing': p.pitch = -0.55 * smooth(k * 2); p.headX = -0.35; p.jaw = 0.6; p.up = 0.7; p.beat = 0.1; p.shiver = 0.5; break

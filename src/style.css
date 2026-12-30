@@ -168,8 +168,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 .skill svg{position:relative;display:block;width:30px;height:30px;margin:0 auto 2px}
 .skill,#pause{touch-action:none}
 .skill i{position:absolute;inset:0;z-index:1;background:#000b;transform-origin:50% 100%;transform:scaleY(var(--wait,0))}
-.skill span{position:relative}
-.skill.wait{border-color:var(--line);box-shadow:0 0 0 1.5px #0a0612b0,inset 0 0 0 3px #1a1228,inset 0 0 0 4px var(--line);color:var(--dim)}
+.skill span,.skill svg{position:relative;z-index:2}
+.skill.wait{border-color:var(--line);box-shadow:0 0 0 1.5px #0a0612b0,inset 0 0 0 3px #1a1228,inset 0 0 0 4px var(--line);color:#b9aecb}
 .skill:active{filter:brightness(1.4)}
 #taunt{left:18px}#slam{right:18px}
 .skill.now{animation:beckon .55s ease-in-out infinite alternate}

@@ -258,16 +258,20 @@ export class CareMode {
     if (!o) return false
     this.goal = null
     this.still = 0
-    if (a.act === 'eat' && a.t < a.length) { a.yaw = turn(a.yaw, angleTo(a, game.body), dt * 3); return true } // turns to the player as it chews
+    if (a.act === 'eat' && a.t < a.length) { a.yaw = turn(a.yaw, angleTo(a, game.body), dt * 3); if (a.t > 0.55) o.mesh.visible = false; return true } // turns to the player as it chews
     if (o.state === 'air' || o.state === 'rest') {
       if (a.act !== 'idle') this.act('idle', 1)
       const mouth = REACH * this.beast.root.scale.x + 0.12
-      if (!this.walk(dt, o, 1.9, mouth) || o.y > 0.2) return true
       if (o.kind === 'food') {
-        this.act('eat', 1.8)
+        // Goes behind it, so that it eats with its face to the player.
+        const d = dist(game.body, o) || 1, behind = { x: o.x + (o.x - game.body.x) / d * mouth, z: o.z + (o.z - game.body.z) / d * mouth }
+        if (!o.round && (!this.walk(dt, behind, 1.9, 0.08) || o.state !== 'rest')) return true
+        o.round = true; a.speed = 0; a.yaw = turn(a.yaw, angleTo(a, o), dt * 7)
+        if (Math.abs(wrap(angleTo(a, o) - a.yaw)) > 0.25 || o.y > 0.2) return true
+        this.act('eat', 2.2)
         play('munch', { ...a, y: 0.2 })
         o.state = 'eaten'
-      } else { o.state = 'held'; play('tap'); }
+      } else if (this.walk(dt, o, 1.9, mouth) && o.y <= 0.2) { o.state = 'held'; play('tap') }
       return true
     }
     if (o.state === 'eaten') { this.clear(); this.act('happy', 1.4); this.joy('food'); return true }

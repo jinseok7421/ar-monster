@@ -39,8 +39,9 @@ const ORDER = ['head', 'left', 'right']
 
 const READYING = new Set(['aim', 'warn', 'rise', 'notice']) // the phases in which a blow is being prepared
 // Where the pet keeps: behind the monster and so far to the side that a small one is not hidden by a wide one, yet still in the picture.
-export function besides(kind) {
-  const across = Math.min(0.85, Math.max(0.46, (kind.wide || 0) / 2 + 0.26)), behind = 1.02 - (across - 0.46) * 1.2
+export function besides(kind, pet) {
+  const more = Math.max(0, Math.min(1, ((pet?.length || 0) - 0.9) / 0.4)) // a long pet stands further out, or its head is all there is to see
+  const across = Math.min(0.85, Math.max(0.46, (kind.wide || 0) / 2 + 0.26)) + more * 0.3, behind = 1.02 - (across - 0.46) * 1.2 + more * 0.25
   return { a: Math.PI - Math.atan2(across, behind), r: Math.hypot(across, behind) }
 }
 export class Fight {
@@ -115,7 +116,7 @@ export class Fight {
     this.pet = pet && {
       ...pet, x: anchor.x + 0.7, z: anchor.z - 0.8, yaw: 0, act: 'follow', t: 0,
       skills: SPECIES[pet.species || 'bau'].skills.map((s) => s[0]),
-      spot: besides(this.kind), hand: 1, // where it keeps, seen from the monster: angle away from the player, and distance
+      spot: besides(this.kind, kindOf(pet)), hand: 1, // where it keeps, seen from the monster: angle away from the player, and distance
       tauntWait: pet.fresh ? 0 : 3, slamWait: pet.fresh ? 0 : 3, nipWait: 2,
     }
     this.pair = [-99, -99] // when its two skills were last used, for the roar of an evolved one
