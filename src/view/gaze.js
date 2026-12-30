@@ -21,8 +21,13 @@ export const LID_CODE = `
       diffuseColor.rgb *= 1. - .82 * lash;
       #ifdef USE_MAP
         iris = sampledDiffuseColor.rgb;
-        if (drawn.w > 0.) { float near = length(vec3(e, (vRest.z - c.z) / max(r.x, r.y) * .92)), q = near / drawn.w; iris = near > 1.12 ? iris : mix(vec3(.004), drawn.rgb * (.5 + 1.1 * smoothstep(.1, -.9, e.y)), smoothstep(.56, .72, q)) * (1. - .75 * smoothstep(.86, 1., q)); iris = mix(iris, vec3(.86, .87, .88) * (1. - .45 * smoothstep(.8, 1.05, near)), smoothstep(.97, 1.05, q)); }
-        orb = (1. - smoothstep(.86, 1.06, d)) * (1. - max(lid, lash));
+        float reach = 1.;
+        if (drawn.w > 0.) {
+          float near = length(vec3(e, (vRest.z - c.z) / max(r.x, r.y) * .92)), q = near / drawn.w; reach = 1. - smoothstep(1., 1.12, near);
+          if (near < 1.12) {
+            iris = mix(vec3(.004), drawn.rgb * (.5 + 1.1 * smoothstep(.1, -.9, e.y)), smoothstep(.56, .72, q)) * (1. - .75 * smoothstep(.86, 1., q));
+            iris = mix(iris, vec3(.86, .87, .88) * (1. - .45 * smoothstep(.8, 1.05, near)), smoothstep(.97, 1.05, q)); } }
+        orb = (1. - smoothstep(.86, 1.06, d)) * (1. - max(lid, lash)) * reach;
         spark = max(1. - smoothstep(.15, .24, distance(e * vec2(1., r.y / r.x), vec2(-.26, .36 * r.y / r.x))), .7 * (1. - smoothstep(.06, .12, distance(e, vec2(.3, -.36))))) * orb;
       #endif
     } }

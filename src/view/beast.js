@@ -302,6 +302,13 @@ export class Beast {
     return a && world.worldToLocal(a.getWorldPosition(new THREE.Vector3()))
   }
 
+  // Both eyes where they are now, or nothing for the few without marks.
+  looksOut() {
+    const { eyeL, eyeR } = this.gaze.uniforms, { head } = this.joints; let out = null
+    if (this.gaze.has) this.body.traverse((o) => { const i = o.isSkinnedMesh ? o.skeleton.bones.indexOf(head) : -1; if (i >= 0) out ||= [eyeL, eyeR].map(({ value }) => value.clone().applyMatrix4(o.bindMatrix).applyMatrix4(o.skeleton.boneInverses[i]).applyMatrix4(head.matrixWorld)) })
+    return out
+  }
+
   mouth(world) { return world.worldToLocal(this.lips.getWorldPosition(new THREE.Vector3())) }
 
   makeCore() {

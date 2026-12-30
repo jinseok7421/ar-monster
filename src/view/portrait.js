@@ -108,6 +108,13 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
     camera.lookAt(new THREE.Vector3(at.x, at.y, at.z).lerp(mouth, 0.4))
   } else if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
   else { camera.lookAt(pet && foe ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h, made[0].kind.small ? 1.08 : 1) } // room to hop
+  const eyes = view === 'face' && !made[0].kind.whole && made[0].looksOut()
+  if (eyes) { // crowns and hats may be cut, the eyes never
+    camera.updateMatrixWorld(true)
+    const [a, b] = eyes.map((e) => e.project(camera)), wide = Math.abs(a.x - b.x), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2
+    const k = Math.max(1, wide / 0.85), to = (v, lo, hi) => v - Math.min(hi, Math.max(lo, v / k)) * k, fw = w / k, fh = h / k
+    camera.setViewOffset(fw, fh, ((to(x, -0.06, 0.06) + 1) / 2) * fw - w / 2, ((1 - to(y, -0.2, 0.2)) / 2) * fh - h / 2, w, h)
+  }
   beasts.push(...made)
   const gl = renderer.getContext(), known = renderer.info.programs.length
   renderer.compile(scene, camera)

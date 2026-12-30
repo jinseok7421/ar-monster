@@ -165,7 +165,7 @@ export class Hud {
     const now = performance.now(), one = this.popped
     if (one && now - one.at < 90) { one.sum += amount; if (kind === 'core') one.e.className = 'pop core'; one.e.textContent = Math.max(1, Math.round(one.sum * 10)); return }
     this.pops ||= Array.from({ length: 6 }, () => { const e = document.createElement('div'); e.className = 'pop'; e.setAttribute('aria-hidden', 'true'); $('hud').append(e); return e })
-    const e = this.pops[this.turn = ((this.turn ?? -1) + 1) % 6], x = (at.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 34, y = (0.5 - at.y * 0.5) * innerHeight - 16
+    const e = this.pops[this.turn = ((this.turn ?? -1) + 1) % 6], x = (at.x * 0.5 + 0.5) * innerWidth + [0, -44, 44, -22, 22, 0][this.turn] + (Math.random() - 0.5) * 12, y = (0.5 - at.y * 0.5) * innerHeight - 16 - [0, 6, 6, 26, 26, 40][this.turn] // side by side: laid over each other nothing could be read
     e.className = `pop ${kind}`; e.textContent = Math.max(1, Math.round(amount * 10)); this.popped = { e, at: now, sum: amount }
     const big = this.calm ? 1 : 1.5, to = `translate(${x}px,${y}px) translate(-50%,-50%)`
     e.getAnimations?.().forEach((a) => a.cancel())

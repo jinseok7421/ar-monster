@@ -33,7 +33,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 .go.drawn{display:flex;align-items:center;justify-content:center;gap:10px}
 .go svg,.tile svg,.skill svg{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 svg .full{fill:currentColor;stroke:none}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:9px;margin-top:4px}
+.tiles{display:flex;flex-wrap:wrap;gap:9px;margin-top:4px}.tiles .tile{flex:1 1 22%;min-width:0}.tiles .tile:first-child:nth-last-child(3n),.tiles .tile:first-child:nth-last-child(3n)~.tile,.tiles .tile:first-child:nth-last-child(5),.tiles .tile:first-child:nth-last-child(5)~.tile{flex-basis:30%}
 .tile{display:grid;justify-items:center;align-content:center;gap:2px;min-height:82px;padding:10px 4px 8px;border-radius:18px;background:#ffffff14;box-shadow:inset 0 0 0 1.5px #ffffff1f;font-size:14px;font-weight:800;line-height:1.25;text-align:center}
 .tile svg{color:#ffd58a}.sheet .tile small{color:var(--dim);font-size:12px;font-weight:600;line-height:1.2}
 .tile.marked{box-shadow:inset 0 0 0 2px #ffcf7d}.sheet .tile.marked small{color:#ffcf7d;font-weight:800}
