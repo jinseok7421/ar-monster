@@ -172,7 +172,7 @@ const game = {
   portrait(job, alt) {
     const one = job.pet || job.foe, face = job.view === 'face' && faceOf(one)
     if (face) return { alt, dark: !job.pet, into: (show) => show(face) } // drawn beforehand: nobody loads fifty bodies for a book
-    return { alt, into: (show, gone, alive) => {
+    return { alt, soon: job.view === 'wide' && job.pet && faceOf(job.pet), into: (show, gone, alive) => {
       this.wanted.push({ ...job, show, gone, ...(job.view === 'wide' && { alive, touched: (kind) => { wakeSound(); setThroat(kind); play('chirp') } }) })
       clearTimeout(this.painting)
       this.painting = setTimeout(async () => {

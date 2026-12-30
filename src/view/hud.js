@@ -47,7 +47,12 @@ export class Hud {
     s.className = 'sheet' + (parts.solid ? ' solid' : '') + (parts.home ? ' home' : '')
     const add = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; s.append(e); return e }
     // A picture that comes when it is drawn; its place is kept, so nothing jumps.
-    const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls + (one.dark ? ' dark' : '') + (one.shape ? ' shape' : ''); i.alt = one.alt || ''; parent.append(i); one.into((url) => { i.src = url; i.classList.add('on') }, () => !i.isConnected, (canvas) => { // it moves: laid right over the still one
+    const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls + (one.dark ? ' dark' : '') + (one.shape ? ' shape' : ''); i.alt = one.alt || ''; parent.append(i); if (one.soon) queueMicrotask(() => { // its face until the whole of it is drawn; after the rest of the page, so that nothing else moves
+      if (i.classList.contains('on') || !i.isConnected) return
+      const f = add('img', undefined, 'soon'); f.alt = ''; f.src = one.soon
+      f.style.left = `${i.offsetLeft + i.offsetWidth / 2}px`; f.style.top = `${i.offsetTop + i.offsetHeight / 2}px`; i.away = f
+    })
+    one.into((url) => { i.src = url; i.classList.add('on'); i.away?.classList.add('gone') }, () => !i.isConnected, (canvas) => { // it moves: laid right over the still one
       const lie = () => { if (!i.isConnected) return canvas.remove(); for (const [k, v] of [['x', i.offsetLeft], ['y', i.offsetTop], ['w', i.offsetWidth], ['h', i.offsetHeight]]) canvas.style.setProperty(`--${k}`, `${v}px`) }
       canvas.className = 'living'; canvas.setAttribute('aria-hidden', 'true'); s.append(canvas); lie(); new ResizeObserver(lie).observe(i); i.classList.add('still')
     }) }

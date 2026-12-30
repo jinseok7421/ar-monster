@@ -61,6 +61,7 @@ svg .full{fill:currentColor;stroke:none}
 .portrait.on{opacity:1}.portrait~*{z-index:1}.portrait+.logo{position:relative}.portrait+h1{position:relative;text-shadow:0 2px 12px #1c1532,0 0 3px #1c1532}
 .sheet.solid .portrait{min-height:min(250px,32vh)}.portrait+h1{text-align:center}
 .portrait.still{opacity:0!important;transition:none!important}
+.soon{position:absolute;width:112px!important;height:112px;margin:-68px 0 0 -56px;border-radius:50%;border:3px solid var(--gold);box-shadow:0 8px 26px #1c1532aa;animation:wait 1.6s ease-in-out infinite alternate;pointer-events:none;transition:opacity .5s}.soon.gone{opacity:0}@keyframes wait{to{transform:scale(1.06)}}
 .living{position:absolute;inset:var(--y) auto auto var(--x);width:var(--w)!important;height:var(--h)!important;object-fit:contain;object-position:50% 100%;z-index:0;-webkit-mask-image:linear-gradient(#000 82%,transparent 99%);mask-image:linear-gradient(#000 82%,transparent 99%);touch-action:manipulation}
 .photo{display:block;align-self:center;width:auto!important;max-width:100%;max-height:58vh;border-radius:5px;box-shadow:0 12px 40px #000a}
 .card.faced{padding-left:104px;position:relative;min-height:104px}
