@@ -157,12 +157,12 @@ export const NEWCOMERS = Object.keys(BODIES).filter((id) => FIFTY[id]).map((id) 
 export const ALL_ROWS = ROWS
 // The four who keep the corners of the sky, see kings.js. They are fought like the others, but nobody owns one.
 const KING_ROWS = [
-  ['dongnyeok', '동녘', 5, 0x7fb8ff, 0x5a6478, 'taunt', 'slam', ['blade', 'flash', 'storm', 'dive'], 'tear', 'chest', '해 뜨는 쪽을 지켜요. 칼은 겁을 주려는 것이 아니라 어둠을 가르려고 들었어요.'],
-  ['manyeok', '마녘', 5, 0xff8a5a, 0x7a5046, 'blind', 'bolt', ['flash', 'trace', 'swell', 'storm'], 'heat', 'chest', '여름의 빛을 거울에 모아요. 거짓말은 이 거울 앞에서 금방 들통나요.'],
-  ['haneuk', '하늬녘', 5, 0xdfe8ff, 0x7c828c, 'petrify', 'lift', ['still', 'dive', 'trace', 'wave'], 'opening', 'chest', '해 지는 쪽을 지켜요. 지팡이로 서쪽 하늘의 별을 하나씩 켜요.'],
+  ['dongnyeok', '동녘', 5, 0x7fb8ff, 0x5a6478, 'taunt', 'slam', ['blade', 'flash', 'storm', 'dive'], 'tear', 'chest', '해 뜨는 쪽을 지켜요. 누구보다 먼저 일어나 하늘의 어둠을 걷어요.'],
+  ['manyeok', '마녘', 5, 0xff8a5a, 0x7a5046, 'blind', 'bolt', ['flash', 'trace', 'swell', 'storm'], 'heat', 'chest', '황금 지팡이 두 개로 여름의 빛을 모아요. 웃음소리가 커서 멀리서도 들려요.'],
+  ['haneuk', '하늬녘', 5, 0xdfe8ff, 0x7c828c, 'petrify', 'lift', ['still', 'dive', 'trace', 'wave'], 'opening', 'chest', '해 지는 쪽을 지켜요. 저녁마다 서쪽 하늘의 별을 하나씩 켜요.'],
   ['nopnyeok', '높녘', 5, 0x7af0a0, 0x4e6654, 'veil', 'stomp', ['rocks', 'swell', 'still', 'storm'], 'guard', 'chest', '가장 긴 밤을 지켜요. 사람들의 착한 일을 하나도 빠뜨리지 않고 적어 두어요.'],
 ]
-export const KEPT = Object.fromEntries(KING_ROWS.filter(([id]) => BODIES[id]).map((row) => [row[0], { ...make(row, BODIES[row[0]]), king: true, face: undefined, lean: 0.16, arms: row[0] === 'dongnyeok' ? 0.1 : 0.4 }]))
+export const KEPT = Object.fromEntries(KING_ROWS.filter(([id]) => BODIES[id]).map((row) => [row[0], make(row, BODIES[row[0]])]).map(([id, k]) => [id, { ...k, hp: Math.round(k.hp * 1.18), king: true, face: undefined, lean: 0.16, arms: id === 'dongnyeok' ? 0.1 : 0.4 }]))
 // One of these may come along from the very first fight.
 export const STARTERS = ['saessak', 'danpung', 'mongsil'].filter((id) => FIFTY[id])
 export const NEEDS = { ...Object.fromEntries(Object.values(FIRST).map((f) => [f.form, f.needs])), ...Object.fromEntries(Object.values(SECOND).map((f) => [f.form, f.needs])) }

@@ -115,8 +115,8 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   if (eyes) { // crowns and hats may be cut, the eyes never
     camera.updateMatrixWorld(true)
     const [a, b] = eyes.map((e) => e.project(camera)), wide = Math.abs(a.x - b.x), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2
-    const k = Math.max(1, wide / 0.7), to = (v, lo, hi) => v - Math.min(hi, Math.max(lo, v / k)) * k, fw = w / k, fh = h / k
-    camera.setViewOffset(fw, fh, ((to(x, -0.06, 0.06) + 1) / 2) * fw - w / 2, ((1 - to(y, -0.2, 0.2)) / 2) * fh - h / 2, w, h)
+    const king = made[0].kind.king, k = Math.max(king ? 1.75 : 1, wide / 0.7), to = (v, lo, hi) => v - Math.min(hi, Math.max(lo, v / k)) * k, fw = w / k, fh = h / k
+    camera.setViewOffset(fw, fh, ((to(x, -0.06, 0.06) + 1) / 2) * fw - w / 2, ((1 - to(y, king ? -0.36 : -0.2, king ? -0.3 : 0.2)) / 2) * fh - h / 2, w, h)
   }
   beasts.push(...made)
   const gl = renderer.getContext(), known = renderer.info.programs.length
