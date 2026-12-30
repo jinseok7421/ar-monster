@@ -501,7 +501,7 @@ export class Effects {
     this.drop.visible = false
     this.group.add(this.drop)
     // The thick air round a monster under the veil.
-    this.shroud = new THREE.Sprite(new THREE.SpriteMaterial({ map: rim(), transparent: true, opacity: 0, depthWrite: false })); this.shroud.visible = false; this.shroud.renderOrder = 4; this.group.add(this.shroud)
+    this.shroud = new THREE.Sprite(new THREE.SpriteMaterial({ map: rim(), transparent: true, opacity: 0, depthWrite: false, depthTest: false })); this.shroud.visible = false; this.shroud.renderOrder = 4; this.group.add(this.shroud) // its foot reaches below the floor, which would cut it off
   }
 
   updateWinds(dt, fight, me) {
