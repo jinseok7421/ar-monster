@@ -206,8 +206,8 @@ export const SPECIES = {
     },
     variants: [
       { name: '마루', tint: 0xffffff, native: 'spark', hint: '보고 있으면 못 와요. 눈을 뜨면 가만히 서세요.' },
-      { name: '옥 마루', tint: 0xa9d8bb, light: 1.35, glow: 0x6dffc4, fire: 0x37e59b, stone: 0x5f7f70, native: 'tear', hint: '자주 안 볼 때 다가와요. 혼불을 쏘고 얼른 다시 보세요.', habit: { likes: 'creep', armour: 1.15 } },
-      { name: '눈 마루', tint: 0xd3e2f5, light: 5.5, glow: 0x9cc4ff, fire: 0x6f9dff, stone: 0xb4bdca, native: 'opening', hint: '자주 눈을 떠요. 금을 피한 다음에는 바로 멈추세요.', habit: { likes: 'still', hp: 1.05 } },
+      { name: '옥 마루', tint: 0xa9d8bb, light: 1.12, glow: 0x6dffc4, fire: 0x37e59b, stone: 0x5f7f70, native: 'tear', hint: '자주 안 볼 때 다가와요. 혼불을 쏘고 얼른 다시 보세요.', habit: { likes: 'creep', armour: 1.15 } },
+      { name: '눈 마루', tint: 0xc4dbff, light: 1.05, glow: 0x9cc4ff, fire: 0x6f9dff, stone: 0xb4bdca, native: 'opening', hint: '자주 눈을 떠요. 금을 피한 다음에는 바로 멈추세요.', habit: { likes: 'still', hp: 1.05 } },
     ],
   },
   // The keeper that calls the lightning: a stag with a dragon's scales. It spares only what stands at its feet, and writes signs
@@ -263,8 +263,8 @@ export const SPECIES = {
     },
     variants: [
       { name: '우레', tint: 0xffffff, native: 'rhythm', hint: '벼락을 부르면 도망가지 말고 발밑으로 다가가세요.' },
-      { name: '노을 우레', tint: 0xffa08c, light: 1.7, glow: 0xff9a5c, fire: 0xff7a3c, stone: 0x5a3a38, native: 'heat', hint: '자주 벼락을 불러요. 다가설 틈을 노리세요.', habit: { likes: 'storm', armour: 1.1 } },
-      { name: '서리 우레', tint: 0xf2f4ff, light: 7, glow: 0x8fe3ff, fire: 0x58c8ff, stone: 0x8d9db5, native: 'chase', hint: '자주 빛을 그려요. 화면 가운데로 끝까지 따라가세요.', habit: { likes: 'trace', hp: 1.05 } },
+      { name: '노을 우레', tint: 0xffa08c, light: 1.15, glow: 0xff9a5c, fire: 0xff7a3c, stone: 0x5a3a38, native: 'heat', hint: '자주 벼락을 불러요. 다가설 틈을 노리세요.', habit: { likes: 'storm', armour: 1.1 } },
+      { name: '서리 우레', tint: 0xf2f4ff, light: 1.2, glow: 0x8fe3ff, fire: 0x58c8ff, stone: 0x8d9db5, native: 'chase', hint: '자주 빛을 그려요. 화면 가운데로 끝까지 따라가세요.', habit: { likes: 'trace', hp: 1.05 } },
     ],
   },
   ...FIFTY,
@@ -277,10 +277,11 @@ function sitUp(id, weak, tilt, more) {
   const b = BODIES[id], kind = SPECIES[id]; if (!b) return
   const k = Math.min(1.25, Math.max(0.85, b.reach / 0.75)), core = b.cores[weak], { wears, eyes, face, leg, ...rest } = kind; for (const key in kind) delete kind[key]
   Object.assign(kind, rest, { ...(kind.floats || rest.floats ? { lean: b.lean ?? 0.35 } : { upright: true }), small: true, foot: b.foot, hops: b.hops, mid: b.mid, raised: b.raised, stiff: b.stiff, tall: b.tall, wide: b.wide, weakAt: weak, mouth: b.mouth, coreJoint: core.joint, coreTilt: tilt,
-    model: new URL(`../../assets/kinds/${id}.glb`, import.meta.url).href, shape: [{ part: 'core', ...core }, ...b.shape], plates: b.plates,
+    model: new URL(`../../assets/kinds/${id}.glb`, import.meta.url).href, shape: [{ part: 'core', ...core, ...(kind.shape || rest.shape).some((q) => q.eyes) && { eyes: true } }, ...b.shape], plates: b.plates,
     forms: Object.fromEntries(Object.entries(kind.forms || rest.forms).map(([f, { name, text, wild }]) => [f, { name, text, wild, ...look(f, b, k) }])) }, more)
 }
 sitUp('bau', 'back', 1.1, { pick: [0, 1, -1.3] }); sitUp('gru', 'chest', -1.35); sitUp('neoul', 'belly', -2.6, { hidesCore: true })
+for (const id of ['maru', 'ure']) { const b = BODIES[id]; sitUp(id, 'brow', 0.35, b && { ...(b.eyes && { eyes: b.eyes }), signs: { count: id === 'maru' ? 12 : 10, r: 0.36 * b.reach / 0.75 + 0.08, y: b.tall * 0.62, z: b.back[0][3], size: 0.085 } }) } // the gatekeepers
 for (const [species, grade] of [['bau', 1], ['gru', 2], ['neoul', 3], ['maru', 4], ['ure', 5]]) SPECIES[species].grade = grade
 export { GRADES, NEWCOMERS, STARTERS }
 export const gradeOf = (species) => GRADES[SPECIES[species].grade]
