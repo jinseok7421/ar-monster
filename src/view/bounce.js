@@ -54,7 +54,7 @@ export class Bounce {
       case 'mend:warn': p.squash = 0.8; p.lean = 0.12; break
       case 'rocks:open': case 'wave:open': case 'hush:open': case 'still:open': case 'creep:open': case 'storm:open': case 'trace:open': case 'swell:open': case 'blade:open': p.squash = 0.93 + Math.sin(time * 5) * 0.035; p.lean = 0.06; p.tilt = Math.sin(time * 2.4) * 0.07; break // out of breath
       case 'stagger': p.squash = 0.9 + Math.sin(time * 8.4) * 0.05; p.tilt = Math.sin(time * 4.2) * 0.24; p.lean = Math.cos(time * 4.2) * 0.1; break
-      case 'down': p.squash = 0.74 + breath * 0.012; p.tilt = 0.2; p.lean = 0.08; break
+      case 'down': p.squash = 0.87 + breath * 0.02; p.tilt = 0.09; p.lean = 0; break // tired, its face still to be seen
       case 'hop': p.jump = Math.sin(k * Math.PI) * 0.16; p.squash = k < 0.12 || k > 0.92 ? 0.78 : 1.12; break
       case 'happy': { const b = time * 6.2; p.jump = Math.abs(Math.sin(b)) * 0.17; p.squash = 0.86 + Math.abs(Math.sin(b)) * 0.26; p.tilt = Math.sin(b) * 0.14; break }
       case 'taunt': { const b = time * 7; p.jump = Math.abs(Math.sin(b)) * 0.07; p.squash = 0.88 + Math.abs(Math.sin(b)) * 0.2; p.lean = -0.12; break }

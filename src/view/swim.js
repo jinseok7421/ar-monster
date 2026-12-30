@@ -8,6 +8,8 @@ const REST = {
   up: 0.05, back: 0, limp: 0, shiver: 0, // flippers raised, laid back along the body, hanging
 }
 
+const LOOKS = new Set(['stand', 'sit', 'down', 'stroked', 'happy', undefined])
+
 export class Swim {
   constructor(rig, { mid = 1.2, raised = 0, stiff = 1, foot, hops = false, arms = 1, small = false } = {}) {
     this.small = small // a big head on a small body: it falls back, not onto the weak spot of the breast
@@ -51,7 +53,7 @@ export class Swim {
       case 'blade:open': case 'swell:open': case 'dive:open': p.beat = 0.3; p.rate = 4; p.headY = Math.sin(time * 3) * 0.4; p.headX = -0.2; p.up = 0.15; p.jaw = 0.25; break
       case 'stagger': p.limp = 1; p.beat = 0.12; p.rate = 11; p.headX = this.small ? -0.3 : 0.3; p.headY = Math.sin(time * 5) * 0.4; p.headZ = Math.cos(time * 5) * 0.3; p.roll = Math.sin(time * 3.1) * 0.16; p.jaw = 0.3; break
       case 'hop': p.pitch = -0.3 * Math.cos(k * Math.PI); p.lift = Math.sin(k * Math.PI) * 0.18; p.beat = 0.7; p.rate = 10; quick = 18; break
-      case 'down': p.lift = floor; p.limp = 1; p.beat = 0.05; p.rate = 1.5; p.headX = 0.3; p.headY *= 0.4; p.roll = 0.1; quick = 3.2; break
+      case 'down': p.lift = floor; p.limp = 1; p.beat = 0.05; p.rate = 1.5; p.headX = this.small ? -0.16 : 0.3; p.headY *= this.small ? 0.9 : 0.4; p.headZ = this.small ? 0.2 : 0; p.roll = this.small ? 0.04 : 0.1; quick = 3.2; break
       case 'sit': p.lift = -0.3 * this.mid; p.beat = 0.16; p.rate = 1.7; p.back = 0.35; p.headX = 0.1; quick = 4; break
       case 'happy': p.roll = Math.sin(time * 3.4) * 0.35; p.lift = Math.sin(time * 6) * 0.06; p.beat = 0.65; p.rate = 7; p.headZ = Math.sin(time * 5) * 0.25; p.jaw = 0.25; break
       case 'stroked': p.lift = -0.25 * this.mid; p.headX = -0.25; p.headZ = 0.35; p.headY *= 0.3; p.beat = 0.12; p.rate = 1.6; p.back = 0.25; quick = 4; break
@@ -85,6 +87,7 @@ export class Swim {
       case 'gaze': p.up = 0.55; p.beat = 0.03; p.headX = 0; p.shiver = 0.4; quick = 16; break
       case 'slam': p.lift = -0.3 * this.mid + 0.5 * smooth((s.t - 0.45) / 0.3); p.pitch = -0.7 * smooth((s.t - 0.4) / 0.25); p.back = 1; p.beat = 0.1; quick = 18; break
     }
+    if (this.small && look && LOOKS.has(s.act)) p.headX = Math.max(-0.62, p.headX - clamp(Math.atan2((look.y ?? 1) - (s.y || 0) - this.mid - 0.15, Math.max(0.3, Math.hypot(look.x - s.x, look.z - s.z))) * 0.75, 0, 0.6)) // up to the face of whoever stands before it
     if (this.arms < 1) { for (const key of ['up', 'back', 'limp', 'beat']) p[key] *= this.arms; p.pitch *= 0.5; p.roll *= 0.5; p.headZ *= 0.5 }
     const n = this.now, glide = 1 - Math.exp(-quick * dt)
     for (const key in p) n[key] = lerp(n[key], p[key], glide)
