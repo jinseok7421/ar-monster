@@ -11,7 +11,7 @@ const REST = {
 const LOOKS = new Set(['stand', 'sit', 'down', 'stroked', 'happy', undefined])
 
 // Heads that were made looking to one side: how far (in radians) they have to turn to look straight ahead.
-export const AIM = { 'hanui+': 0.68, aginuri: 0.13, sangun: 0.12, 'sangun+': 0.08, igeul: 0.12, 'igeul+': 0.24, janbyeol: -0.25, gru: -0.25, moru: -0.2, moraemi: 0.2, irang: -0.1, isul: 0.1, chorong: 0.1 }
+export const AIM = { aginuri: 0.13, sangun: 0.12, 'sangun+': 0.08, igeul: 0.12, 'igeul+': 0.24, janbyeol: -0.25, gru: -0.25, moru: -0.2, moraemi: 0.2, irang: -0.1, isul: 0.1, chorong: 0.1 }
 
 export class Swim {
   constructor(rig, { mid = 1.2, raised = 0, stiff = 1, foot, hops = false, arms = 1, small = false, aim = 0 } = {}) {

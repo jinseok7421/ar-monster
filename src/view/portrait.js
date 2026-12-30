@@ -9,6 +9,7 @@ import { LIDS } from '../game/lids.js'
 import { circle } from './runes.js'
 
 const SIZES = { wide: [1080, 800], face: [240, 240] }
+const WINGED = { hanbyeol: 1.05, onsae: 1 } // known by their wings and not by the face
 const urls = new Map()
 const keyOf = (job) => JSON.stringify([job.view, ...[job.pet, job.foe].map((o) => o && [o.species, o.variant, o.form || null, bodyKey(o), !!o.shadow])])
 
@@ -101,19 +102,20 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   scene.updateMatrixWorld(true)
   if (view === 'face') for (const { signs } of made) if (signs) signs.visible = false // they would run across the face
   const skull = view === 'face' && made[0].kind.face && made[0].kind.shape.find((q) => q.part === 'body' && q.joint === 'head')
-  if (view === 'face' && made[0].kind.whole) { // all of it: known by its wings, not by its face
-    const box = new THREE.Box3().setFromObject(made[0].root), c = box.getCenter(new THREE.Vector3()); camera.position.set(c.x - 0.5, c.y + 1, 3.1); camera.lookAt(c); fit(camera, made, w, h, 1.28 * made[0].kind.whole)
+  const whole = made[0].kind.whole || (pet && WINGED[bodyKey(pet)])
+  if (view === 'face' && whole) { // all of it: known by its wings, not by its face
+    const box = new THREE.Box3().setFromObject(made[0].root), c = box.getCenter(new THREE.Vector3()); camera.position.set(c.x - 0.5, c.y + 1, 3.1); camera.lookAt(c); fit(camera, made, w, h, 1.28 * whole)
   } else if (skull) { // heads of every size: nearer to the middle of the head than to the nose, and as wide as it needs
     const at = made[0].partAt(skull, scene), mouth = made[0].mouth(scene)
     camera.fov *= Math.min(1.6, Math.max(1.05, skull.r / 0.095)); camera.updateProjectionMatrix()
     camera.lookAt(new THREE.Vector3(at.x, at.y, at.z).lerp(mouth, 0.4))
   } else if (view === 'face') camera.lookAt(made[0].mouth(scene).add(new THREE.Vector3(-0.02, 0.07, 0)))
   else { camera.lookAt(pet && foe ? 0.06 : 0, 0.42, 0); fit(camera, made, w, h, made[0].kind.small ? 1.08 : 1) } // room to hop
-  const eyes = view === 'face' && !made[0].kind.whole && made[0].looksOut()
+  const eyes = view === 'face' && !whole && made[0].looksOut()
   if (eyes) { // crowns and hats may be cut, the eyes never
     camera.updateMatrixWorld(true)
     const [a, b] = eyes.map((e) => e.project(camera)), wide = Math.abs(a.x - b.x), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2
-    const k = Math.max(1, wide / 0.85), to = (v, lo, hi) => v - Math.min(hi, Math.max(lo, v / k)) * k, fw = w / k, fh = h / k
+    const k = Math.max(1, wide / 0.7), to = (v, lo, hi) => v - Math.min(hi, Math.max(lo, v / k)) * k, fw = w / k, fh = h / k
     camera.setViewOffset(fw, fh, ((to(x, -0.06, 0.06) + 1) / 2) * fw - w / 2, ((1 - to(y, -0.2, 0.2)) / 2) * fh - h / 2, w, h)
   }
   beasts.push(...made)
