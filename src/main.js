@@ -30,6 +30,7 @@ import { called, carvable, CUT, cutOf, CUTS, due, GIVEN, held, owned, skilled, S
 // Drawn beforehand: nobody loads fifty bodies for a book. One that grew, of a kind with several colourings, is painted as it is.
 const kingFace = (id) => new URL(`../assets/faces/${id}.webp`, import.meta.url).href
 const faceOf = (one) => kindOf(one).face || (!one.evolved && !one.form && SPECIES[one.species].variants?.[one.variant || 0]?.face)
+const grownFace = (one) => one.form && !one.evolved && !SPECIES[one.species].king ? new URL(`../assets/grown/${one.species}${one.variant ? `-${one.variant}` : ''}-${one.form}.webp`, import.meta.url).href : null // painted beforehand by grown.py
 const nearFace = (one) => faceOf(one) || faceOf({ ...one, form: null }) // of one that has grown: as it was before, better than none
 const medalOf = (one, text = calledIn(one)) => { const src = nearFace(one); return src ? { src, text, colour: gradeOf(one.species).colour, small: true } : undefined }
 
@@ -669,7 +670,7 @@ const game = {
   ripen(pet, next) {
     const { hud, effects, stage } = this
     hud.sheet({ solid: !stage, title: `${withEnd(pet.name, '이', '가')} 자랄 때가 됐어요`, big: '생김새와 기술이 달라져요. 한 번 고르면 바꿀 수 없어요.',
-      cards: Object.entries(SPECIES[pet.species].forms).map(([id, f]) => ({ id: `form-${id}`, title: f.name, text: f.text, do: () => {
+      cards: Object.entries(SPECIES[pet.species].forms).map(([id, f]) => ({ id: `form-${id}`, title: f.name, picture: { alt: '', into: (show) => show(grownFace({ species: pet.species, variant: pet.variant, form: id })) }, text: f.text, do: () => {
         pet.form = id
         this.grew = true
         count(this.save, 'grown')

@@ -8,7 +8,7 @@ import { bodyKey } from '../game/evolved.js'
 import { LIDS } from '../game/lids.js'
 import { circle } from './runes.js'
 
-const SIZES = { wide: [1080, 800], face: [240, 240] }
+const SIZES = { wide: [1080, 800], face: [240, 240], whole: [300, 300] } // whole: for assets/grown only, painted beforehand (grown.py)
 const WINGED = { hanbyeol: 1.05, onsae: 1 } // known by their wings and not by the face
 const urls = new Map()
 const keyOf = (job) => JSON.stringify([job.view, ...[job.pet, job.foe].map((o) => o && [o.species, o.variant, o.form || null, bodyKey(o), !!o.shadow])])
@@ -83,7 +83,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   scene.add(key, rim)
   camera.position.set(0, 0.62, 3.1)
   const eye = { x: 0, y: 0.6, z: 3 }
-  if (pet) made.push(pose(scene, models, pet, { x: view === 'face' || !foe ? 0 : -0.24, z: 0, yaw: view !== 'face' ? 0.26 : LIDS[bodyKey(pet)] ? 0 : 0.5, act: 'stand' }, eye, false))
+  if (pet) made.push(pose(scene, models, pet, { x: view === 'face' || !foe ? 0 : -0.24, z: 0, yaw: view === 'whole' ? 0.2 : view !== 'face' ? 0.26 : LIDS[bodyKey(pet)] ? 0 : 0.5, act: 'stand' }, eye, false))
   // The fierce ones stand in a dark cave's light; a gentle one is seen by day.
   if (made[0]?.kind.small) { scene.environmentIntensity = 0.62; key.intensity = 3.1; key.color.set(0xfff3e2); key.position.set(0.9, 1.7, 3.2); rim.intensity = 3.6 }
   if (foe) {
@@ -100,7 +100,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
     }
   }
   scene.updateMatrixWorld(true)
-  if (view === 'face') for (const { signs } of made) if (signs) signs.visible = false // they would run across the face
+  if (view !== 'wide') for (const { signs } of made) if (signs) signs.visible = false // they would run across the face
   const skull = view === 'face' && made[0].kind.face && made[0].kind.shape.find((q) => q.part === 'body' && q.joint === 'head')
   const whole = made[0].kind.whole || (pet && WINGED[bodyKey(pet)])
   if (view === 'face' && whole) { // all of it: known by its wings, not by its face
