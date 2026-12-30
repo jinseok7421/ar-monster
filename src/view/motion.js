@@ -107,7 +107,7 @@ export class Motion {
       case 'sit': p.pitch = -0.38; p.drop = 0.13; p.curl = 1; p.headX = 0.25; p.tailY = Math.sin(time * 6) * 0.35; quick = 6; break
       case 'happy': p.headX = -0.25; p.headZ = Math.sin(time * 7) * 0.2; p.tailX = 0.3; p.tailY = Math.sin(time * 13) * 0.8; p.lift = Math.abs(Math.sin(time * 6.5)) * 0.05; p.jaw = 0.25; this.breath = 2; break
       case 'stroked': p.headX = -0.3 + Math.sin(time * 2) * 0.05; p.headZ = 0.35; p.drop = 0.03; p.tailY = Math.sin(time * 5) * 0.4; p.headY *= 0.3; quick = 5; break
-      case 'eat': p.front = 0.12; p.pitch = 0.18; p.headX = 0.75; p.headY = 0; p.jaw = 0.25 + Math.sin(time * 17) * 0.25; break
+      case 'eat': { const dip = s.t < 0.6; p.headY = 0; quick = 14; if (dip) { p.front = 0.34; p.pitch = 0.34; p.headX = 1.05; p.jaw = 0.5 } else { p.pitch = -0.04; p.headX = -0.04 + Math.sin(time * 15) * 0.05; p.jaw = 0.22 + Math.sin(time * 15) * 0.2 } p.tailY = Math.sin(time * 9) * 0.5; break } // a bite, then it looks up and chews
       case 'sleep': p.drop = 0.2; p.headX = 0.6; p.headY = 0.7; p.tailY = 1; p.limp = 1; this.breath = 0.6; quick = 2.5; break
       case 'dig': p.pitch = 0.4; p.headX = 0.4; p.lift = -smooth((k - 0.3) / 0.7) * 0.95; p.scrape = 1; quick = 16; break
       case 'taunt': p.drop = 0.03; p.headX = -0.35; p.jaw = 0.4 + Math.sin(time * 16) * 0.3; p.tailX = 0.7; p.tailY = Math.sin(time * 12) * 0.4; this.breath = 3; break
