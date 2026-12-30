@@ -42,7 +42,7 @@ svg .full{fill:currentColor;stroke:none}
 .grow i{position:absolute;inset:3px;border-radius:12px;background:linear-gradient(#8fe08a,#4fae66);clip-path:inset(0 calc(100% - max(7%,var(--k)*100%)) 0 0 round 12px)}
 .grow span{position:relative;text-shadow:0 1px 3px #000c,0 0 2px #000}
 /* first page: evening light, its pet in the middle of it */
-.sheet.home{background:radial-gradient(62% 30% at 50% 27%,#ffd9a0e6,#f2a06e8c 45%,#f2a06e00),linear-gradient(#5b4a93,#a5648f 26%,#5c3d74 46%,#2a1e46 62%,var(--ink))}
+.sheet.home,.sheet.warm{background:radial-gradient(62% 30% at 50% 27%,#ffd9a0e6,#f2a06e8c 45%,#f2a06e00),linear-gradient(#5b4a93,#a5648f 26%,#5c3d74 46%,#2a1e46 62%,var(--ink))}
 .home .portrait{min-height:min(230px,31vh);margin-bottom:-30px;-webkit-mask-image:linear-gradient(#000 82%,transparent 99%);mask-image:linear-gradient(#000 82%,transparent 99%)}
 .portrait+h1::before{display:none}.home h1{text-align:center;font-size:31px}.home .portrait+h1{text-shadow:0 2px 10px #2a1e46,0 0 4px #2a1e46}
 .home p{text-align:center;align-self:center}.home p.big{font-size:17px}
@@ -66,6 +66,9 @@ svg .full{fill:currentColor;stroke:none}
 .photo{display:block;align-self:center;width:auto!important;max-width:100%;max-height:58vh;border-radius:5px;box-shadow:0 12px 40px #000a}
 .card.faced{padding-left:104px;position:relative;min-height:104px}
 .face{position:absolute;left:10px;top:10px;width:84px;height:84px;border-radius:10px;background:#1f1734;opacity:0;transition:opacity .4s}.face.on{opacity:1}
+.goals{list-style:none;display:grid;gap:9px;margin:0;padding:0}.goals li{display:grid;grid-template-columns:1fr auto;gap:3px 12px;padding:11px 14px 12px;border-radius:14px;background:var(--low);border:1px solid var(--line)}
+.goals b{font-weight:800}.goals small{align-self:center;color:var(--dim);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}.goals span{grid-column:1/-1;color:var(--dim);font-size:15px;line-height:1.4}
+.goals i{grid-column:1/-1;height:6px;margin-top:4px;border-radius:3px;background:linear-gradient(90deg,var(--gold) calc(var(--part)*100%),#0006 0)}.goals .done{border-color:var(--gold)}.goals .done small{color:var(--gold)}.goals .done i{display:none}
 .long{display:grid;gap:12px;margin:0}.long dt{font-weight:800}.long dd{margin:0;color:var(--dim);font-size:15.5px;line-height:1.4}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .cell{display:grid;gap:4px;justify-items:stretch;padding:6px 6px 8px;border-radius:15px;background:var(--low);border:1px solid var(--gold);text-align:center}
@@ -73,8 +76,8 @@ svg .full{fill:currentColor;stroke:none}
 .shot{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:11px;background:#1f1734;opacity:0;transition:opacity .4s;font-weight:800;font-size:30px;line-height:1;color:var(--line)}.shot.on{opacity:1}
 .cell b{font-size:14.5px;line-height:1.25;white-space:nowrap}.cell.dim b{color:var(--dim);font-weight:700}
 .cell span{display:flex;gap:4px}.cell em{flex:1;font-style:normal;font-size:12px;line-height:1.6;border-radius:6px;color:#9488a8;background:#1f1734}.cell em.on{background:var(--ember);color:#231302;font-weight:800}
-.shot.shape{filter:brightness(0) invert(.27) sepia(.5) hue-rotate(215deg);background:none}
-.shot.dark{filter:brightness(.16) saturate(.7)}
+.shot.shape,.face.shape{filter:brightness(0) invert(.27) sepia(.5) hue-rotate(215deg);background:none}
+.shot.dark{filter:brightness(.62) saturate(.25)}
 .cell.toned{position:relative;border-color:var(--tone)}.cell.dim.toned{border-color:var(--line)}.sheet .cell small{position:absolute;right:9px;top:9px;padding:0 6px;border-radius:5px;background:#0a0612cc;color:var(--tone);font-size:11.5px;font-weight:800;line-height:1.6}
 .tabs{display:flex;flex-wrap:wrap;gap:8px}.tabs button{min-height:44px;padding:0 13px;border-radius:15px;background:var(--low);border:1px solid var(--line);color:var(--tone,var(--bone));font-size:14px;font-weight:800}.tabs button.on{border-color:var(--tone,var(--gold));box-shadow:inset 0 0 0 1px var(--tone,var(--gold))}
 .links{display:flex;flex-wrap:wrap;gap:0 20px;margin:-4px 0}
@@ -91,6 +94,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 /* the new friend */
 .medal{display:grid;justify-items:center;gap:6px}
 .medal img{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#fff2d6,color-mix(in srgb,var(--tone) 55%,#2a1e46) 78%);box-shadow:0 0 0 4px #fff4dc,0 0 0 9px var(--tone),0 0 44px color-mix(in srgb,var(--tone) 60%,#0000);animation:arrive .5s cubic-bezier(.2,1.6,.4,1) both}
+.emblem{position:relative;align-self:center;display:grid;place-items:center;width:132px;height:132px;border-radius:50%;color:#ffe7b0;background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--tone) 75%,#fff),var(--tone) 46%,#2a1e46);border:3px solid var(--gold);box-shadow:0 0 44px color-mix(in srgb,var(--tone) 55%,#0000),0 10px 26px #1c1532aa}
+.emblem svg{width:74px;height:74px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.emblem+h1{text-align:center}.emblem+h1::before{display:none}
+.warm .portrait{min-height:min(270px,36vh);margin-bottom:-26px;-webkit-mask-image:linear-gradient(#000 84%,transparent 99%);mask-image:linear-gradient(#000 84%,transparent 99%)}.warm p.big{text-align:center;align-self:center}
 .medal.small img{width:92px;height:92px}.medal.small b{margin-top:8px}
 .medal b{margin-top:12px;padding:2px 14px;border-radius:12px;background:#0f0a1fb0;color:var(--tone);font-size:14.5px}
 .medal span{display:flex;gap:6px}.medal span svg{width:34px;height:34px;fill:#ffffff24;stroke:#ffffff40;stroke-width:1.2;stroke-linejoin:round}.medal span svg.on{fill:#ffd15c;stroke:#fff0b8;animation:arrive .4s cubic-bezier(.2,1.8,.4,1) calc(.35s + var(--i)*.18s) both}

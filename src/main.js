@@ -28,6 +28,7 @@ import { alone as fromHome, browserName, outOfKakao, place } from './where.js'
 import { called, carvable, CUT, cutOf, CUTS, due, GIVEN, held, owned, skilled, SPELLS, suits, uncarved, wonWith } from './game/spells.js'
 
 // Drawn beforehand: nobody loads fifty bodies for a book. One that grew, of a kind with several colourings, is painted as it is.
+const kingFace = (id) => new URL(`../assets/faces/${id}.webp`, import.meta.url).href
 const faceOf = (one) => kindOf(one).face || (!one.evolved && !one.form && SPECIES[one.species].variants?.[one.variant || 0]?.face)
 
 
@@ -187,7 +188,7 @@ const game = {
 
   profile() {
     const { pet } = this, kind = kindOf(pet), form = formOf(pet)
-    this.hud.sheet({ solid: true, picture: this.portrait({ view: 'wide', pet }, pet.name), title: pet.name,
+    this.hud.sheet({ solid: true, warm: true, picture: this.portrait({ view: 'wide', pet }, pet.name), title: pet.name,
       facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...this.about(pet).slice(0, 3)],
       long: [...(pet.evolved ? [[kind.name, kind.story], roarOf(pet.species)] : []), ...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)])],
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }, { text: '이름 바꾸기', id: 'rename', quiet: true, do: () => this.christen(pet, undefined, () => this.profile(), '새 이름을 지어 주세요') }] })
@@ -198,7 +199,7 @@ const game = {
     const { kinds, count, all } = collection(this.save.pets, this.save.road, this.save.met, this.save.seen), bodies = new Set(kinds.map((k) => k.species)), mine = new Set(this.save.pets.map((p) => p.species))
     const list = kinds.filter((k) => !grade || k.grade === grade).sort((a, b) => a.grade - b.grade), of = (g) => [...bodies].filter((s) => SPECIES[s].grade === g)
     this.hud.sheet({ solid: true, keep, title: `모은 몬스터 ${mine.size} / ${bodies.size}종`,
-      text: count === all ? '모두 모았어요.' : `빛깔과 자란 모습까지는 ${count} / ${all}이에요. 아래 칸이 자란 모습과 진화예요. 내 펫을 키우거나 ${WILD.from}단계부터 나오는 자란 몬스터와 계약하면 모여요.${kinds.some((k) => k.deep && !k.owned) ? ` 마루와 우레는 깊은 문의 ${nth(DEEP.claim)} 문마다 기다려요.${this.save.ends ? ' 그림자를 이긴 뒤로는 방으로 찾아오기도 해요.' : ''}` : ''}`,
+      text: count === all ? '모두 모았어요.' : `빛깔과 자란 모습까지는 ${count} / ${all}이에요. 펫을 키우거나 자란 몬스터와 계약하면 아래 칸이 채워져요.${kinds.some((k) => k.deep && !k.owned) ? ` 마루와 우레는 깊은 문에서 기다려요.${this.save.ends ? ' 이제는 방으로 찾아오기도 해요.' : ''}` : ''}`,
       tabs: [{ id: 'grade0', text: '전체', on: !grade, do: () => this.book(0, true) }, ...Object.entries(GRADES).map(([g, q]) => ({ id: `grade${g}`, text: `${q.name} ${of(+g).filter((s) => mine.has(s)).length}/${of(+g).length}`, colour: q.colour, on: grade === +g, do: () => this.book(+g, true) }))],
       grid: list.map((k) => ({ id: `kind${kinds.indexOf(k)}`, title: k.met ? nature(k).name : '?', tag: [GRADES[k.grade].name, GRADES[k.grade].colour], marks: [...k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]), ...(k.last !== undefined ? [['진화', !!k.last]] : [])],
         dim: !k.owned, picture: !k.met ? { alt: '', shape: true, into: (show) => show(faceOf({ species: k.species, variant: k.variant })) } : k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, ...(!SPECIES[k.species].face && { form: k.shape }) } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
@@ -221,13 +222,13 @@ const game = {
     told(save, news(save)); this.keep()
     this.hud.sheet({ solid: true, title: `발자취 ${mine} / ${all.length}`, big: `마법탄은 지금 ${COLOURS[now].name}이에요.${next ? ` 발자취 ${next.from - mine}개를 더 남기면 ${next.name}을 얻어요.` : ''}`,
       swatches: may.length > 1 && may.map((id) => ({ id: `colour-${id}`, label: COLOURS[id].name, colours: [COLOURS[id].plain, COLOURS[id].strong], on: id === now, do: () => { save.colour = id; this.keep(); play('knot'); this.steps() } })),
-      long: all.sort((a, b) => (b.now >= b.of) - (a.now >= a.of)).map((t) => [`${t.now >= t.of ? '◆' : '◇'} ${t.name}`, `${t.text}${t.of > 1 ? ` · ${t.now} / ${t.of}` : ''}`]),
+      goals: all.sort((a, b) => (b.now >= b.of) - (a.now >= a.of) || b.now / b.of - a.now / a.of),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
   },
 
   page(k, grade = 0) {
     const one = { species: k.species, variant: k.variant }, mine = this.save.pets.filter((p) => p.species === k.species && p.variant === k.variant)
-    this.hud.sheet({ solid: true, picture: this.portrait(k.owned ? { view: 'wide', pet: k.last ? { ...one, form: k.last.form, evolved: 1 } : { ...one, form: k.shape } } : { view: 'wide', foe: one }, ''), title: nature(k).name, big: nature(k).hint, text: SPECIES[k.species].story,
+    this.hud.sheet({ solid: true, warm: k.owned, picture: this.portrait(k.owned ? { view: 'wide', pet: k.last ? { ...one, form: k.last.form, evolved: 1 } : { ...one, form: k.shape } } : { view: 'wide', foe: one }, ''), title: nature(k).name, big: nature(k).hint, text: SPECIES[k.species].story,
       facts: [['등급', GRADES[k.grade].name], ['기술', SPECIES[k.species].skills.map((q) => q[1]).join(', ')], ['함께하는 펫', mine.map((p) => p.name).join(', ') || '아직 없음'], ...k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, f.owned ? '모았어요' : '아직']), ...(k.last !== undefined ? [['진화', k.last ? natureOf({ ...one, evolved: 1 }).name : '아직']] : [])],
       long: k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, SPECIES[k.species].forms[f.form].text]).concat(k.last ? [[EVOLVED[k.species].name, EVOLVED[k.species].story]] : []),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.book(grade) }] })
@@ -245,7 +246,7 @@ const game = {
     const { save, hud } = this, order = save.pets.map((p, i) => [p, i]).sort(([, a], [, b]) => (b === save.active) - (a === save.active) || b - a) // the one at the side first, then whoever came last
     hud.sheet({ solid: true, title: '누구와 갈까요?', cards: order.map(([p, i]) => ({
       id: `pet${i}`, picture: this.stage ? null : this.portrait({ view: 'face', pet: p }, ''), title: p.name + (evolves(p) ? ' · 진화할 수 있어요' : i === save.active ? ' · 지금 함께' : p.offered?.length ? ` · 배울 것 ${1 + (p.more || 0)}개` : ''),
-      text: `${p.evolved ? `${kindOf(p).name} · ` : ''}${formOf(p)?.name || SPECIES[p.species].role} · 이긴 싸움 ${p.wins}번\n${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
+      text: `${p.evolved ? `${kindOf(p).name} · ` : ''}${formOf(p)?.name || SPECIES[p.species].role}\n${p.wins}번 이김 · ${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
       do: () => { save.active = i; this.keep(); if (p.offered?.length || ripe(p)) this.lessons([p], () => { this.grew = false; back() }); else back() }, // what a new one learns is chosen when it first comes along
     })), buttons: [{ text: '그대로 가기', plain: true, do: back }] })
   },
@@ -735,8 +736,8 @@ const game = {
     const { save, hud } = this, now = boon(save), next = waiting(save)
     this.state = 'sheet'; this.purpose = 'fight'
     if (!save.seen.sky) { save.seen.sky = true; this.keep() }
-    hud.sheet({ solid: !this.stage, keep, title: '하늘 문', big: '하늘의 네 귀퉁이를 지키는 이들이에요. 계약하는 상대가 아니라, 겨뤄서 인정받는 상대예요.', text: now ? `지금은 ${withEnd(SPECIES[now.id].name, '이', '가')} 빌려준 힘을 지니고 있어요. 깊은 문에서는 쓸 수 없어요.` : '이기면 힘을 하나 빌려줘요. 깊은 문 밖의 싸움에서 늘 함께해요.',
-      cards: KINGS.map((k) => ({ id: `king-${k.id}`, on: now === k, title: openKing(save, k.id) ? `${SPECIES[k.id].name} · ${k.side} 하늘` : `${k.side} 하늘`, text: passedKing(save, k.id) ? `${k.gift}. ${lent(k)}` : openKing(save, k.id) ? '기다리고 있어요.' : save.level < k.from ? `${k.from}단계부터 만날 수 있어요.` : `먼저 ${SPECIES[next.id].name}에게 인정받아야 해요.`, do: () => (openKing(save, k.id) ? this.kingPage(k) : this.sky(true)) })),
+    hud.sheet({ solid: !this.stage, keep, emblem: ['sky', '#d08a3c'], title: '하늘 문', big: '하늘의 네 귀퉁이를 지키는 이들이에요. 계약하는 상대가 아니라, 겨뤄서 인정받는 상대예요.', text: now ? `지금은 ${withEnd(SPECIES[now.id].name, '이', '가')} 빌려준 힘을 지니고 있어요. 깊은 문에서는 쓸 수 없어요.` : '이기면 힘을 하나 빌려줘요. 깊은 문 밖의 싸움에서 늘 함께해요.',
+      cards: KINGS.map((k) => ({ id: `king-${k.id}`, picture: openKing(save, k.id) ? { alt: '', into: (show) => show(kingFace(k.id)) } : { alt: '', shape: true, into: (show) => show(kingFace(k.id)) }, on: now === k, title: openKing(save, k.id) ? `${SPECIES[k.id].name} · ${k.side} 하늘` : `${k.side} 하늘`, text: passedKing(save, k.id) ? `${k.gift}. ${lent(k)}` : openKing(save, k.id) ? '기다리고 있어요.' : save.level < k.from ? `${k.from}단계부터 만날 수 있어요.` : `먼저 ${SPECIES[next.id].name}에게 인정받아야 해요.`, do: () => (openKing(save, k.id) ? this.kingPage(k) : this.sky(true)) })),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => (this.stage ? this.after() : this.home()) }] })
   },
   kingPage(k) {
@@ -777,7 +778,7 @@ const game = {
     this.purpose = 'deep'
     const away = () => { this.purpose = 'fight'; if (this.stage) this.after(); else this.home() }
     if (!run) {
-      return hud.sheet({ solid: !this.stage, title: '깊은 문', big: '몬스터가 이어서 나오고, 다음 싸움은 남은 하트로 해요. 문을 지날 때마다 축복 셋 중 하나를 골라요.', text: `문 ${DEEP.claim}개를 지날 때마다 쓰러뜨린 몬스터 하나와 바로 계약해요. 지면 처음부터예요.`,
+      return hud.sheet({ solid: !this.stage, emblem: ['deep', '#7a5bd0'], title: '깊은 문', big: '몬스터가 이어서 나오고, 다음 싸움은 남은 하트로 해요. 문을 지날 때마다 축복 셋 중 하나를 골라요.', text: `문 ${DEEP.claim}개를 지날 때마다 쓰러뜨린 몬스터 하나와 바로 계약해요. 지면 처음부터예요.`,
         facts: save.deep ? [['가장 깊이 간 곳', `${nth(save.deep)} 문`], ...(save.ends ? [['그림자를 이긴 횟수', `${save.ends}번`], ['가장 무거운 맹세', save.vowed ? `${save.vowed}개` : '아직 없어요']] : [])] : undefined,
         buttons: [{ text: '들어가기', id: 'down', do: (b) => { save.run = enter(save.pets); this.keep(); this.descend(b) } }, { text: `오늘의 문${save.day?.of === today() && save.day.best ? ` · ${nth(save.day.best)} 문까지` : ''}`, id: 'day', plain: true, do: () => this.daily() },
           ...(save.ends ? [{ text: '맹세하고 들어가기', id: 'vow', plain: true, do: () => this.vow() }] : []), ...this.runeButton(() => this.deep()), ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', quiet: true, do: () => this.choose(() => this.deep()) }] : []), { text: '돌아가기', id: 'back', quiet: true, do: away }] })

@@ -44,7 +44,7 @@ export class Hud {
     s.hidden = !parts
     if (!parts) return s
     $('call').classList.remove('on')
-    s.className = 'sheet' + (parts.solid ? ' solid' : '') + (parts.home ? ' home' : '')
+    s.className = 'sheet' + (parts.solid ? ' solid' : '') + (parts.home ? ' home' : '') + (parts.warm ? ' warm' : '')
     const add = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; s.append(e); return e }
     // A picture that comes when it is drawn; its place is kept, so nothing jumps.
     const picture = (parent, one, cls) => { const i = document.createElement('img'); i.className = cls + (one.dark ? ' dark' : '') + (one.shape ? ' shape' : ''); i.alt = one.alt || ''; parent.append(i); if (one.soon) queueMicrotask(() => { // its face until the whole of it is drawn; after the rest of the page, so that nothing else moves
@@ -57,6 +57,7 @@ export class Hud {
       canvas.className = 'living'; canvas.setAttribute('aria-hidden', 'true'); s.append(canvas); lie(); new ResizeObserver(lie).observe(i); i.classList.add('still')
     }) }
     if (parts.picture) picture(s, parts.picture, 'portrait')
+    if (parts.emblem) { const [icon, tone] = parts.emblem, e = add('div', undefined, 'emblem'); e.setAttribute('aria-hidden', 'true'); e.style.setProperty('--tone', tone); e.innerHTML = ICONS[icon] }
     if (parts.medal) { // whoever came along, in a ring of the colour of its grade, and how well it was won
       const m = add('div', undefined, parts.medal.small ? 'medal small' : 'medal'), i = document.createElement('img'), t = document.createElement('b'), stars = document.createElement('span')
       i.src = parts.medal.src; i.alt = ''; t.textContent = parts.medal.text; m.style.setProperty('--tone', parts.medal.colour); m.append(i, t)
@@ -81,6 +82,14 @@ export class Hud {
     if (parts.swatches) {
       const row = add('div', undefined, 'swatches')
       for (const c of parts.swatches) { const e = document.createElement('button'); e.id = c.id; e.className = c.on ? 'on' : ''; e.setAttribute('aria-label', c.label); e.setAttribute('aria-pressed', !!c.on); c.colours.forEach((v, i) => e.style.setProperty(`--c${i}`, `#${v.toString(16).padStart(6, '0')}`)); e.onclick = c.do; row.append(e) }
+    }
+    if (parts.goals) { // how far along each is: a bar that fills, a gold one when it is done
+      const list = add('ul', undefined, 'goals')
+      for (const g of parts.goals) {
+        const e = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span'), n = document.createElement('small'), bar = document.createElement('i')
+        b.textContent = g.name; t.textContent = g.text; n.textContent = g.now >= g.of ? '해냈어요' : `${g.now} / ${g.of}`; bar.style.setProperty('--part', Math.min(1, g.now / g.of)); bar.setAttribute('aria-hidden', 'true')
+        e.className = g.now >= g.of ? 'done' : ''; e.append(b, n, t, bar); list.append(e)
+      }
     }
     if (parts.long) {
       const d = add('dl', undefined, 'long')
