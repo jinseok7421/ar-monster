@@ -1,10 +1,13 @@
 // Lids for painted eyes. The eyes are only a picture on the skin; over the places lids.js knows, lids are drawn in the colour of the
 // skin around them, from above and below, meeting in a line that hangs down in sleep and arches up in joy.
-import { Color, Vector2, Vector3 } from 'three'
+import { Color, Vector2, Vector3, Vector4 } from 'three'
 import { clamp } from '../game/math.js'
 import { LIDS } from '../game/lids.js'
 
-export const LID_VARS = 'uniform vec3 eyeL, eyeR, lidTone; uniform vec2 eyeLr, eyeRr; uniform float shut, bow, frown; varying vec3 vRest;\n'
+// Where the painting came out muddled the eye is drawn: how much of it the iris takes, and its colour.
+const DRAWN = { bogeul: [0.7, 0x1c5a6c], 'bogeul+': [0.74, 0x6a3a12], mongsil: [1, 0x3a2418], 'bangul+': [1, 0x3a2a14] }
+
+export const LID_VARS = 'uniform vec4 drawn; uniform vec3 eyeL, eyeR, lidTone; uniform vec2 eyeLr, eyeRr; uniform float shut, bow, frown; varying vec3 vRest;\n'
 export const LID_CODE = `
   float lid = 0., lash = 0., orb = 0., spark = 0.; vec3 iris = vec3(0.);
   { bool one = distance(vRest.xy, eyeL.xy) < distance(vRest.xy, eyeR.xy); vec3 c = one ? eyeL : eyeR; vec2 r = one ? eyeLr : eyeRr, e = (vRest.xy - c.xy) / r;
@@ -18,6 +21,7 @@ export const LID_CODE = `
       diffuseColor.rgb *= 1. - .82 * lash;
       #ifdef USE_MAP
         iris = sampledDiffuseColor.rgb;
+        if (drawn.w > 0.) { float near = length(vec3(e, (vRest.z - c.z) / max(r.x, r.y) * .92)), q = near / drawn.w; iris = near > 1.12 ? iris : mix(vec3(.004), drawn.rgb * (.5 + 1.1 * smoothstep(.1, -.9, e.y)), smoothstep(.56, .72, q)) * (1. - .75 * smoothstep(.86, 1., q)); iris = mix(iris, vec3(.86, .87, .88) * (1. - .45 * smoothstep(.8, 1.05, near)), smoothstep(.97, 1.05, q)); }
         orb = (1. - smoothstep(.86, 1.06, d)) * (1. - max(lid, lash));
         spark = max(1. - smoothstep(.15, .24, distance(e * vec2(1., r.y / r.x), vec2(-.26, .36 * r.y / r.x))), .7 * (1. - smoothstep(.06, .12, distance(e, vec2(.3, -.36))))) * orb;
       #endif
@@ -36,13 +40,15 @@ export class Gaze {
     const at = LIDS[id]
     this.has = !!at
     const [x, y, z, rx, ry, X, Y, Z, RX, RY, tone] = at || [99, 99, 99, 1, 1, 99, 99, 99, 1, 1, 0]
-    this.uniforms = { eyeL: { value: new Vector3(x, y, z) }, eyeLr: { value: new Vector2(rx, ry) }, eyeR: { value: new Vector3(X, Y, Z) }, eyeRr: { value: new Vector2(RX, RY) }, lidTone: { value: new Color(tone) }, shut: { value: 0 }, bow: { value: -0.45 }, frown: { value: 0 } }
+    const [part, hue] = DRAWN[id] || [0, 0], c = new Color(hue)
+    this.uniforms = { drawn: { value: new Vector4(c.r, c.g, c.b, part) }, eyeL: { value: new Vector3(x, y, z) }, eyeLr: { value: new Vector2(rx, ry) }, eyeR: { value: new Vector3(X, Y, Z) }, eyeRr: { value: new Vector2(RX, RY) }, lidTone: { value: new Color(tone) }, shut: { value: 0 }, bow: { value: -0.45 }, frown: { value: 0 } }
     this.next = 1 + Math.random() * 3
     this.blink = 9
     this.wince = 0
   }
 
   hit() { this.wince = 0.16 }
+  open() { this.uniforms.shut.value = this.uniforms.frown.value = 0; this.next = 2 } // for a picture
 
   update(dt, s) {
     if (!this.has) return

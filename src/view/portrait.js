@@ -17,6 +17,7 @@ function pose(scene, models, one, { x, z, yaw, act }, eye, wild) {
   scene.add(beast.root)
   const state = { x, z, y: beast.kind.floats || beast.kind.upright ? 0.62 - beast.kind.mid : 0, yaw, speed: 0, act, phase: '', t: 1.5, length: 9, calm: !wild }
   for (let i = 0; i < 45; i++) beast.update(1 / 30, state, eye)
+  if (act !== 'sleep') beast.gaze.open()
   beast.shade.visible = false
   beast.stands = { state, eye, wild }
   return beast
