@@ -91,6 +91,7 @@ async function draw({ renderer, environment, beasts }, models, { view, pet, foe 
   }
   if (view === 'wide') { // each stands in the circle it was called through
     for (const [one, x, z] of [pet && [pet, foe ? -0.24 : 0, 0], foe && (pet ? [foe, 0.62, -1.25] : [foe, 0, 0])].filter(Boolean)) {
+      if (made[one === pet ? 0 : made.length - 1].kind.small) continue // it sits too low under the gentle ones, a loose piece of a line
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2).rotateY(0.3), new THREE.MeshBasicMaterial({ map: circle(), color: made[one === pet ? 0 : made.length - 1].glowColour.clone().lerp(new THREE.Color(0xffffff), 0.15), transparent: true, opacity: one === pet ? 0.75 : 0.5, depthWrite: false }))
       m.position.set(x, 0.002, z); scene.add(m)
     }
@@ -138,7 +139,7 @@ function live(life, job, busy) {
   const tick = (now) => {
     if (painter !== owner || busy() || job.gone?.()) return canvas.remove()
     requestAnimationFrame(tick)
-    if (drawing || now - last < 30) return // others are being painted, or thirty pictures a second are enough
+    if (drawing || now - last < 30 || (shown && !canvas.offsetWidth)) return // no room for it on a phone lying down, others are being painted, or thirty pictures a second are enough
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.03)
     if (last && !shown) took = Math.max(took * 0.7, now - last)
     last = now

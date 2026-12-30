@@ -53,7 +53,7 @@ export class Hud {
     }) }
     if (parts.picture) picture(s, parts.picture, 'portrait')
     if (parts.medal) { // whoever came along, in a ring of the colour of its grade, and how well it was won
-      const m = add('div', undefined, 'medal'), i = document.createElement('img'), t = document.createElement('b'), stars = document.createElement('span')
+      const m = add('div', undefined, parts.medal.small ? 'medal small' : 'medal'), i = document.createElement('img'), t = document.createElement('b'), stars = document.createElement('span')
       i.src = parts.medal.src; i.alt = ''; t.textContent = parts.medal.text; m.style.setProperty('--tone', parts.medal.colour); m.append(i, t)
       if (parts.medal.stars) { stars.setAttribute('role', 'img'); stars.setAttribute('aria-label', `별 셋 가운데 ${parts.medal.stars}개`); stars.innerHTML = [0, 1, 2].map((k) => `<svg viewBox="0 0 24 24" class="${k < parts.medal.stars ? 'on' : ''}" style="--i:${k}"><path d="M12 2.500l2.900 6 6.600.900-4.800 4.600 1.200 6.500L12 17.300 6.100 20.500l1.200-6.500L2.500 9.400l6.600-.900z"/></svg>`).join(''); m.append(stars) }
     }

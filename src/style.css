@@ -90,6 +90,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 /* the new friend */
 .medal{display:grid;justify-items:center;gap:6px}
 .medal img{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#fff2d6,color-mix(in srgb,var(--tone) 55%,#2a1e46) 78%);box-shadow:0 0 0 4px #fff4dc,0 0 0 9px var(--tone),0 0 44px color-mix(in srgb,var(--tone) 60%,#0000);animation:arrive .5s cubic-bezier(.2,1.6,.4,1) both}
+.medal.small img{width:92px;height:92px}.medal.small b{margin-top:8px}
 .medal b{margin-top:12px;padding:2px 14px;border-radius:12px;background:#0f0a1fb0;color:var(--tone);font-size:14.5px}
 .medal span{display:flex;gap:6px}.medal span svg{width:34px;height:34px;fill:#ffffff24;stroke:#ffffff40;stroke-width:1.2;stroke-linejoin:round}.medal span svg.on{fill:#ffd15c;stroke:#fff0b8;animation:arrive .4s cubic-bezier(.2,1.8,.4,1) calc(.35s + var(--i)*.18s) both}
 .medal+h1{text-align:center;font-size:27px}.medal+h1::before{display:none}
@@ -182,7 +183,11 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 @media (max-height:460px){
   .sheet{padding-left:calc(22px + env(safe-area-inset-left));padding-right:calc(22px + env(safe-area-inset-right));align-items:center}
   .sheet>*{width:min(100%,560px)}
-  .portrait{display:none}
+  .logo{text-align:center;font-size:36px}.sheet:has(>.logo){gap:7px;padding-top:12px}.sheet:has(>.logo)>p{line-height:1.35}
+  .sheet:has(>.portrait){padding-left:calc(42% + env(safe-area-inset-left))} /* the pet to the left, the words to the right */
+  .sheet .portrait,.sheet.solid .portrait{position:fixed;left:env(safe-area-inset-left);top:4vh;width:42%;height:92vh;min-height:0;margin:0;object-position:50% 60%}
+  .living{position:fixed;object-position:50% 60%}
+  .portrait+*{margin-top:auto}
   .photo{max-height:52vh}
   #foe{right:auto;left:calc(18px + env(safe-area-inset-left));width:min(38%,320px);justify-items:start}
   #call{top:calc(12px + var(--top));left:46%;right:calc(16px + env(safe-area-inset-right));text-align:right}
