@@ -173,6 +173,7 @@ export const ATTACKS = {
         g.emit('shadow', { at: spot, length: f.length, read })
       } else if (f.phase === 'warn' || f.phase === 'fall') {
         if (dist(me, d.spot) < D.reach) d.inside = g.time
+        if (f.phase === 'warn' && !d.atMe) f.yaw = turn(f.yaw, angleTo(f, me), dt * 7) // over the pet: its belly has to be there to be shot at
         if (f.phase === 'fall') { const k = clamp(f.t / f.length, 0, 1) ** 1.6; f.x = d.start.x + (d.spot.x - d.start.x) * k; f.z = d.start.z + (d.spot.z - d.start.z) * k; f.y = d.start.y + (Math.max(D.low, -(g.kind.foot ?? 9)) - d.start.y) * k; f.tip = 0.45 - k * 0.75 }
         if (!done) return
         if (f.phase === 'warn') return g.go('dive', D.fall, 'fall', { ...d, start: { x: f.x, y: f.y, z: f.z } })
