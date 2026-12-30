@@ -47,8 +47,8 @@ export const SPECIES = {
     // Same body, other nature. fire: colour of what glows; habit: how it fights; native: what it already knows as a pet.
     variants: [
       { name: '바우', tint: 0xffffff, native: 'heat', hint: '돌진한 뒤 뒤쪽 약점이 드러나요.' },
-      { name: '검은 바우', tint: 0x5d5a6e, glow: 0x58b8ff, fire: 0x2f8dff, stone: 0x41404c, native: 'chase', hint: '돌진을 두 번 이어서 할 때가 많아요.', habit: { again: 0.55, likes: 'charge' } },
-      { name: '이끼 바우', tint: 0x9aa583, glow: 0xb4f04a, fire: 0x5f7a34, stone: 0x56653f, native: 'guard', hint: '갑옷이 두껍고 돌을 많이 던져요.', habit: { armour: 1.45, hp: 0.9, rocks: 1, likes: 'rocks' } },
+      { name: '검은 바우', tint: 0x8582a0, glow: 0x58b8ff, fire: 0x2f8dff, stone: 0x41404c, native: 'chase', hint: '돌진을 두 번 이어서 할 때가 많아요.', habit: { again: 0.55, likes: 'charge' } },
+      { name: '이끼 바우', tint: 0xb9c79c, glow: 0xb4f04a, fire: 0x5f7a34, stone: 0x56653f, native: 'guard', hint: '갑옷이 두껍고 돌을 많이 던져요.', habit: { armour: 1.45, hp: 0.9, rocks: 1, likes: 'rocks' } },
       { name: '서리 바우', tint: 0xdfe9f2, glow: 0xa6f3ff, fire: 0x7fdcf5, stone: 0xa9b8c6, native: 'opening', hint: '빙 돌며 휩쓸기를 자주, 더 빨리 해요.', habit: { sweep: 0.86, armour: 0.8, likes: 'sweep' } },
     ],
   },
@@ -100,7 +100,7 @@ export const SPECIES = {
     variants: [
       { name: '그루', tint: 0xffffff, native: 'scent', hint: '가슴이 빛날 때가 약점이지만, 터지는 순간에는 딴 데를 봐야 해요.' },
       { name: '단풍 그루', tint: 0xe6c3ac, glow: 0xff7b4a, fire: 0xff5a24, stone: 0x55301f, native: 'spark', hint: '땅을 자주 굴러요. 폰을 높이 들 준비를 하세요.', habit: { likes: 'wave', hp: 1.05 } },
-      { name: '밤 그루', tint: 0x8a84a6, glow: 0xb58cff, fire: 0x8d55ff, stone: 0x2f2a3a, native: 'rhythm', hint: '자주 숨어요. 숨으면 움직이지도 쏘지도 마세요.', habit: { likes: 'hush', armour: 1.15 } },
+      { name: '밤 그루', tint: 0xa9a1cc, glow: 0xb58cff, fire: 0x8d55ff, stone: 0x2f2a3a, native: 'rhythm', hint: '자주 숨어요. 숨으면 움직이지도 쏘지도 마세요.', habit: { likes: 'hush', armour: 1.15 } },
     ],
   },
   // An old turtle that swims through the air. Its weak spot is the belly: bend down to see it, or wait until it rears up.
