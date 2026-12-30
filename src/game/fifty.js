@@ -60,7 +60,7 @@ const ROWS = [
   ['dalmu', '달무', 2, 0xc9d4ff, 0x7c8290, 'blind', 'bolt', ['flash', 'trace', 'hush', 'charge', 'sweep'], 'chase', 'chest', '달무리가 진 밤에만 뛰어요. 발자국이 남지 않아요.'],
   ['byeoru', '벼루', 2, 0x8a7dff, 0x2e2c38, 'petrify', 'bolt', ['charge', 'trace', 'still', 'rocks'], 'rhythm', 'chest', '발자국마다 먹물이 찍혀요. 지나간 자리를 읽으면 시가 돼요.'],
   ['godeu', '고드', 3, 0x9ff2ff, 0x7c98a8, 'surge', 'stomp', ['charge', 'still', 'storm'], 'opening', 'chest', '처마 끝 고드름이 봄을 기다리다 눈을 떴어요. 안아 주면 조금 녹으면서 웃어요.'],
-  ['geomeun', '거믄', 3, 0xb06bff, 0x24202c, 'surge', 'slam', ['charge', 'storm', 'sweep'], 'spark', 'chest', '화산이 식은 자리에서 걸어 나왔어요. 머리 위가 아직 따뜻해서 새들이 쉬었다 가요.'],
+  ['geomeun', '거믄', 3, 0xb06bff, 0x24202c, 'surge', 'slam', ['charge', 'storm', 'sweep'], 'spark', 'chest', '화산이 식은 자리에서 걸어 나왔어요. 머리 위가 아직 따뜻해서 꽃이 제일 먼저 피어요.'],
   ['beodeul', '버들', 3, 0xb8f07a, 0x6a6a50, 'veil', 'stomp', ['sweep', 'swell', 'wave', 'still'], 'guard', 'chest', '그늘이 필요한 사람 옆에 슬그머니 와서 서 있어요.'],
   ['bangul', '방울', 3, 0xffcf5a, 0x4a6a5e, 'petrify', 'stomp', ['wave', 'charge', 'still'], 'chase', 'chest', '걸을 때마다 종소리가 나요. 숨바꼭질은 한 번도 이긴 적이 없어요.'],
   ['igeul', '이글', 3, 0xff4a1c, 0x2e2624, 'surge', 'bolt', ['storm', 'trace', 'sweep', 'charge', 'rocks'], 'heat', 'chest', '숨을 참으면 용암이 굳고, 화가 나면 다시 흘러요.'],
