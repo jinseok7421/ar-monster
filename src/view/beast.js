@@ -8,7 +8,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { Motion } from './motion.js'
 import { Swim } from './swim.js'
 import { Bounce } from './bounce.js'
-import { Gaze, LID_CODE, LID_VARS } from './gaze.js'
+import { EYE_CODE, Gaze, LID_CODE, LID_VARS } from './gaze.js'
 import { JOINTS, Rig } from './rig.js'
 import { kindAt, kindOf } from '../game/evolved.js'
 import { random } from '../game/math.js'
@@ -233,6 +233,7 @@ export class Beast {
               diffuseColor.rgb = mix(diffuseColor.rgb, light * (fire * 2.1 + .1), hot);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .475, .44) * (.16 + 1.5 * sqrt(clamp(light, 0., .3)) * .55), stony * .9);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .02) + light * .05, dusk); }`)
+          .replace('#include <opaque_fragment>', EYE_CODE + '#include <opaque_fragment>')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             totalEmissiveRadiance *= 1. - max(lid, lash);
             { float e = max(totalEmissiveRadiance.r, totalEmissiveRadiance.g);

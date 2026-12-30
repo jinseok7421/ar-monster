@@ -72,7 +72,7 @@ const ROWS = [
   ['narae', '나래', 1, 0x9be87a, 0x7a8a5c, 'veil', 'lift', ['flash', 'charge', 'sweep'], 'opening', 'chest', '여름밤 나뭇잎 사이에서 잠들었다가 날개까지 잎사귀가 됐어요.'],
   ['gao', '가온', 1, 0xffd890, 0x8a7a5e, 'veil', 'bolt', ['blade', 'swell', 'trace'], 'rhythm', 'chest', '사막이 바다였던 때의 햇빛이 등딱지 속에 남아 있어요.'],
   ['eoseu', '어스름', 1, 0xb58cff, 0x6a5a80, 'blind', 'ambush', ['hush', 'flash', 'wave'], 'chase', 'chest', '해가 진 뒤 처음 나는 소리가 이 날갯짓이에요.'],
-  ['bineul', '비늘', 1, 0xff8f5a, 0x7a4e3a, 'taunt', 'lift', ['dive', 'blade', 'rocks'], 'guard', 'belly', '비늘 한 닢이면 배를 살 수 있대요. 그래도 안 줘요.'],
+  ['bineul', '비늘', 1, 0xff8f5a, 0x7a4e3a, 'taunt', 'lift', ['dive', 'blade', 'rocks'], 'guard', 'chest', '비늘 한 닢이면 배를 살 수 있대요. 그래도 안 줘요.'],
   ['maeji', '매지', 2, 0x7fb4ff, 0x4e5a68, 'surge', 'lift', ['blade', 'storm', 'dive'], 'chase', 'chest', '비구름의 앞머리를 타고 다녀요. 이 친구가 보이면 빨래를 걷으세요.'],
   ['hanui', '하늬', 2, 0xa8f0ff, 0x8c98a0, 'petrify', 'lift', ['blade', 'still', 'dive'], 'rhythm', 'chest', '서쪽 바람은 모두 이 날개에서 시작해요.'],
   ['haegeum', '해금', 2, 0xffc840, 0x7a5e2a, 'taunt', 'slam', ['charge', 'blade', 'rocks'], 'spark', 'chest', '아침마다 해를 조금씩 밀어 올린다고 믿고 있어요. 흐린 날은 늦잠이에요.'],
