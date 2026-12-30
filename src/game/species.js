@@ -1,5 +1,6 @@
 // Everything that differs between monsters. Metres and seconds; x side, y up, z forward.
-import { FIFTY, GRADES, KEPT, NEWCOMERS, STARTERS } from './fifty.js'
+import { BODIES } from './bodies.js'
+import { FIFTY, GRADES, KEPT, NEWCOMERS, STARTERS, look } from './fifty.js'
 
 export const SPECIES = {
   bau: {
@@ -18,7 +19,7 @@ export const SPECIES = {
         shards: [['neck', 0, 0.545, 0.24, 0.022, 0.12, -0.5, 0], ['chest', 0.03, 0.575, 0.13, 0.03, 0.17, -0.55, -0.15], ['spine', -0.03, 0.58, 0.02, 0.036, 0.22, -0.6, 0.12], ['spine', 0.03, 0.57, -0.09, 0.036, 0.2, -0.7, -0.12], ['hips', -0.02, 0.535, -0.2, 0.034, 0.17, -0.8, 0.1]] },
     },
     distance: 1.9, tall: 0.72,
-    model: new URL('../../assets/bau.glb', import.meta.url).href,
+    model: new URL('../../assets/kinds/bau.glb', import.meta.url).href,
     leg: 0.32,
     glow: 0xff8a1e,
     stone: 0x6b6259,
@@ -66,7 +67,7 @@ export const SPECIES = {
         thorns: [['neck', 0.02, 0.71, 0.32, 0.027, 0.2, -0.7, -0.15], ['neck', -0.02, 0.7, 0.24, 0.03, 0.24, -0.75, 0.15], ['chest', 0.06, 0.66, 0.16, 0.034, 0.28, -0.8, -0.45], ['chest', -0.06, 0.66, 0.16, 0.034, 0.28, -0.8, 0.45], ['spine', 0.03, 0.655, 0.03, 0.034, 0.27, -0.9, -0.2], ['spine', -0.03, 0.65, -0.08, 0.034, 0.26, -0.95, 0.2], ['hips', 0.03, 0.64, -0.2, 0.032, 0.24, -1, -0.2], ['hips', -0.03, 0.63, -0.31, 0.03, 0.22, -1.1, 0.2], ['tail1', 0, 0.56, -0.47, 0.024, 0.16, -1.5, 0]] },
     },
     distance: 2.05, tall: 1.08,
-    model: new URL('../../assets/gru.glb', import.meta.url).href,
+    model: new URL('../../assets/kinds/gru.glb', import.meta.url).href,
     leg: 0.45,
     glow: 0x8dff7a,
     stone: 0x4d4030,
@@ -117,8 +118,8 @@ export const SPECIES = {
         thorns: [['spine', 0, 1.37, 0.1, 0.034, 0.2, -0.5, 0], ['spine', 0, 1.33, -0.05, 0.036, 0.22, -0.7, 0], ['spine', 0, 1.25, -0.2, 0.034, 0.2, -0.95, 0], ['spine', 0.17, 1.25, -0.04, 0.03, 0.17, -0.6, -0.8], ['spine', -0.17, 1.25, -0.04, 0.03, 0.17, -0.6, 0.8]] },
     },
     floats: true, mid: 1.18, // swims at this height
-    distance: 2, tall: 1.42,
-    model: new URL('../../assets/neoul.glb', import.meta.url).href,
+    distance: 2.55, tall: 1.42,
+    model: new URL('../../assets/kinds/neoul.glb', import.meta.url).href,
     glow: 0x35d6e8,
     stone: 0x4c5560,
     wears: { antlers: [['spine', 0.13, 1.315, -0.1, 0.03, 0.3, -0.35, -0.5, 0.5, 0.3], ['spine', 0.1, 1.27, -0.24, 0.024, 0.22, -0.75, -0.35, 0.5, 0.25], ['hips', 0.05, 1.2, -0.37, 0.018, 0.15, -1.05, -0.25, 0.4, 0.2]], bone: 0x8fb4bd, // coral on its shell
@@ -147,7 +148,7 @@ export const SPECIES = {
       right: { joint: 'chest', slabs: [{ x: -0.14, y: 1.37, z: 0.12, r: 0.13, rz: 0.6, rx: 0.25, flat: 0.5 }, { x: -0.25, y: 1.27, z: 0.08, r: 0.105, rz: 0.95, flat: 0.5 }] },
     },
     variants: [
-      { name: '너울', tint: 0xffffff, native: 'tear', hint: '몸을 낮추면 배 쪽 약점이 보여요.' },
+      { name: '너울', tint: 0xffffff, native: 'tear', hint: '몸을 들고 공격할 때 배 쪽 약점이 열려요.' },
       { name: '노을 너울', tint: 0xf0c4c4, glow: 0xff7fae, fire: 0xff4f8e, stone: 0x5e4a50, native: 'heat', hint: '자주 날아올라 내리꽂아요. 떠 있을 때 배를 쏘면 떨어져요.', habit: { likes: 'dive', hp: 1.05 } },
       { name: '별 너울', tint: 0x7f86b0, glow: 0xffd75e, fire: 0xffc22e, stone: 0x2e3348, native: 'rhythm', hint: '칼바람을 한 번 더 날려요. 기울기를 잘 보세요.', habit: { likes: 'blade', blades: 1, armour: 1.1 } },
     ],
@@ -269,6 +270,17 @@ export const SPECIES = {
   ...FIFTY,
   ...KEPT,
 }
+// The first five kinds were made by hand. One that got a gentle, sitting body later keeps every rule of its fight, and takes
+// from the new body only what was measured there: where it can be hit, where the weak spot lies, what grows on it.
+// upright: it moves like the small ones that hop, but fights like a walker. moss: its other natures dye the moss.
+function sitUp(id, weak, tilt, more) {
+  const b = BODIES[id], kind = SPECIES[id]; if (!b) return
+  const k = Math.min(1.25, Math.max(0.85, b.reach / 0.75)), core = b.cores[weak], { wears, eyes, face, leg, ...rest } = kind; for (const key in kind) delete kind[key]
+  Object.assign(kind, rest, { ...(kind.floats || rest.floats ? { lean: b.lean ?? 0.35 } : { upright: true }), small: true, foot: b.foot, hops: b.hops, mid: b.mid, raised: b.raised, stiff: b.stiff, tall: b.tall, wide: b.wide, weakAt: weak, mouth: b.mouth, coreJoint: core.joint, coreTilt: tilt,
+    model: new URL(`../../assets/kinds/${id}.glb`, import.meta.url).href, shape: [{ part: 'core', ...core }, ...b.shape], plates: b.plates,
+    forms: Object.fromEntries(Object.entries(kind.forms || rest.forms).map(([f, { name, text, wild }]) => [f, { name, text, wild, ...look(f, b, k) }])) }, more)
+}
+sitUp('bau', 'back', 1.1, { pick: [0, 1, -1.3] }); sitUp('gru', 'chest', -1.35); sitUp('neoul', 'belly', -2.6, { hidesCore: true })
 for (const [species, grade] of [['bau', 1], ['gru', 2], ['neoul', 3], ['maru', 4], ['ure', 5]]) SPECIES[species].grade = grade
 export { GRADES, NEWCOMERS, STARTERS }
 export const gradeOf = (species) => GRADES[SPECIES[species].grade]

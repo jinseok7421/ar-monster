@@ -37,6 +37,6 @@ export function advice(fight) {
   const [worst] = Object.entries(fight.stats.by).sort((a, b) => b[1] - a[1])[0] || []
   if (worst === 'storm' && fight.stats.back * 2 > fight.stats.by.storm) return fight.form === 'sky' ? BACK : CAUGHT.near // told to come closer, it would be struck again
   if (CLOSED[fight.species] && worst && fight.time < 45) return AGAINST[worst] // lost before the weak spot mattered
-  if (fight.stats.core < 5) return CLOSED[fight.species] || fight.kind.hidesCore ? CLOSED[fight.species] || '가슴의 약점은 공격할 때만 드러나요. 그때를 노려 쏘면 훨씬 빨리 끝나요.' : fight.kind.floats ? '약점은 배에 있어요. 몸을 조금 낮추고 올려 쏘면 훨씬 빨리 끝나요.' : '돌진을 피한 뒤 꼬리 쪽의 빛나는 약점을 쏘면 훨씬 빨리 끝나요.'
+  if (fight.stats.core < 5) return CLOSED[fight.species] || fight.kind.hidesCore ? CLOSED[fight.species] || `${fight.kind.weak}은 공격할 때만 드러나요. 그때를 노려 쏘면 훨씬 빨리 끝나요.` : fight.kind.floats ? '약점은 배에 있어요. 몸을 조금 낮추고 올려 쏘면 훨씬 빨리 끝나요.' : '돌진을 피한 뒤 꼬리 쪽의 빛나는 약점을 쏘면 훨씬 빨리 끝나요.'
   return AGAINST[worst] || '아슬아슬하게 피하면 다음 세 발이 두 배로 강해져요.'
 }

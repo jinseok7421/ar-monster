@@ -11,6 +11,7 @@ import { JOINTS, Rig } from './rig.js'
 import { kindAt, kindOf } from '../game/evolved.js'
 import { random } from '../game/math.js'
 import { carved, row } from './runes.js'
+import { casts } from './shadow.js'
 
 const models = new Map()
 
@@ -159,7 +160,7 @@ export const rockShape = rock
 
 // Stand-in body, used until (or if) the model does not load.
 function simpleBody(kind) {
-  if (kind.floats) return simpleSwimmer(kind)
+  if (kind.floats || kind.upright) return simpleSwimmer(kind)
   const root = new THREE.Group()
   const fur = new THREE.MeshStandardMaterial({ color: kind.tone || 0x4a372a, roughness: 0.95 })
   const part = (name, parent, x, y, z) => { const j = new THREE.Group(); j.name = name; j.position.set(x, y, z); parent.add(j); return j }
@@ -207,7 +208,7 @@ export class Beast {
     this.skins = []
     this.body.traverse((o) => {
       if (!o.isMesh) return
-      o.castShadow = true
+      casts(o)
       o.receiveShadow = false
       o.frustumCulled = false
       o.material = o.material.clone()
@@ -244,7 +245,7 @@ export class Beast {
     const toRoot = this.root.matrixWorld.clone().invert()
     this.standing = new Map([this.body, ...Object.values(byName)].map((o) => [o, toRoot.clone().multiply(o.matrixWorld).invert()]))
     this.rig = new Rig(this.body, (n) => byName[n])
-    this.motion = kind.floats ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff, foot: kind.foot, hops: kind.hops, arms: kind.arms }) : new Motion(this.rig, { leg: kind.leg })
+    this.motion = kind.floats || kind.upright ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff, foot: kind.foot, hops: kind.hops, arms: kind.arms }) : new Motion(this.rig, { leg: kind.leg })
     this.joints = byName
     this.shadow = shadow
     this.stone = shadow ? 0x15121d : kind.variants?.[variant]?.stone ?? kind.stone
@@ -370,7 +371,7 @@ export class Beast {
         const slab = new THREE.Mesh(rock(s.r, i * 31 + name.length, s.flat ?? 0.45), material)
         slab.position.set(s.x, s.y, s.z)
         slab.rotation.set(s.rx || 0, s.ry || 0, s.rz || 0)
-        slab.castShadow = true
+        casts(slab)
         group.add(slab)
       })
       this.cutAtFloor(group)
@@ -401,7 +402,7 @@ export class Beast {
     gem.emissiveIntensity = 0.32
     const put = (list, make) => (list || []).forEach(([joint, x, y, z, r, h, rx, rz], i) => {
       const m = make(r, h, i)
-      m.castShadow = true
+      casts(m)
       m.rotation.set(rx, 0, rz)
       this.pin(m, joint, x, y, z)
       m.scale.setScalar(atOnce ? 1 : 0.001)
@@ -468,7 +469,7 @@ export class Beast {
     this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
     const flare = state.act === 'flash' && state.phase === 'warn' ? state.t / state.length : 0
     const calls = state.act === 'storm' && state.phase !== 'open'
-    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || state.phase === 'stare' || calls || flare > 0
+    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || state.phase === 'stare' || (state.act === 'dive' && this.kind.weakAt === 'belly') || calls || flare > 0
     // A hidden weak spot folds away until it is bared.
     this.bare += ((this.kind.hidesCore && !open && !state.calm ? 0.3 : 1) - this.bare) * Math.min(1, dt * 9)
     this.gone.value += ((state.act === 'hush' && state.phase !== 'open' ? 0.94 : 0) - this.gone.value) * Math.min(1, dt * (state.phase === 'open' ? 9 : 4))
@@ -504,7 +505,7 @@ export class Beast {
       flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
       if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)
     }
-    const lift = this.motion.now.lift, { floats, mid } = this.kind
+    const lift = this.motion.now.lift, { mid } = this.kind, floats = this.kind.floats || this.kind.upright
     this.floorCut.constant = floats || lift < -0.02 ? 0 : 10
     // Higher up, the shade under it is fainter and wider.
     const high = floats ? Math.max(0, mid + lift + (state.y || 0)) * this.root.scale.x : Math.abs(lift) * 2.2 + (state.y || 0) * 1.6

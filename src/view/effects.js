@@ -7,6 +7,7 @@ import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
 import { band, circle, eye, rim } from './runes.js'
 import { Storm } from './storm.js'
 import { Heaven } from './heaven.js'
+import { casts } from './shadow.js'
 
 const MAX = 500
 
@@ -52,7 +53,7 @@ export class Effects {
   // ---- things to give to a pet ----------------------------------------------
   makeFood(colour) {
     const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.7, roughness: 0.3, flatShading: true }))
-    m.castShadow = true
+    casts(m)
     return m
   }
 
@@ -66,7 +67,7 @@ export class Effects {
     const map = new THREE.CanvasTexture(c)
     map.colorSpace = THREE.SRGBColorSpace
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 14), new THREE.MeshStandardMaterial({ map, roughness: 0.85 }))
-    m.castShadow = true
+    casts(m)
     return m
   }
 
@@ -345,7 +346,7 @@ export class Effects {
       }
       if (!v) {
         const mesh = new THREE.Mesh(this.rockGeometry, this.rockMaterial)
-        mesh.castShadow = true
+        casts(mesh)
         const aim = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: 0xffd36b, transparent: true, depthTest: false, depthWrite: false }))
         const spot = new THREE.Mesh(this.spotGeometry, new THREE.MeshBasicMaterial({ color: 0xff4a22, transparent: true, side: THREE.DoubleSide, depthWrite: false }))
         spot.rotation.x = -Math.PI / 2
@@ -371,7 +372,7 @@ export class Effects {
         const m = new THREE.Mesh(geometry.clone(), this.rockMaterial)
         m.scale.setScalar(0.35 + Math.random() * 0.35)
         m.position.copy(p)
-        m.castShadow = true
+        casts(m)
         this.group.add(m)
         const a = angleTo(from, p) + (Math.random() - 0.5) * 2.2, s = 0.6 + Math.random() * 1.2
         this.debris.push({ m, vx: Math.sin(a) * s, vy: 1.2 + Math.random() * 1.6, vz: Math.cos(a) * s, spin: 4 + Math.random() * 9, age: 0 })

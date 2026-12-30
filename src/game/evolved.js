@@ -13,7 +13,7 @@ export const WORDS = {
   maru: ['으뜸마루', '지키던 문이 사라지고, 이제는 나를 지켜요.'],
   solbi: ['솔장군', '비늘을 세우면 솔숲에 바람 부는 소리가 나요.'],
   moru: ['쇠모루', '대장장이가 갑옷을 지어 줬어요. 마음에 들어서 잘 때도 안 벗어요.'],
-  neoreok: ['너럭산', '등이 산이 됐어요. 지도에 올릴지 다들 고민하고 있어요.'],
+  neoreok: ['너럭산', '바위에 산이 하나 생겼어요. 지도에 올릴지 다들 고민하고 있어요.'],
   garam: ['큰가람', '강이 이 뒤를 따라 흘러요. 물고기들도 같이 와요.'],
   irang: ['금이랑', '모자에 꽃씨를 숨겨 다녀요. 쉬어 간 자리는 이듬해 꽃밭이 돼요.'],
   dume: ['두메왕', '구름이 뿔에 걸려서 가끔 털어 줘야 해요.'],
@@ -25,11 +25,11 @@ export const WORDS = {
   galgi: ['하늘갈기', '달린 자리에 무지개가 늦게 도착해요.'],
   soebi: ['쇠비대왕', '녹이 슬 때마다 갑옷이 한 겹 더 생겼어요.'],
   yeoul: ['큰여울', '분홍 물갈퀴가 왕관처럼 자랐어요. 스스로도 놀랐대요.'],
-  gudeul: ['불구들', '등의 굴뚝에서 연기가 나면 저녁이 된 거예요.'],
+  gudeul: ['불구들', '굴뚝에서 연기가 나면 저녁이 다 된 거예요.'],
   dalmu: ['달무리', '뿔 사이에 달을 걸어 두고 다녀요. 진짜 달은 아니래요.'],
   byeoru: ['먹벼루', '나쁜 꿈으로 간 먹이 칼날처럼 굳었어요.'],
-  godeu: ['얼음고드', '여름이 와도 녹지 않기로 했어요.'],
-  geomeun: ['거믄뫼', '등의 화산이 다시 깨어났어요. 이번에는 보랏빛이에요.'],
+  godeu: ['얼음고드', '여름이 와도 녹지 않기로 했어요. 더운 날에는 옆자리가 제일 인기예요.'],
+  geomeun: ['거믄뫼', '머리의 화산이 다시 깨어났어요. 이번에는 보랏빛이에요.'],
   beodeul: ['왕버들', '가지 아래에 앉으면 백 년 전 바람이 불어요.'],
   bangul: ['쇠북', '한 번 울면 산 너머의 종들이 대답해요.'],
   igeul: ['큰이글', '이제 용암이 이 뒤를 조심스럽게 따라와요.'],
@@ -83,6 +83,7 @@ function make(id, b) {
   }
 }
 export const EVOLVED = Object.fromEntries(Object.keys(WORDS).filter((id) => EVOLVED_BODIES[id]).map((id) => [id, make(id, EVOLVED_BODIES[id])]))
+Object.assign(EVOLVED.neoul, { small: false, lean: 1 }) // the grown turtle rears right up, so that its belly shows from the front
 
 export const canEvolve = (species) => Object.hasOwn(EVOLVED, species)
 // The kind as it stands there now, and the name its body is kept under. one: a pet, or a monster.

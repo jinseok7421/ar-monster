@@ -38,6 +38,11 @@ export const RULES = {
 const ORDER = ['head', 'left', 'right']
 
 const READYING = new Set(['aim', 'warn', 'rise', 'notice']) // the phases in which a blow is being prepared
+// Where the pet keeps: behind the monster and so far to the side that a small one is not hidden by a wide one, yet still in the picture.
+export function besides(kind) {
+  const across = Math.min(0.85, Math.max(0.46, (kind.wide || 0) / 2 + 0.26)), behind = 1.02 - (across - 0.46) * 1.2
+  return { a: Math.PI - Math.atan2(across, behind), r: Math.hypot(across, behind) }
+}
 export class Fight {
   constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, evolved = 0, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, ease = 1 }) {
     this.ease = ease // how much more time everything is given: what counts the seconds has to know
@@ -110,7 +115,7 @@ export class Fight {
     this.pet = pet && {
       ...pet, x: anchor.x + 0.7, z: anchor.z - 0.8, yaw: 0, act: 'follow', t: 0,
       skills: SPECIES[pet.species || 'bau'].skills.map((s) => s[0]),
-      spot: { a: 2.72, r: 1.12 }, hand: 1, // where it keeps, seen from the monster: angle away from the player, and distance
+      spot: besides(this.kind), hand: 1, // where it keeps, seen from the monster: angle away from the player, and distance
       tauntWait: pet.fresh ? 0 : 3, slamWait: pet.fresh ? 0 : 3, nipWait: 2,
     }
     this.pair = [-99, -99] // when its two skills were last used, for the roar of an evolved one
@@ -290,7 +295,7 @@ export class Fight {
         break
       case 'stagger':
         if (f.data.toss) { // turns over in the air, so that the weak spot comes round to the player
-          f.yaw = turn(f.yaw, angleTo(f, me) + (this.chest.z < -0.2 ? Math.PI : 0), dt * 9)
+          f.yaw = turn(f.yaw, angleTo(f, me) + (this.chest.z < -0.08 ? Math.PI : 0), dt * 9)
           if (!this.kind.floats) f.y = RULES.toss.high * smooth((f.t - (f.data.up || 0)) / 0.25) * smooth((f.length - f.t) / 0.25)
         }
         if (done) { f.poise = 0; this.go('circle', 0.9 * this.rest) }
@@ -734,7 +739,7 @@ export class Fight {
   // Some hide their weak spot except while they strike or reel.
   get coreOpen() {
     const f = this.foe
-    return !this.kind.hidesCore || f.act === 'stagger' || f.phase === 'open' || (f.act === 'flash' && f.phase === 'warn') || (f.act === 'still' && f.phase === 'stare') || (f.act === 'storm' && f.phase !== 'open')
+    return !this.kind.hidesCore || f.act === 'stagger' || f.phase === 'open' || (f.act === 'flash' && f.phase === 'warn') || (f.act === 'still' && f.phase === 'stare') || (f.act === 'storm' && f.phase !== 'open') || (f.act === 'dive' && this.kind.weakAt === 'belly')
   }
 
   damage(amount, hit) {

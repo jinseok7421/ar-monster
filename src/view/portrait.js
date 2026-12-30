@@ -15,7 +15,7 @@ function pose(scene, models, one, { x, z, yaw, act }, eye, wild) {
   const beast = new Beast(one.species, models[bodyKey(one)], { variant: one.variant, form: one.form, evolved: one.evolved, wild, shadow: one.shadow })
   if (wild) beast.wearPlates(Object.fromEntries(Object.keys(beast.kind.plates).map((name) => [name, 1])))
   scene.add(beast.root)
-  const state = { x, z, y: beast.kind.floats ? 0.62 - beast.kind.mid : 0, yaw, speed: 0, act, phase: '', t: 1.5, length: 9, calm: !wild }
+  const state = { x, z, y: beast.kind.floats || beast.kind.upright ? 0.62 - beast.kind.mid : 0, yaw, speed: 0, act, phase: '', t: 1.5, length: 9, calm: !wild }
   for (let i = 0; i < 45; i++) beast.update(1 / 30, state, eye)
   beast.shade.visible = false
   return beast
