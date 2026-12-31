@@ -504,8 +504,8 @@ export class CareMode {
     }
     if (this.still > Math.min(4, T.whim[0] + 1) && this.still < T.sleep - 1 && (this.whim = (this.whim ?? T.whim[0]) - dt) < 0) { // does something of its own accord
       this.whim = T.whim[0] + Math.random() * T.whim[1]
-      const what = this.soon || T.does[Math.floor(Math.random() * T.does.length)]; this.soon = null
-      return this.whims(what, me)
+      const what = this.soon || T.does[Math.floor(Math.random() * T.does.length)], due = !!this.soon; this.soon = null
+      return this.whims(what, me, due)
     }
     if (a.act === 'sleep' && Math.floor(a.t / 1.9) !== Math.floor((a.t - dt) / 1.9)) this.love(1, 'z', 'doze')
     if (this.still > T.sleep) { if (a.act !== 'sleep') this.act('sleep', 60) } else if (this.still > 2.5) { if (a.act !== 'sit') this.act('sit', 60) } else if (a.act !== 'idle') this.act('idle', 1)
@@ -519,10 +519,11 @@ export class CareMode {
     const me = this.game.body, fit = (p) => { const d = dist(p, me) || 1, r = clamp(d, 0.62, 2.3) / d; return { x: me.x + (p.x - me.x) * r, z: me.z + (p.z - me.z) * r } }, [first, ...rest] = places.map(fit)
     this.goal = { ...first, rest, then, fast, why: 'stroll', own: true }
   }
-  whims(what, me) {
+  // due: what it had in mind already, so nothing it sees on the way comes in between.
+  whims(what, me, due = false) {
     const a = this.at, way = angleTo(me, a), side = Math.random() < 0.5 ? 1 : -1, big = this.beast.root.scale.x, chirp = () => play('chirp', { ...a, y: 0.3 }), glad = () => { this.act('happy', 1.2); chirp() }
     const k = this.keepsakes.filter((o) => dist(o, me) < 2.4 && dist(o, a) > 0.4)
-    if (k.length && (what === 'things' || Math.random() < 0.2)) return this.visit(k[Math.floor(Math.random() * k.length)], true)
+    if (k.length && (what === 'things' || (!due && Math.random() < 0.2))) return this.visit(k[Math.floor(Math.random() * k.length)], true)
     if (what === 'yawn') { this.nap = 2.4; this.love(1, 'z', 'doze') }
     else if (what === 'hops') { this.again = 1 + Math.floor(Math.random() * 2); this.act('hop', 0.6); chirp() }
     else if (what === 'lap') { // once round a spot beside it
