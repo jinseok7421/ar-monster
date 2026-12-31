@@ -4,8 +4,9 @@ import { angleTo, dist, turn, wrap } from '../game/math.js'
 import { play } from '../view/sound.js'
 import { nearer } from '../game/close.js'
 import { count } from '../game/trail.js'
+import { temperOf } from '../game/temper.js'
 
-const GAMES = ['chase', 'chase', 'beside', 'beside', 'sing', 'look']
+const GAMES = ['chase', 'chase', 'beside', 'beside', 'sing', 'look'], FOND = { lively: 'chase', singer: 'sing', curious: 'look', sleepy: 'beside', cuddly: 'beside', shy: 'beside', proud: 'beside' }
 export class Guest {
   constructor(care, { pet, beast }) {
     Object.assign(this, { care, pet, beast })
@@ -95,7 +96,7 @@ export class Guest {
       this.face(dt, this.watching || me, 3)
       if (this.play === 'nap') { if (a.act !== 'sleep') this.act('sleep', 60); if (Math.floor(a.t / 2.3) !== Math.floor((a.t - dt) / 2.3)) care.love(1, 'z', 'doze', this) }
       else if (a.act !== 'sit' && this.left < 3.5) this.act('sit', 60); else if (a.act !== 'sit') idle()
-      if (this.play === 'beside' && this.left < 0) { const g = GAMES[Math.floor(Math.random() * GAMES.length)]; if (occupied || !care.free || me.duck > 0.25 || dist(me, b) > 2.9 || (g === 'look' && !this.toys.length)) this.left = 2; else if ((this.games = (this.games || 0) + 1) > 3) { this.games = 0; this.left = 45 } // enough for now: side by side, until they doze off
+      if (this.play === 'beside' && this.left < 0) { const g = Math.random() < 0.4 ? FOND[temperOf(this.pet)] : GAMES[Math.floor(Math.random() * GAMES.length)]; if (occupied || !care.free || me.duck > 0.25 || dist(me, b) > 2.9 || (g === 'look' && !this.toys.length)) this.left = 2; else if ((this.games = (this.games || 0) + 1) > 3) { this.games = 0; this.left = 45 } // enough for now: side by side, until they doze off
         else { this.next(g, 9); if (g === 'chase') play('chirp', { ...a, y: 0.3 }) } }
     }
   }

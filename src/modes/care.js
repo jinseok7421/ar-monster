@@ -4,6 +4,7 @@ import { angleTo, clamp, dist, smooth, turn, wrap } from '../game/math.js'
 import { play, setThroat } from '../view/sound.js'
 import { count } from '../game/trail.js'
 import { bodyKey } from '../game/evolved.js'
+import { temper } from '../game/temper.js'
 import { bodySize } from '../game/tricks.js'
 import { knownTreat, likes, nearer, STUNTS, stunts, TIES, tieOf, TREATS } from '../game/close.js'
 import { brings, choose, FAR, GIFTS, PLACES, put, shown } from '../game/box.js'
@@ -41,6 +42,7 @@ export class CareMode {
     const c = Math.cos(this.at.yaw), n = Math.sin(this.at.yaw)
     this.room = { x: at.x, z: at.z, c, n }
     this.keepsakes = shown(game.save).map((id) => { const [x, z] = game.save.box[id].at, mesh = game.effects.makeGift(id), k = { id, mesh, x: at.x + x * c + z * n, z: at.z - x * n + z * c, up: 0, t: 0 }; mesh.rotation.order = 'YXZ'; mesh.rotation.set(FLAT.has(id) ? -1.15 : 0, this.at.yaw, 0); game.stage.world.add(mesh); return k })
+    this.temper = temper(pet); this.nap = this.again = this.gaze = 0; this.shied = false
     this.guest = null; this.guestIn = 6 // seconds until another pet may drop by
     beast.root.visible = true
     setThroat(beast.kind)
@@ -451,6 +453,7 @@ export class CareMode {
   idle(dt, me) {
     const a = this.at
     if (a.act === 'stroked') {
+      this.nap = this.again = this.gaze = 0
       if (this.time - (this.strokedAt || 0) > 0.8) this.act('sit', 5)
       else if (a.t > 1.6 && !this.joys.has('stroke')) this.joy('stroke')
       if (a.t > 1.7 && Math.floor(a.t / 1.7) !== Math.floor((a.t - dt) / 1.7)) { play('purr', { ...a, y: 0.3 }); this.love() }
@@ -460,6 +463,13 @@ export class CareMode {
     if (this.goal) {
       const { own } = this.goal
       if (a.act !== 'idle') this.act('idle', 1)
+      if (this.goal.why === 'stroll') {
+        const g = this.goal
+        if (me.duck > 0.25 || dist(a, me) > 2.6) this.goal = null // wanted, or left behind
+        else if (this.walk(dt, g, g.fast ? 1.75 : 1.1 * this.temper.pace, 0.06)) { if (g.rest.length) Object.assign(g, g.rest.shift()); else { this.goal = null; g.then?.() } }
+        this.still += dt
+        return
+      }
       if (this.walk(dt, this.goal, ['greet', 'bring'].includes(this.goal.why) ? 1.8 : 1.3, 0.06)) { if (this.goal.why === 'bring') { a.yaw = turn(a.yaw, angleTo(a, me), dt * 7); if (Math.abs(wrap(angleTo(a, me) - a.yaw)) < 0.3) { this.goal = null; this.lay() } return } if (this.goal.why === 'look') { // bends down to it; what it brought itself makes it proud
         const k = this.goal.at; a.yaw = turn(a.yaw, angleTo(a, k), dt * 7); if (Math.abs(wrap(angleTo(a, k) - a.yaw)) > 0.2) return
         this.goal = null; this.act('eat', 1.1); play('chirp', { ...a, y: 0.2 }); if (this.game.save.box[k.id]?.by === this.pet.name) this.love(2); else this.love(1, '♪', 'doze'); return
@@ -479,16 +489,53 @@ export class CareMode {
       this.walk(dt, me, d > 2.6 ? 1.6 : 0.8, wish ?? 1.3)
       return
     }
-    a.yaw = turn(a.yaw, angleTo(a, me), dt * 2)
-    if (this.still > 4 && this.still < 24 && (this.whim = (this.whim ?? 3) - dt) < 0) { // does something of its own accord
-      this.whim = 3.5 + Math.random() * 4
-      const k = this.keepsakes[Math.floor(Math.random() * this.keepsakes.length * 3)]; if (k && dist(k, me) < 2.4) return this.visit(k, true)
-      const [act, length] = [['hop', 0.6], ['happy', 1.3], ['sing', 1.8], ['taunt', 1]][Math.floor(Math.random() * 4)]
-      this.act(act, length); if (act === 'sing') this.love(1, '♪', 'doze'); else play('chirp', { ...a, y: 0.3 })
+    if (this.nap > 0) { // nods off for a moment
+      if (a.act !== 'sleep') this.act('sleep', 9)
+      if ((this.nap -= dt) <= 0) this.act('sit', 60)
       return
     }
+    if (this.again > 0) { this.again--; this.act('hop', 0.6); return }
+    if (this.gaze > 0) this.gaze -= dt // looks to one side, then to the other
+    a.yaw = turn(a.yaw, angleTo(a, me) + (this.gaze > 1.4 ? 0.95 : this.gaze > 0 ? -0.95 : 0), dt * (this.gaze > 0 ? 3 : 2))
+    const T = this.temper
+    if (T.does.includes('peek') && !this.shied && d < 0.95 && !(me.duck > 0.25) && tieOf(this.pet) < 3) { // too near all at once; it comes back by itself
+      this.shied = true; this.whim = 2.2; this.soon = 'near'
+      return this.stroll([this.off(angleTo(me, a), 0.55)], () => this.act('sit', 60))
+    }
+    if (this.still > Math.min(4, T.whim[0] + 1) && this.still < T.sleep - 1 && (this.whim = (this.whim ?? T.whim[0]) - dt) < 0) { // does something of its own accord
+      this.whim = T.whim[0] + Math.random() * T.whim[1]
+      const what = this.soon || T.does[Math.floor(Math.random() * T.does.length)]; this.soon = null
+      return this.whims(what, me)
+    }
     if (a.act === 'sleep' && Math.floor(a.t / 1.9) !== Math.floor((a.t - dt) / 1.9)) this.love(1, 'z', 'doze')
-    if (this.still > 25) { if (a.act !== 'sleep') this.act('sleep', 60) } else if (this.still > 2.5) { if (a.act !== 'sit') this.act('sit', 60) } else if (a.act !== 'idle') this.act('idle', 1)
+    if (this.still > T.sleep) { if (a.act !== 'sleep') this.act('sleep', 60) } else if (this.still > 2.5) { if (a.act !== 'sit') this.act('sit', 60) } else if (a.act !== 'idle') this.act('idle', 1)
+  }
+
+  // ---- what it does unasked, by its temper ----------------------------------------
+  // A place this far off in that direction.
+  off(way, far, from = this.at) { return { x: from.x + Math.sin(way) * far, z: from.z + Math.cos(way) * far } }
+  // Goes from place to place, all of them where the player can see them and not at their feet.
+  stroll(places, then, fast = false) {
+    const me = this.game.body, fit = (p) => { const d = dist(p, me) || 1, r = clamp(d, 0.62, 2.3) / d; return { x: me.x + (p.x - me.x) * r, z: me.z + (p.z - me.z) * r } }, [first, ...rest] = places.map(fit)
+    this.goal = { ...first, rest, then, fast, why: 'stroll', own: true }
+  }
+  whims(what, me) {
+    const a = this.at, way = angleTo(me, a), side = Math.random() < 0.5 ? 1 : -1, big = this.beast.root.scale.x, chirp = () => play('chirp', { ...a, y: 0.3 }), glad = () => { this.act('happy', 1.2); chirp() }
+    const k = this.keepsakes.filter((o) => dist(o, me) < 2.4 && dist(o, a) > 0.4)
+    if (k.length && (what === 'things' || Math.random() < 0.2)) return this.visit(k[Math.floor(Math.random() * k.length)], true)
+    if (what === 'yawn') { this.nap = 2.4; this.love(1, 'z', 'doze') }
+    else if (what === 'hops') { this.again = 1 + Math.floor(Math.random() * 2); this.act('hop', 0.6); chirp() }
+    else if (what === 'lap') { // once round a spot beside it
+      const r = 0.42 + 0.2 * big, mid = this.off(way + side * 1.57, r), from = angleTo(mid, a)
+      this.stroll([1, 2, 3, 4, 5, 6].map((i) => this.off(from + side * i * 1.047, r, mid)), glad, true)
+    } else if (what === 'dash') this.stroll([this.off(way + side * 1.57, 0.8), { x: a.x, z: a.z }], glad, true)
+    else if (what === 'near' && dist(a, me) > 0.95) this.stroll([this.off(way, 0.75, me)], () => { this.act('happy', 1.2); this.love(1); chirp() })
+    else if (what === 'near') { this.act('happy', 1.2); this.love(1) }
+    else if (what === 'peek') { this.stroll([this.off(way + side * 0.7, 0.4)], () => this.act('sit', 60)); this.soon = 'near' }
+    else if (what === 'sniff' || what === 'things') this.stroll([this.off(way + side * (0.6 + Math.random() * 1.6), 0.35 + Math.random() * 0.45)], () => { this.act('eat', 0.9); if (Math.random() < 0.4) this.love(1, '♪', 'doze') })
+    else if (what === 'guard') this.gaze = 2.8
+    else if (what === 'sway' || what === 'sing') { this.act('sing', what === 'sway' ? 2.6 : 1.8); this.love(what === 'sway' ? 2 : 1, '♪', 'doze') }
+    else { this.act(what, { hop: 0.6, happy: 1.3, taunt: 1 }[what]); chirp() }
   }
 
   // Runs after what was thrown. Returns whether it is busy with it.
