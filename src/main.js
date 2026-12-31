@@ -744,7 +744,7 @@ const game = {
   },
   guestBody(pet) {
     const key = bodyKey(pet), model = this.models[key]
-    if (!model) { this.fetchBody(key).catch(() => {}); return null }
+    if (!model) return null
     const beast = new Beast(pet.species, model, { variant: pet.variant, scale: bodySize(pet), form: pet.form, evolved: pet.evolved })
     beast.root.position.set(0, -40, 0)
     this.stage.world.add(beast.root); this.stage.ready([beast.root])
@@ -966,7 +966,7 @@ const game = {
     const { hud, pet } = this
     this.shutter = async (canvas, behind) => {
       if (this.state !== 'care') return
-      const guest = this.mode?.guest?.pet, picture = compose(canvas, guest ? `${withEnd(pet.name, '과', '와')} ${guest.name}` : pet.name, guest ? `${calledIn(pet)} · ${calledIn(guest)}` : calledIn(pet), behind) // read at once, before the next one is drawn
+      const by = this.mode?.guest, guest = by?.seen && by.pet, picture = compose(canvas, guest ? `${withEnd(pet.name, '과', '와')} ${guest.name}` : pet.name, guest ? `${calledIn(pet)} · ${calledIn(guest)}` : calledIn(pet), behind) // read at once, before the next one is drawn
       hud.white(0.6)
       play('perfect')
       const blob = await picture.catch(() => null)

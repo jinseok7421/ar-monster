@@ -3,6 +3,7 @@
 import { angleTo, clamp, dist, smooth, turn, wrap } from '../game/math.js'
 import { play, setThroat } from '../view/sound.js'
 import { count } from '../game/trail.js'
+import { bodyKey } from '../game/evolved.js'
 import { bodySize } from '../game/tricks.js'
 import { knownTreat, likes, nearer, STUNTS, stunts, TIES, tieOf, TREATS } from '../game/close.js'
 import { brings, choose, FAR, GIFTS, PLACES, put, shown } from '../game/box.js'
@@ -105,8 +106,8 @@ export class CareMode {
   // ---- what stands in the room ----------------------------------------------------
   // The one under the finger; not through the pet.
   keepsake(e) {
-    const { from, dir } = this.line(e), pet = this.gap(e) < 0.3 * this.beast.root.scale.x ? dist(this.at, from) : 99; let best = null, least = 0.13
-    for (const k of this.keepsakes) { const to = { x: k.x - from.x, y: 0.06 - from.y, z: k.z - from.z }, along = to.x * dir.x + to.y * dir.y + to.z * dir.z, off = Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along); if (along > 0 && off < least && Math.hypot(to.x, to.z) < pet) { best = k; least = off } }
+    const { from, dir } = this.line(e), pet = this.gap(e) < 0.3 * this.beast.root.scale.x ? dist(this.at, from) : 99, other = this.guest && this.guest.gap(e) < 0.3 * this.guest.size ? dist(this.guest.at, from) : 99; let best = null, least = 0.13
+    for (const k of this.keepsakes) { const to = { x: k.x - from.x, y: 0.06 - from.y, z: k.z - from.z }, along = to.x * dir.x + to.y * dir.y + to.z * dir.z, off = Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along); if (along > 0 && off < least && Math.hypot(to.x, to.z) < Math.min(pet, other)) { best = k; least = off } }
     return best
   }
   drag(e) {
@@ -194,7 +195,8 @@ export class CareMode {
   }
 
   // Height of its back.
-  get middle() { return this.beast.kind.floats ? this.beast.partAt(this.back, this.game.stage.world).y : this.back.y * 0.85 * this.beast.root.scale.x }
+  middleOf(beast, back) { return beast.kind.floats ? beast.partAt(back, this.game.stage.world).y : back.y * 0.85 * beast.root.scale.x }
+  get middle() { return this.middleOf(this.beast, this.back) }
 
   // ---- what the player does ---------------------------------------------------
 
@@ -203,7 +205,7 @@ export class CareMode {
   // How far the finger is from the pet, in metres, at the pet's distance.
   gap(e, who = this) {
     const { from, dir } = this.line(e)
-    const to = { x: who.at.x - from.x, y: (who === this ? this.middle : 0.32 * who.beast.root.scale.x) - from.y, z: who.at.z - from.z }
+    const to = { x: who.at.x - from.x, y: who.middle - from.y, z: who.at.z - from.z }
     const along = to.x * dir.x + to.y * dir.y + to.z * dir.z
     return along < 0 ? 9 : Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along)
   }
@@ -385,7 +387,13 @@ export class CareMode {
     if ((this.guestIn -= dt) > 0) return
     const pet = this.coming ||= this.game.guestPet(this.pet)
     if (!pet) { this.guestIn = null; return }
-    if (!this.waited) { this.waited = this.game.guestBody(pet); this.guestIn = 0.7; return } // over the net first, and then made ready out of sight
+    if (!this.waited) { // over the net first, and then made ready out of sight
+      this.guestIn = 0.7
+      if (this.asking || (this.waited = this.game.guestBody(pet))) return
+      this.asking = true
+      this.game.fetchBody(bodyKey(pet)).then(() => { this.asking = false; if (!this.game.models[bodyKey(pet)]) { this.coming = null; this.guestIn = 40 } }) // no signal: another one, later
+      return
+    }
     if (this.game.stage.queue.length && this.guestIn > -4) return
     this.guest = new Guest(this, { pet, beast: this.waited }); this.waited = null; this.guestIn = null
   }
