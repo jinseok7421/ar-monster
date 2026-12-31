@@ -21,6 +21,7 @@ import { about, bodySize, evolves, formOf, learn, lessonsFor, normal, ripe, roar
 import { advice, nth, withEnd } from './words.js'
 import { compose } from './view/photo.js'
 import { RoomLight } from './view/light.js'
+import { brings, filled, GIFTS as BROUGHT, PLACES } from './game/box.js'
 import { knownTreat, moodAfter, nearer, STUNTS, stunts, TIES, tieOf, TREATS, untold } from './game/close.js'
 import { paint, putAway } from './view/portrait.js'
 import { forPages } from './view/runes.js'
@@ -115,6 +116,7 @@ const game = {
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', tile: 'swap', note: `${save.pets.length}마리`, do: () => this.choose(() => this.home()) }] : []),
         { text: '도감', id: 'book', tile: 'book', note: `${new Set(save.pets.map((p) => p.species)).size} / ${new Set(gathered.kinds.map((k) => k.species)).size}종`, do: () => this.book() },
         { text: '발자취', id: 'trail', tile: 'trail', note: `${reached(save).length} / ${trail(save).length}`, do: () => this.steps() },
+        ...(filled(save) ? [{ text: '보물 상자', id: 'box', tile: 'box', note: `${filled(save)} / ${Object.keys(BROUGHT).length}`, do: () => this.chest() }] : []),
         ...this.runeButton(() => this.home()).map((r) => ({ ...r, quiet: false, tile: 'rune', text: '룬', note: r.text.replace('룬: ', '') })),
         { text: '보관', id: 'keep', tile: 'keep', ...(risk ? { marked: true, note: save.safe ? '새 펫도 보관' : '아직 안 했어요' } : {}), do: () => this.keeping() },
         ...this.onComputer(),
@@ -135,7 +137,7 @@ const game = {
   },
 
   // Says so when something new waits there: they have come closer, and it wants to show what it can do.
-  restWords: (pet) => `${withEnd(pet.name, '과', '와')} 쉬기${untold(pet) ? ' · 더 가까워졌어요' : ''}`,
+  restWords: (pet) => `${withEnd(pet.name, '과', '와')} 쉬기${brings(pet) ? ' · 선물이 있어요' : untold(pet) ? ' · 더 가까워졌어요' : ''}`,
 
   // How far it is to its next shape.
   growing(pet) {
@@ -212,6 +214,22 @@ const game = {
         dim: !k.owned, picture: !k.met ? { alt: '', shape: true, into: (show) => show(faceOf({ species: k.species, variant: k.variant })) } : k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, ...(!SPECIES[k.species].face && { form: k.shape }) } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
         do: k.met && (() => this.page(k, grade)) })),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
+  },
+
+  // What the pets have brought, by the place it comes from. What is still missing is a dark shape.
+  chest(place = '', keep = false) {
+    const { box = {} } = this.save, all = Object.keys(BROUGHT), n = (p) => all.filter((id) => BROUGHT[id].of === p), have = (list) => list.filter((id) => box[id]).length, src = (id) => `assets/box/${id}.webp`
+    this.hud.sheet({ solid: true, keep, title: `보물 상자 ${have(all)} / ${all.length}`,
+      text: have(all) === all.length ? '펫들이 가져다준 것을 모두 모았어요.' : '아는 사이가 된 펫은 함께 두 번 이길 때마다 선물을 하나 물고 와요. 펫과 쉴 때 받아요. 사는 곳에 따라 가져오는 것이 다르고, 귀한 것은 단짝부터 가져와요.',
+      tabs: [{ id: 'place', text: '전체', on: !place, do: () => this.chest('', true) }, ...Object.entries(PLACES).map(([p, q]) => ({ id: `place-${p}`, text: q.name, colour: q.colour, on: place === p, do: () => this.chest(p, true) }))],
+      grid: (place ? n(place) : all).map((id) => ({ id: `got-${id}`, title: box[id] ? BROUGHT[id].name : '?', tag: BROUGHT[id].rare ? ['귀함', '#ffd36b'] : undefined, marks: [], dim: !box[id], picture: { alt: '', shape: !box[id], into: (show) => show(src(id)) }, do: box[id] && (() => this.brought(id, place)) })),
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
+  },
+  brought(id, place) {
+    const g = BROUGHT[id], { n, by, on } = this.save.box[id], day = on ? new Date(on) : null
+    this.hud.sheet({ solid: true, medal: { src: `assets/box/${id}.webp`, text: PLACES[g.of].name + (g.rare ? ' · 귀함' : ''), colour: PLACES[g.of].colour }, title: g.name, text: g.text,
+      facts: [...(by ? [['처음 가져온 펫', by]] : []), ...(day ? [['받은 날', `${day.getFullYear()}. ${day.getMonth() + 1}. ${day.getDate()}.`]] : []), ['받은 수', `${n}개`]],
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.chest(place) }] })
   },
 
   // ---- what the player has done ------------------------------------------------------

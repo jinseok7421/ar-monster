@@ -4,6 +4,7 @@ import { RULES } from '../game/fight.js'
 import { leaning, WAYS } from '../game/attacks.js'
 import { angleTo, smooth } from '../game/math.js'
 import { missileMaterial, missileShape, TRAIL } from './missiles.js'
+import { giftShape } from './gifts.js'
 import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
 import { band, circle, eye, rim } from './runes.js'
 import { Storm } from './storm.js'
@@ -61,6 +62,8 @@ export class Effects {
     casts(m)
     return m
   }
+
+  makeGift(id) { const m = new THREE.Mesh(giftShape(id).clone(), missileMaterial().clone()); m.scale.setScalar(1.3); casts(m); return m }
 
   makeBall() {
     const c = document.createElement('canvas')

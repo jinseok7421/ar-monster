@@ -24,7 +24,7 @@ function lively(m) {
 export const missileMaterial = () => (shared ||= lively(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0.04 })))
 
 // [geometry, colour or (point) => colour] -> one geometry
-function join(parts) {
+export function join(parts) {
   const at = [], normal = [], tint = [], c = new THREE.Color(), v = new V()
   for (const [shape, colour] of parts) {
     const g = shape.index ? shape.toNonIndexed() : shape, p = g.attributes.position, n = g.attributes.normal
@@ -36,13 +36,13 @@ function join(parts) {
   for (const [name, list] of [['position', at], ['normal', normal], ['color', tint]]) out.setAttribute(name, new THREE.Float32BufferAttribute(list, 3))
   return out
 }
-const lump = (r, detail, rough) => { // a ball with dents; corners that lie together stay together
+export const lump = (r, detail, rough) => { // a ball with dents; corners that lie together stay together
   const g = new THREE.IcosahedronGeometry(r, detail + 2), p = g.attributes.position
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + rough * Math.sin(x * 91 + y * 47) * Math.cos(z * 83 - y * 29); p.setXYZ(i, x * k, y * k, z * k) }
   return g
 }
-const blend = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), Math.min(1, Math.max(0, k))).getHex()
-const pick = (list) => (v) => list[Math.abs(Math.floor(Math.sin(v.x * 713 + v.y * 311 + v.z * 197) * 997)) % list.length]
+export const blend = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), Math.min(1, Math.max(0, k))).getHex()
+export const pick = (list) => (v) => list[Math.abs(Math.floor(Math.sin(v.x * 713 + v.y * 311 + v.z * 197) * 997)) % list.length]
 const petal = (n, i, r, long, wide, thick) => new THREE.SphereGeometry(1, 14, 10).scale(wide, long, thick).translate(0, r, 0).rotateZ((i / n) * Math.PI * 2)
 
 const MAKE = {

@@ -4,6 +4,7 @@ import { normal, TRICKS } from './game/tricks.js'
 import { mend, sound } from './game/deep.js'
 import { COLOURS, TALLY } from './game/trail.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
+import { cleanBox } from './game/box.js'
 import { APP, keep, kept as filed } from './app.js'
 
 const KEY = 'ar-monster', MARK = 'ARM1.'
@@ -27,9 +28,9 @@ function setAside(text) { if (text && !APP) try { localStorage.setItem(`${KEY}-d
 // Whether everything the game leans on is there. What is not is put right by `clean`, which keeps every pet that can be kept.
 function fits(save) {
   const count = (v, low = 0) => v === undefined || (Number.isInteger(v) && v >= low), box = (v) => v === undefined || (!!v && typeof v === 'object' && !Array.isArray(v)), sums = (v) => box(v) && Object.values(v || {}).every((n) => count(n))
-  return box(save) && Array.isArray(save.pets) && save.pets.every((p) => p && Object.hasOwn(SPECIES, p.species) && !SPECIES[p.species].king && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant) && typeof p.name === 'string' && ['wins', 'born', 'mood', 'met', 'more', 'evolved', 'close', 'told'].every((k) => count(p[k]))
+  return box(save) && Array.isArray(save.pets) && save.pets.every((p) => p && Object.hasOwn(SPECIES, p.species) && !SPECIES[p.species].king && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant) && typeof p.name === 'string' && ['wins', 'born', 'mood', 'met', 'more', 'evolved', 'close', 'told', 'due'].every((k) => count(p[k]))
       && (p.form == null || Object.hasOwn(SPECIES[p.species].forms, p.form)) && [p.tricks, p.offered].every((l) => l == null || (Array.isArray(l) && l.every((t) => typeof t === 'string' && Object.hasOwn(TRICKS, t)))))
-    && (save.pets.length ? !!save.pets[save.active === undefined ? 0 : save.active] : true) && count(save.level, 1) && ['road', 'failed', 'fights', 'wins', 'tries', 'deep', 'ends', 'vowed', 'next', 'light'].every((k) => count(save[k])) && ['seen', 'met', 'cut', 'set', 'last', 'safe'].every((k) => box(save[k])) && sums(save.won) && sums(save.tally)
+    && (save.pets.length ? !!save.pets[save.active === undefined ? 0 : save.active] : true) && count(save.level, 1) && ['road', 'failed', 'fights', 'wins', 'tries', 'deep', 'ends', 'vowed', 'next', 'light'].every((k) => count(save[k])) && ['seen', 'met', 'cut', 'set', 'last', 'safe', 'box'].every((k) => box(save[k])) && Object.values(save.box || {}).every((g) => box(g) && !!g && count(g.n, 1) && typeof g.by === 'string' && count(g.on)) && sums(save.won) && sums(save.tally)
     && (save.next === undefined || !!COMERS[save.next] || !(save.version >= 2)) && (save.day === undefined || (typeof save.day?.of === 'string' && count(save.day.best)))
 }
 const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
@@ -99,7 +100,7 @@ function clean(raw) {
   const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 400).map((k) => [k, true]))
   const pets = raw.pets.slice(0, 5000).filter((p) => p && Object.hasOwn(SPECIES, p.species) && !SPECIES[p.species].king && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant)).map((p) => normal({
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
-    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, evolved: p.evolved, ...(p.close !== undefined && { close: whole(p.close, 0, 99999), told: whole(p.told, 0, 9) }), tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
+    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, evolved: p.evolved, ...(p.close !== undefined && { close: whole(p.close, 0, 99999), told: whole(p.told, 0, 9) }), ...(p.due > 0 && { due: whole(p.due, 0, 99999) }), tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
   }))
   const one = {}
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
@@ -109,6 +110,7 @@ function clean(raw) {
   if (typeof raw.boon === 'string' && /^[a-z]{1,20}$/.test(raw.boon)) one.boon = raw.boon // whether it may be carried is asked anew each time, see kings.js
   if (typeof raw.colour === 'string' && Object.hasOwn(COLOURS, raw.colour)) one.colour = raw.colour
   if (raw.tally && typeof raw.tally === 'object') one.tally = Object.fromEntries(TALLY.filter((k) => raw.tally[k] > 0).map((k) => [k, whole(raw.tally[k], 0, 1e6)]))
+  if (raw.box && typeof raw.box === 'object') one.box = cleanBox(raw.box)
   const each = (o, f) => Object.fromEntries(Object.keys(SPELLS).filter((id) => Object.hasOwn(Object(o), id)).map((id) => [id, f(o[id], id)]).filter(([, v]) => v !== null))
   if (raw.won && typeof raw.won === 'object') one.won = each(raw.won, (v) => whole(v, 0, 1e6))
   if (raw.cut && typeof raw.cut === 'object') one.cut = each(raw.cut, (v, id) => (typeof v === 'string' && Object.hasOwn(CUTS[id], v) ? v : null))
