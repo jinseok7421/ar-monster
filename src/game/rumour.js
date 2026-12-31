@@ -14,3 +14,10 @@ export function spread(save, won, hurt, lore = {}) {
 }
 // Out of a save that may hold anything.
 export const cleanHeard = (raw) => { const n = Math.floor(Number(raw?.n)); return n >= 1 && n <= RUMOUR.most ? { n, knows: Object.fromEntries(Object.entries(Object(raw.knows)).filter(([h, way]) => HABIT.test(h) && (way === 1 || way === -1)).slice(0, 12)) } : null }
+// What they tell each other, in words: so that the player can do something else for once.
+const ACTS = { charge: '돌진', sweep: '꼬리', rocks: '돌', flash: '빛', wave: '땅울림', hush: '숨기', mend: '웅크리기', blade: '칼바람', dive: '내리꽂기', swell: '물결', creep: '돌 되기', still: '금', storm: '벼락', trace: '빛 글자' }
+export function told(save) {
+  if (!heard(save)) return ''
+  const k = Object(save.heard.knows), stops = Object.keys(k).filter((h) => h.startsWith('break:') && Object.hasOwn(ACTS, h.slice(6))).map((h) => ACTS[h.slice(6)])
+  return [k.side && `${k.side > 0 ? '오른쪽' : '왼쪽'}으로 피하기`, k.look && `${k.look > 0 ? '왼쪽' : '오른쪽'} 보기`, k.near && '벼락 때 발밑으로 가기', stops.length && `펫으로 끊기(${stops.slice(0, 3).join('·')})`].filter(Boolean).join(', ')
+}

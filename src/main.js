@@ -5,7 +5,7 @@ import { bodyKey, calledIn, canEvolve, EVOLVED, kindAt, kindOf, natureOf } from 
 import { COMERS, gradeOf, isKeeper, GRADES, nature, ROUTE, SPECIES, STARTERS, WILD } from './game/species.js'
 import { collection, drawNext, metAs } from './game/collection.js'
 import { biteAt, claimable, DEEP, enter, enterDay, GIFTS, levelAt, open, pass, passed, powerAt, rushAt, shadowOf, take, today, vowed, VOWS, vowsOf } from './game/deep.js'
-import { heard, rumour, spread } from './game/rumour.js'
+import { heard, rumour, spread, told as gossip } from './game/rumour.js'
 import { boon, boonIn, acknowledge, heaven, kingLevel, KINGS, kingsOf, lent, openKing, passedKing, waiting } from './game/kings.js'
 import { RULES } from './game/fight.js'
 import { colour, COLOURS, colours, count, news, reached, told, trail } from './game/trail.js'
@@ -108,7 +108,7 @@ const game = {
       picture: this.portrait({ view: 'wide', pet, foe: this.nextOne() }, pet.name),
       home: true, title: `${withEnd(pet.name, '이', '가')} 기다려요`,
       big: this.nextFoe(), grow: this.growing(pet),
-      text: this.unkept(),
+      text: this.unkept(), facts: this.gossip(),
       buttons: [
         ...this.evolveButton(),
         { text: '싸우러 가기', id: 'go', icon: 'fight', do: (b) => this.begin(b, 'fight') },
@@ -489,6 +489,7 @@ const game = {
     return { species, variant, form: SPECIES[species].forms[save.wild] ? save.wild : null }
   },
   nextFoe() { const one = this.nextOne(), v = one.form ? { hint: SPECIES[one.species].forms[one.form].wild } : nature(one); return `다음 상대는 ${gradeOf(one.species).name} 등급 ${calledIn(one)}, ${this.save.level}단계예요. ${this.save.tries ? '지난 싸움으로 지쳐 있어요. ' : ''}${['', '내 소문을 들었대요. ', '내 소문을 듣고 벼르고 있어요. ', '내 소문을 듣고 단단히 벼르고 있어요. '][heard(this.save)]}${v.hint}` },
+  gossip() { const said = gossip(this.save); return said ? [['퍼진 버릇', said]] : undefined },
   // Told once, when word of the player has first gone round.
   talk() {
     const { save } = this
@@ -791,7 +792,7 @@ const game = {
     this.keep()
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`, ...(!first && { medal: medalOf(pet) }), grow: first ? undefined : this.growing(pet),
       big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.nextFoe(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: this.unkept() || (!first && this.talk()) || this.tidings(),
-      facts: first && !pet.mood ? undefined : this.about(pet).filter(([k]) => ['기분', '사이', '배운 것', ...(this.growing(pet) && !pet.form && !first ? [] : ['성장'])].includes(k)),
+      facts: first && !pet.mood ? undefined : [...(this.gossip() || []), ...this.about(pet)].filter(([k]) => ['퍼진 버릇', '기분', '사이', '배운 것', ...(this.growing(pet) && !pet.form && !first ? [] : ['성장'])].includes(k)),
       buttons: [...this.evolveButton(), { text: '다음 상대 부르기', id: 'again', icon: 'fight', do: () => this.find('fight') },
         { text: this.restWords(pet), id: 'rest', icon: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(), ...this.kingButton(),
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', tile: 'swap', note: `${save.pets.length}마리`, do: () => this.choose(() => this.after()) }] : []), ...this.runeButton(() => this.after()).map((r) => ({ ...r, quiet: false, tile: 'rune', text: '룬', note: r.text.replace('룬: ', '') })), { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.after()) }] })
