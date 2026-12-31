@@ -438,6 +438,7 @@ export class Effects {
     g.aim = { strength, size, left: hold }
     g.material.color.set(colour).lerp(WHITE, 0.25)
   }
+  clearGate() { if (this.gateSign) { this.gateSign.aim.left = 0; this.gateSign.material.opacity = 0; this.gateSign.visible = false } }
   updateGate(dt) {
     const g = this.gateSign
     if (!g) return
