@@ -103,7 +103,6 @@ const game = {
     this.fetchSoon()
     if ((WHERE === 'kakao' || WHERE === 'inside') && !this.staying) return this.outside()
     if (pet && (pet.offered?.length || ripe(pet))) return this.lessons([pet]) // left before choosing
-    const gathered = collection(save.pets, save.road, save.met, save.seen), risk = atRisk(save)
     hud.sheet(pet ? {
       picture: this.portrait({ view: 'wide', pet, foe: this.nextOne() }, pet.name),
       home: true, title: `${withEnd(pet.name, '이', '가')} 기다려요`,
@@ -116,11 +115,9 @@ const game = {
         ...this.deepButton(), ...this.kingButton(),
         { text: '살펴보기', id: 'about', tile: 'about', do: () => this.profile() },
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', tile: 'swap', note: `${save.pets.length}마리`, do: () => this.choose(() => this.home()) }] : []),
-        { text: '도감', id: 'book', tile: 'book', note: `${new Set(save.pets.map((p) => p.species)).size} / ${new Set(gathered.kinds.map((k) => k.species)).size}종`, do: () => this.book() },
-        { text: '발자취', id: 'trail', tile: 'trail', note: `${reached(save).length} / ${trail(save).length}`, do: () => this.steps() },
-        ...(filled(save) ? [{ text: '보물 상자', id: 'box', tile: 'box', note: `${filled(save)} / ${Object.keys(BROUGHT).length}`, do: () => this.chest() }] : []),
+        ...this.shelves(),
         ...this.runeButton(() => this.home()).map((r) => ({ ...r, quiet: false, tile: 'rune', text: '룬', note: r.text.replace('룬: ', '') })),
-        { text: '보관', id: 'keep', tile: 'keep', ...(risk ? { marked: true, note: save.safe ? '새 펫도 보관' : '아직 안 했어요' } : {}), do: () => this.keeping() },
+        this.keepTile(),
         ...this.onComputer(),
         { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.home()) },
         { text: '저작권', id: 'legal', quiet: true, do: () => this.legal() },
@@ -199,6 +196,17 @@ const game = {
 
   // Where one came from: the first page, or the one in the room.
   hub() { if (this.stage) this.after(); else this.home() },
+  keepTile() {
+    const { save } = this
+    return { text: '보관', id: 'keep', tile: 'keep', ...(atRisk(save) ? { marked: true, note: save.safe ? '새 펫도 보관' : '아직 안 했어요' } : {}), do: () => this.keeping() }
+  },
+  // What has been gathered, from either of them.
+  shelves() {
+    const { save } = this, { kinds } = collection(save.pets, save.road, save.met, save.seen)
+    return [{ text: '도감', id: 'book', tile: 'book', note: `${new Set(save.pets.map((p) => p.species)).size} / ${new Set(kinds.map((k) => k.species)).size}종`, do: () => this.book() },
+      { text: '발자취', id: 'trail', tile: 'trail', note: `${reached(save).length} / ${trail(save).length}`, do: () => this.steps() },
+      ...(filled(save) ? [{ text: '보물 상자', id: 'box', tile: 'box', note: `${filled(save)} / ${Object.keys(BROUGHT).length}`, do: () => this.chest() }] : [])]
+  },
   profile() {
     const { pet } = this, kind = kindOf(pet), form = formOf(pet)
     this.hud.sheet({ solid: true, warm: !this.stage, ...(this.stage ? { medal: medalOf(pet) } : { picture: this.portrait({ view: 'wide', pet }, pet.name) }), title: pet.name,
@@ -225,7 +233,7 @@ const game = {
       grid: list.map((k) => ({ id: `kind${kinds.indexOf(k)}`, title: k.met ? nature(k).name : '?', tag: [GRADES[k.grade].name, GRADES[k.grade].colour], marks: [...k.forms.map((f) => [k.met ? SPECIES[k.species].forms[f.form].name.split(' ')[0] : '?', f.owned]), ...(k.last !== undefined ? [['진화', !!k.last]] : [])],
         dim: !k.owned, picture: !k.met ? { alt: '', shape: true, into: (show) => show(faceOf({ species: k.species, variant: k.variant })) } : k.met && this.portrait(k.owned ? { view: 'face', pet: { species: k.species, variant: k.variant, ...(!SPECIES[k.species].face && { form: k.shape }) } } : { view: 'face', foe: { species: k.species, variant: k.variant } }, ''),
         do: k.met && (() => this.page(k, grade)) })),
-      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.hub() }] })
   },
 
   // What the pets have brought, by the place it comes from. What is still missing is a dark shape.
@@ -262,12 +270,12 @@ const game = {
     this.hud.sheet({ solid: true, title: `발자취 ${mine} / ${all.length}`, big: `마법탄은 지금 ${COLOURS[now].name}이에요.${next ? ` 발자취 ${next.from - mine}개를 더 남기면 ${next.name}을 얻어요.` : ''}`,
       swatches: may.length > 1 && may.map((id) => ({ id: `colour-${id}`, label: COLOURS[id].name, colours: [COLOURS[id].plain, COLOURS[id].strong], on: id === now, do: () => { save.colour = id; this.keep(); play('knot'); this.steps() } })),
       goals: all.sort((a, b) => (b.now >= b.of) - (a.now >= a.of) || b.now / b.of - a.now / a.of),
-      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.hub() }] })
   },
 
   page(k, grade = 0) {
     const one = { species: k.species, variant: k.variant }, mine = this.save.pets.filter((p) => p.species === k.species && p.variant === k.variant)
-    this.hud.sheet({ solid: true, warm: k.owned, picture: this.portrait(k.owned ? { view: 'wide', pet: k.last ? { ...one, form: k.last.form, evolved: 1 } : { ...one, form: k.shape } } : { view: 'wide', foe: one }, ''), title: nature(k).name, big: nature(k).hint, text: SPECIES[k.species].story,
+    this.hud.sheet({ solid: true, warm: k.owned && !this.stage, ...(this.stage ? { medal: medalOf(k.last ? { ...one, form: k.last.form, evolved: 1 } : { ...one, form: k.owned ? k.shape : null }) } : { picture: this.portrait(k.owned ? { view: 'wide', pet: k.last ? { ...one, form: k.last.form, evolved: 1 } : { ...one, form: k.shape } } : { view: 'wide', foe: one }, '') }), title: nature(k).name, big: nature(k).hint, text: SPECIES[k.species].story,
       facts: [['등급', GRADES[k.grade].name], ['기술', SPECIES[k.species].skills.map((q) => q[1]).join(', ')], ['함께하는 펫', mine.map((p) => p.name).join(', ') || '아직 없음'], ...k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, f.owned ? '모았어요' : '아직']), ...(k.last !== undefined ? [['진화', k.last ? natureOf({ ...one, evolved: 1 }).name : '아직']] : [])],
       long: k.forms.map((f) => [SPECIES[k.species].forms[f.form].name, SPECIES[k.species].forms[f.form].text]).concat(k.last ? [[EVOLVED[k.species].name, EVOLVED[k.species].story]] : []),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.book(grade) }] })
@@ -334,7 +342,8 @@ const game = {
   },
 
   // ---- the pets as text, for the day the browser forgets them ------------------
-  keeping(back = () => this.home()) {
+  // In the room the text is only given out: taking another in starts the game anew, and belongs to the first page.
+  keeping(back = () => this.hub()) {
     const code = pack(this.save)
     let area
     const done = (b, text) => { b.textContent = text }, noted = () => { kept(this.save); this.keep() }
@@ -347,8 +356,8 @@ const game = {
           try { await copy(code); noted(); done(b, '복사했어요') } catch { area.focus(); area.select(); done(b, '글자를 길게 눌러 복사하세요') }
         } },
         ...(canShare({ text: code }) ? [{ text: '메모나 메시지로 보내기', id: 'share', plain: true, do: () => share({ text: code }).then(noted, () => { /* closed without sending */ }) }] : []),
-        { text: '보관해 둔 펫 불러오기', id: 'bring', plain: true, do: () => this.bringBack() },
-        ...(this.save.before ? [{ text: '바꾸기 전 펫으로 되돌리기', id: 'before', quiet: true, do: () => this.exchange(unpack(this.save.before.text), this.save.before) }] : []),
+        ...(this.stage ? [] : [{ text: '보관해 둔 펫 불러오기', id: 'bring', plain: true, do: () => this.bringBack() }]),
+        ...(this.save.before && !this.stage ? [{ text: '바꾸기 전 펫으로 되돌리기', id: 'before', quiet: true, do: () => this.exchange(unpack(this.save.before.text), this.save.before) }] : []),
         { text: '돌아가기', id: 'back', quiet: true, do: back }] })
   },
 
@@ -799,7 +808,7 @@ const game = {
         { text: this.restWords(pet), id: 'rest', icon: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(), ...this.kingButton(),
         { text: '살펴보기', id: 'about', tile: 'about', do: () => this.profile() },
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', tile: 'swap', note: `${save.pets.length}마리`, do: () => this.choose(() => this.after()) }] : []),
-        ...(filled(save) ? [{ text: '보물 상자', id: 'box', tile: 'box', note: `${filled(save)} / ${Object.keys(BROUGHT).length}`, do: () => this.chest() }] : []), ...this.runeButton(() => this.after()).map((r) => ({ ...r, quiet: false, tile: 'rune', text: '룬', note: r.text.replace('룬: ', '') })), { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.after()) }] })
+        ...this.shelves(), ...this.runeButton(() => this.after()).map((r) => ({ ...r, quiet: false, tile: 'rune', text: '룬', note: r.text.replace('룬: ', '') })), this.keepTile(), { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.after()) }] })
   },
 
   // ---- the four gates of the sky --------------------------------------------------------
