@@ -1,7 +1,8 @@
 // The rules of a fight. No drawing, no sound: it reports what happened through `events`,
 // so the same code runs on the phone and against simulated players in the tests.
 import { angleTo, clamp, dist, random, rayBall, smooth, toRoom, turn, wrap } from './math.js'
-import { SPECIES, isKeeper } from './species.js'
+import { kindOf } from './evolved.js'
+import { GRADES, SPECIES, isKeeper } from './species.js'
 import { ATTACKS, WAYS } from './attacks.js'
 import { Mind, MIND } from './mind.js'
 import { BURST, CUT, CUTS, fade, fan, known, LANCE, SNARE, SPELLS } from './spells.js'
@@ -14,12 +15,17 @@ export const RULES = {
   energy: 6, energyEvery: 0.42, energyRest: 0.45, shotGap: 0.16,
   damage: { core: 8, body: 3, plate: 1 },
   plateDamage: 6,
-  poise: 100, poiseCore: 9, stagger: 2.6,
+  poise: 100, poiseCore: 9, stagger: 2.6, roar: 7, breath: 20, // breath: seconds before it can roar again. roar: seconds between its two skills that still count as one after the other
+ 
   lane: 0.33, // half width of a charge
   duck: 0.2, // how far the phone must drop
   rockReach: 0.3,
   focusShots: 3, focusPower: 2, focusSlow: 0.35, focusTime: 0.7,
   charge: { aim: 0.55, warn: 1.15, speed: 5, past: 0.35, open: 2.3 },
+  // Some come in hops, each onto a ring on the floor. first: the one that only brings it closer; air: how long it flies; reach: of the ring; short: how far before the player it comes down, on the side it came from: nobody wants it on their head, and the ring has to be seen; half: where the first comes down
+  bound: { first: 0.5, warn: 1.05, least: 0.75, air: 0.46, high: 0.42, reach: 0.6, short: 0.36, half: 0.45, far: 1.15, back: 1.55 },
+  // Some stop short on their way and aim anew. stop: how far from the player; near: closer than this there is no room for it; chance; wait: how long it stands there; fresh: whoever let it (or a hopping one) come is given less of a rest afterwards
+  feint: { stop: 0.85, near: 1.35, chance: 0.6, wait: 0.35, fresh: 0.2 },
   sweep: { warn: 1.55, reach: 2.6, open: 1.1 },
   rocks: { warn: 0.8, gap: 0.62, fly: 1.35, open: 0.9 },
   // What the grown ones add, each to one thing they already do.
@@ -36,12 +42,18 @@ export const RULES = {
 const ORDER = ['head', 'left', 'right']
 
 const READYING = new Set(['aim', 'warn', 'rise', 'notice']) // the phases in which a blow is being prepared
+// Where the pet keeps: behind the monster and so far to the side that a small one is not hidden by a wide one, yet still in the picture.
+export function besides(kind, pet) {
+  const more = Math.max(0, Math.min(1, ((pet?.length || 0) - 0.9) / 0.4)) // a long pet stands further out, or its head is all there is to see
+  const across = Math.min(0.85, Math.max(0.46, (kind.wide || 0) / 2 + 0.26)) + more * 0.3, behind = 1.02 - (across - 0.46) * 1.2 + more * 0.25
+  return { a: Math.PI - Math.atan2(across, behind), r: Math.hypot(across, behind) }
+}
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, ease = 1 }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, evolved = 0, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, ease = 1 }) {
     this.ease = ease // how much more time everything is given: what counts the seconds has to know
     this.bite = bite // hearts a blow costs
     this.dry = dry // power comes back slowly
-    this.kind = SPECIES[species]
+    this.kind = kindOf({ species, evolved })
     this.species = species
     this.form = this.kind.forms[form] ? form : null // how this monster has grown
     this.fires = []
@@ -74,7 +86,7 @@ export class Fight {
     this.numb = 0
     this.focus = 0
     this.slow = 0
-    this.stats = { by: {}, shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
+    this.stats = { by: {}, quick: 0, full: 0, shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
     // Later monsters are not much bigger, they are fiercer: long fights only tire the arm.
     const toughness = level === 1 ? 0.86 : 1 + 1.3 * (1 - Math.exp(-(level - 1) / 5))
     this.temper = Math.min(0.92, 0.5 + (level - 1) * 0.06) // share of health below which it is angry
@@ -108,9 +120,10 @@ export class Fight {
     this.pet = pet && {
       ...pet, x: anchor.x + 0.7, z: anchor.z - 0.8, yaw: 0, act: 'follow', t: 0,
       skills: SPECIES[pet.species || 'bau'].skills.map((s) => s[0]),
-      spot: { a: 2.72, r: 1.12 }, hand: 1, // where it keeps, seen from the monster: angle away from the player, and distance
+      spot: besides(this.kind, kindOf(pet)), hand: 1, // where it keeps, seen from the monster: angle away from the player, and distance
       tauntWait: pet.fresh ? 0 : 3, slamWait: pet.fresh ? 0 : 3, nipWait: 2,
     }
+    this.pair = [-99, -99] // when its two skills were last used, for the roar of an evolved one
     this.tricks = new Set(pet?.tricks || [])
     this.heat = 0 // seconds during which a bite makes shots hurt more
     this.scent = 0
@@ -243,6 +256,7 @@ export class Fight {
     const { data } = this.foe
     this.noise = false
     if (data.inLane) data.inLane = 0
+    if (data.inside) data.inside = 0
     if (this.foe.act === 'still') { data.at = null; data.grace = WAYS.still.settle }
     if (this.foe.act === 'storm') data.out = -9
     data.last = null
@@ -287,7 +301,7 @@ export class Fight {
         break
       case 'stagger':
         if (f.data.toss) { // turns over in the air, so that the weak spot comes round to the player
-          f.yaw = turn(f.yaw, angleTo(f, me) + (this.chest.z < -0.2 ? Math.PI : 0), dt * 9)
+          f.yaw = turn(f.yaw, angleTo(f, me) + (this.chest.z < -0.08 ? Math.PI : 0), dt * 9)
           if (!this.kind.floats) f.y = RULES.toss.high * smooth((f.t - (f.data.up || 0)) / 0.25) * smooth((f.length - f.t) / 0.25)
         }
         if (done) { f.poise = 0; this.go('circle', 0.9 * this.rest) }
@@ -298,10 +312,10 @@ export class Fight {
   // One that swims through the air: how high it is and how far it leans back follow from what it is doing.
   hover(dt) {
     const f = this.foe, open = f.phase === 'open', reels = f.act === 'stagger'
-    if (f.act === 'dive' && f.phase === 'fall') return
+    if ((f.act === 'dive' && f.phase === 'fall') || (f.data.spot && f.act === 'charge' && f.phase === 'run')) return
     const up = f.act === 'dive' && !open, k = 1 - Math.exp(-dt * (reels ? 9 : 5))
-    f.y += ((reels ? -0.22 : up ? WAYS.dive.high : f.act === 'dive' ? -0.35 : 0) - f.y) * k
-    f.tip += ((reels || open ? 1.05 : up ? 0.45 : 0) - f.tip) * k
+    f.y += (Math.max(-(this.kind.foot ?? 9), reels ? -0.22 : up ? WAYS.dive.high : f.act === 'dive' ? -0.35 : 0) - f.y) * k // a small one has its feet near the floor
+    f.tip += ((reels || open ? 1.05 : up ? 0.45 : 0) * (this.kind.lean ?? 1) - f.tip) * k
   }
 
   walk(dt, to, speed) {
@@ -353,7 +367,7 @@ export class Fight {
     }
     this.last = next
     const w = this.warnScale()
-    if (next === 'charge') { this.again = this.level > 1 && this.rand() < Math.min(0.7, (this.habit.again || 0) + (this.level - 2) * 0.12); const read = this.read('charge'); this.go('charge', read ? Math.max(MIND.notice, RULES.charge.aim * w) : RULES.charge.aim * w, 'aim', { read }) }
+    if (next === 'charge') { this.again = this.level > 1 && this.rand() < Math.min(0.7, (this.habit.again || 0) + (this.level - 2) * 0.12); const read = this.read('charge'); this.trick = this.kind.run === 'feint' && this.level > 1 && !this.easy && this.rand() < RULES.feint.chance; if (this.trick || this.kind.run === 'hop') this.again = false; this.go('charge', read ? Math.max(MIND.notice, RULES.charge.aim * w) : RULES.charge.aim * w, 'aim', { read }) }
     if (next === 'sweep') this.read('sweep')
     if (next === 'rocks') this.read('rocks')
     if (next === 'sweep') this.go('sweep', Math.max(1, RULES.sweep.warn * w * (this.habit.sweep || 1)), 'warn')
@@ -366,8 +380,15 @@ export class Fight {
     if (f.phase === 'aim') {
       f.yaw = turn(f.yaw, angleTo(f, target), dt * 4)
       if (!done) return
+      if (this.kind.run === 'hop') return this.bound(me, target, dist(f, target) > RULES.bound.far ? 0 : 1, f.data.read)
       // From here on the path is fixed: this is the moment to step aside.
-      const d = dist(f, target)
+      const d = dist(f, target), short = this.trick && d > RULES.feint.near
+      this.trick = false
+      if (short) { // it only makes as if
+        f.yaw = angleTo(f, target)
+        this.go('charge', C.warn * this.warnScale() * 0.8, 'warn', { from: { x: f.x, z: f.z }, yaw: f.yaw, run: d - RULES.feint.stop, short, habit: f.data.read, atMe: false, atPet: false, read: 0, passed: false, inLane: 0 })
+        return this.emit('lane', { from: f.data.from, yaw: f.yaw, run: f.data.run, length: f.length, read: 0, short })
+      }
       // Someone who always steps to the same side finds the path there, and none where they stand.
       const read = f.data.read?.kind === 'side' && target === me ? f.data.read.way : 0
       const yaw = angleTo(f, target) + (read ? Math.asin(clamp((MIND.aside * read) / Math.max(d, 0.5), -0.8, 0.8)) : 0)
@@ -377,7 +398,11 @@ export class Fight {
         from: { x: f.x, z: f.z }, yaw, run: d + C.past, atPet: target === this.pet, atMe: target === me, read, passed: false, inLane: 0,
       })
       this.emit('lane', { from: f.data.from, yaw, run: f.data.run, length: f.length, read })
-    } else if (f.phase === 'warn') {
+    } else if (f.phase === 'feint') { // stands there, looks where the player is now, and goes for good
+      f.yaw = turn(f.yaw, angleTo(f, target), dt * 7)
+      if (done) this.go('charge', C.aim * 0.4, 'aim', { read: f.data.habit })
+    } else if (f.data.spot) this.bounding(dt, me, target, done)
+    else if (f.phase === 'warn') {
       if (this.offLane(me) < RULES.lane) f.data.inLane = this.time
       if (done) { f.phase = 'run'; f.t = 0; f.length = f.data.run / C.speed; this.emit('act', { act: 'charge', phase: 'run', length: f.length }) }
     } else if (f.phase === 'run') {
@@ -391,17 +416,64 @@ export class Fight {
       if (off < RULES.lane) f.data.inLane = this.time
       if (!f.data.passed && along > before - 0.35 && along < way + 0.45) {
         f.data.passed = true
-        if (off < RULES.lane) this.hurt('charge', f.data.read ? 'side' : null)
+        if (off < RULES.lane) { this.hurt('charge', f.data.read ? 'side' : null); f.data.hit = this.easy = true } // easy: whoever let one come needs no feint
         else {
+          this.easy = false
           this.dodged(this.time - f.data.inLane < 0.45 && f.data.inLane > 0)
           if (f.data.read) { if (this.sideOf(me) * f.data.read < 0) this.surprised('side') } // the usual step, only wider, is no surprise
           else if (f.data.atMe && f.data.inLane > 0) this.mind.saw('side', this.sideOf(me) > 0 ? 1 : -1)
         }
       }
+      if (done && f.data.short) { this.emit('feint'); return this.go('charge', RULES.feint.wait, 'feint', { habit: f.data.habit }) }
       if (done && this.form === 'ember') { this.fires.push({ from: f.data.from, yaw: f.data.yaw, run: f.data.run, t: 0 }); this.emit('fire', { fire: this.fires.at(-1) }) }
       if (done && this.again) { this.again = false; this.emit('turn'); this.go('charge', C.aim, 'aim') } // whirls round for a second run
-      else if (done) this.go('charge', C.open * this.haste, 'open')
-    } else if (done) this.go('circle', 0.9 * this.rest)
+      else if (done) this.go('charge', C.open * this.haste * (this.kind.run && f.data.hit ? RULES.feint.fresh : 1), 'open', { hit: f.data.hit })
+    } else if (done) this.go('circle', 0.9 * this.rest * (this.kind.run && f.data.hit ? RULES.feint.fresh : 1))
+  }
+
+  // Crouches and marks the ring it will come down on: first halfway, then where the player stands, then once more.
+  bound(me, target, leg, habit, hit = false, side = angleTo(target, this.foe)) {
+    const f = this.foe, B = RULES.bound, d = dist(f, target), final = leg === (this.level > 2 ? 2 : 1)
+    const read = final && habit?.kind === 'side' && target === me ? habit.way : 0, yaw = side + Math.PI, aside = read * (B.reach + 0.04)
+    const spot = leg ? { x: target.x + Math.sin(side) * B.short + Math.cos(yaw) * aside, z: target.z + Math.cos(side) * B.short - Math.sin(yaw) * aside } : { x: f.x + Math.sin(yaw) * d * B.half, z: f.z + Math.cos(yaw) * d * B.half }
+    const far = dist(f, spot), way = far > 0.05 ? angleTo(f, spot) : yaw
+    f.yaw = far > 0.7 ? way : angleTo(f, target)
+    this.go('charge', leg ? Math.max(hit ? RULES.mercy + 0.05 - B.air : B.least, B.warn * this.warnScale()) : B.first, 'warn', { spot, leg, final, habit, side, from: { x: f.x, z: f.z }, yaw: way, run: far, hit, atMe: leg > 0 && target === me, atPet: leg > 0 && target === this.pet, read, inside: 0 })
+    this.emit('landing', { ...f.data, yaw, length: f.length + B.air })
+  }
+  bounding(dt, me, target, done) {
+    const f = this.foe, B = RULES.bound, d = f.data
+    if (f.phase === 'open') {
+      // Out of breath it rolls back to where it can be seen whole.
+      const far = dist(f, me)
+      if (far < B.back - 0.05 && f.t < 0.9) { const a = far > 0.1 ? angleTo(me, f) : f.yaw + Math.PI; this.walk(dt, { x: me.x + Math.sin(a) * B.back, z: me.z + Math.cos(a) * B.back }, 2.4) }
+      f.yaw = turn(f.yaw, angleTo(f, me), dt * 4)
+      if (done) this.go('circle', 0.9 * this.rest * (d.hit ? RULES.feint.fresh : 1))
+      return
+    }
+    if (dist(me, d.spot) < B.reach) d.inside = this.time
+    if (f.phase === 'warn') {
+      if (done) { f.phase = 'run'; f.t = 0; f.length = B.air; this.emit('act', { act: 'charge', phase: 'run', length: f.length }) }
+      return
+    }
+    const k = clamp(f.t / f.length, 0, 1)
+    f.x = d.from.x + (d.spot.x - d.from.x) * k; f.z = d.from.z + (d.spot.z - d.from.z) * k
+    f.y = 4 * B.high * k * (1 - k); f.speed = 0
+    if (!done) return
+    f.y = 0
+    this.emit('landed', { x: f.x, z: f.z })
+    if (d.atMe) {
+      if (dist(me, d.spot) < B.reach) { this.hurt('hop', d.read ? 'side' : null); d.hit = true }
+      else {
+        this.dodged(this.time - d.inside < 0.45 && d.inside > 0)
+        const side = (me.x - d.spot.x) * -Math.cos(d.side) + (me.z - d.spot.z) * Math.sin(d.side)
+        if (d.read) { if (side * d.read < 0) this.surprised('side') } else if (d.final && d.inside > 0 && Math.abs(side) > 0.2) this.mind.saw('side', side > 0 ? 1 : -1)
+      }
+    }
+    if (this.result) return
+    if (d.final && this.form === 'ember' && d.run > 0.3) { this.fires.push({ from: d.from, yaw: d.yaw, run: d.run, t: 0 }); this.emit('fire', { fire: this.fires.at(-1) }) }
+    if (d.final) this.go('charge', RULES.charge.open * this.haste * (d.hit ? RULES.feint.fresh : 1), 'open', { spot: d.spot, hit: d.hit })
+    else this.bound(me, target, d.leg + 1, d.habit, d.hit, d.side)
   }
 
   // The path of its charge goes on burning for a while: not back there.
@@ -731,7 +803,7 @@ export class Fight {
   // Some hide their weak spot except while they strike or reel.
   get coreOpen() {
     const f = this.foe
-    return !this.kind.hidesCore || f.act === 'stagger' || f.phase === 'open' || (f.act === 'flash' && f.phase === 'warn') || (f.act === 'still' && f.phase === 'stare') || (f.act === 'storm' && f.phase !== 'open')
+    return !this.kind.hidesCore || f.act === 'stagger' || f.phase === 'open' || (f.act === 'flash' && f.phase === 'warn') || (f.act === 'still' && f.phase === 'stare') || (f.act === 'storm' && f.phase !== 'open') || (f.act === 'dive' && this.kind.weakAt === 'belly')
   }
 
   damage(amount, hit) {
@@ -792,6 +864,7 @@ export class Fight {
     }
     const side = (a, r) => { const y = angleTo(f, me) + a; return { x: f.x + Math.sin(y) * r, z: f.z + Math.cos(y) * r } }
     if (p.owes && p.act === 'follow') { p.owes = false; p.slamWait = 0; this.petSlam(2) }
+    if (p.evolved && p.act === 'follow' && Math.abs(this.pair[0] - this.pair[1]) < RULES.roar && Math.min(...this.pair) >= 0 && this.time >= (p.breath || 0) && !this.result) this.roar()
     if (p.act === 'follow') {
       // Keeps behind the monster as the player sees it, on whichever side is nearer, and hurries when left behind.
       const { a, r } = p.spot
@@ -914,6 +987,24 @@ export class Fight {
   // While the monster is blind, a pet grown by the moon keeps the player's shots from running out.
   get boundless() { return this.surge > 0 || (this.pet?.form === 'moon' && this.blind > 0) }
 
+  // An evolved one roars when both its skills were used closely one after the other: whatever the monster was at breaks off,
+  // the armour that is worn thinnest bursts, and the shots are full again. What comes on top goes by its first skill (ROARS in tricks.js).
+  roar() {
+    const f = this.foe, p = this.pet, broke = this.winding && this.stopped(), how = p.skills[0], at = this.middle()
+    const worn = ORDER.filter((q) => f.plates[q] > 0).sort((a, b) => f.plates[a] - f.plates[b]).slice(0, how === 'taunt' ? 2 : 1)
+    this.pair = [-99, -99]
+    p.roars = (p.roars || 0) + 1; p.breath = this.time + RULES.breath
+    this.energy = this.energyMax
+    for (const q of worn) { f.plates[q] = 0; this.breakPlate(q, at) }
+    if (how === 'blind') this.blind = 5
+    else if (how === 'veil') this.veil = Math.max(this.veil, 2.4)
+    else if (how === 'surge') { this.surge = RULES.surge.length; this.surged = 0 }
+    this.emit('petRoar', { broke, burst: worn.length, at, how }) // last, so that its name is what is read
+    const long = RULES.stagger + (how === 'petrify' ? 2 : 0)
+    if (f.act === 'stagger') { if (how === 'petrify') f.length = Math.max(f.length, f.t + long) } // reeling already: longer
+    else if (!this.result && this.braced?.act !== f.act && !this.rushing) this.stagger(long)
+  }
+
   // Does what the monster is doing just now end at the pet that dares it?
   meetsWall() {
     const f = this.foe
@@ -940,6 +1031,7 @@ export class Fight {
     const p = this.pet
     if (!p || p.act !== 'follow' || p.tauntWait > 0 || this.result) return false
     p.act = p.skills[0]; p.t = 0; p.tauntWait = p.tauntEvery = 13 * 0.75 ** this.gift('haste'); p.parried = false
+    this.pair[0] = this.time
     this.drawKnot()
     if (this.braced) this.braced.used = true // left it to the pet after all
     this.emit({ blind: 'petGlow', veil: 'petSing', petrify: 'petGaze', surge: 'petRear' }[p.act] || 'petTaunt'); return true
@@ -950,6 +1042,7 @@ export class Fight {
     const p = this.pet
     if (!p || (p.act !== 'follow' && force === 1) || p.slamWait > 0 || this.result) return false
     p.bites = p.form === 'thorn' ? 3 : 1
+    if (force === 1) this.pair[1] = this.time
     p.act = p.skills[1]; p.t = 0; p.force = force; p.slamWait = p.slamEvery = 11 * 0.75 ** this.gift('haste')
     this.drawKnot()
     this.emit(p.act === 'ambush' ? 'petHide' : 'petCharge'); return true
@@ -965,7 +1058,8 @@ export class Fight {
       ['하트를 지켜서', 0.04 * Math.max(0, this.hearts)],
       ['아슬아슬하게 피하고, 갑옷을 깨고, 허를 찔러서', Math.min(0.1, (s.perfect + s.broken + this.mind.fooled) * 0.02)],
       ['지난번에 놓쳐서', failedBefore * 0.2],
+      [`등급이 ${GRADES[this.kind.grade].name}이라서`, -GRADES[this.kind.grade].harder],
     ]
   }
-  bondChance(failedBefore = 0) { return clamp(this.bondParts(failedBefore).reduce((sum, [, v]) => sum + v, 0), 0, 0.95) }
+  bondChance(failedBefore = 0) { return clamp(this.bondParts(failedBefore).reduce((sum, [, v]) => sum + v, 0), 0.05, 0.95) }
 }

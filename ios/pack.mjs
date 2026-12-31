@@ -1,7 +1,7 @@
 // Puts the game into the folder the app carries: the same files as the web page, with three.js beside them
 // and without the web page's AR engine, which the app does not need.
 // usage: node ios/pack.mjs <folder of the npm package three> [target, ios/web if left out]
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,6 +16,7 @@ cut(/<!-- This product includes the XR Engine[\s\S]*?-->\n/, '')
 cut(/<script async crossorigin[\s\S]*?<\/script>\n/, '')
 cut(/<script type="importmap">[\s\S]*?<\/script>/, '<script type="importmap">\n{"imports":{"three":"./lib/build/three.module.min.js","three/addons/":"./lib/examples/jsm/"}}\n</script>')
 cut(/<link rel="manifest"[^>]*>\n/, '')
+cut(/(?:<meta (?:property|name)="(?:og|twitter):[^>]*>\n?)+/g, '') // how a link to the web page looks in a chat
 if (/https?:\/\//.test(page)) throw new Error('the page still points to the net: ' + page.match(/https?:\/\/\S+/)[0])
 writeFileSync(join(out, 'index.html'), page)
 rmSync(join(out, 'manifest.webmanifest'))
@@ -34,7 +35,7 @@ if (three) {
   }
   take('build/three.module.min.js')
   const walk = readFileSync // the game's own files name the add-ons they want
-  for (const f of ['view/stage.js', 'view/beast.js', 'view/effects.js', 'view/portrait.js', 'view/rig.js', 'view/runes.js', 'view/heaven.js', 'view/storm.js', 'view/swim.js', 'view/motion.js', 'ar-camera.js', 'main.js', 'modes/fight.js', 'modes/care.js', 'modes/bond.js'])
+  for (const f of readdirSync(join(root, 'src'), { recursive: true }).filter((n) => n.endsWith('.js')))
     for (const [, to] of walk(join(root, 'src', f), 'utf8').matchAll(/["']three\/addons\/([^"']+)["']/g)) take('examples/jsm/' + to)
   cpSync(join(three, 'LICENSE'), join(out, 'lib/LICENSE'))
   console.log(`three.js: ${done.size} files`)

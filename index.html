@@ -8,11 +8,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#110d18">
+<meta name="theme-color" content="#1c1532">
 <meta name="apple-mobile-web-app-title" content="방 안의 몬스터">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" href="./assets/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icon-180.png">
+<meta name="description" content="내 방에 나타난 몬스터와 겨루고, 이기면 내 펫이 돼요.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="방 안의 몬스터">
+<meta property="og:description" content="내 방에 나타난 몬스터와 겨루고, 이기면 내 펫이 돼요.">
+<meta property="og:url" content="https://jinseok7421.github.io/ar-monster/">
+<meta property="og:image" content="https://jinseok7421.github.io/ar-monster/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <title>방 안의 몬스터</title>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.min.js",
@@ -34,6 +43,7 @@
   <div id="call" aria-live="polite"><b></b><span></span></div>
   <svg id="aim" viewBox="-50 -50 100 100" aria-hidden="true"><g id="energy"></g><circle r="3.2"/><circle id="hold" r="40" pathLength="100"/></svg>
   <div id="mark"></div>
+  <div id="mood" hidden><b></b><small aria-hidden="true">기분</small><span role="img"></span></div>
   <div id="arrow" hidden><i></i></div>
   <div id="hearts" hidden></div>
   <div id="duck" hidden><i></i><b></b></div>

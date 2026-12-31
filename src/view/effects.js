@@ -3,10 +3,13 @@ import * as THREE from 'three'
 import { RULES } from '../game/fight.js'
 import { leaning, WAYS } from '../game/attacks.js'
 import { angleTo, smooth } from '../game/math.js'
+import { missileMaterial, missileShape, TRAIL } from './missiles.js'
+import { giftShape } from './gifts.js'
 import { glowTexture, rockShape, stoneMaterial, surfaces } from './beast.js'
 import { band, circle, eye, rim } from './runes.js'
 import { Storm } from './storm.js'
 import { Heaven } from './heaven.js'
+import { casts } from './shadow.js'
 
 const MAX = 500
 
@@ -43,6 +46,10 @@ export class Effects {
       sample.visible = false
       this.group.add(sample)
     }
+    const thrown = new THREE.Mesh(missileShape('snow'), missileMaterial())
+    thrown.visible = false
+    casts(thrown)
+    this.group.add(thrown)
     this.hole = new THREE.Mesh(new THREE.CircleGeometry(surfaces.hole ? 0.8 : 0.62, 40), new THREE.MeshBasicMaterial({ map: surfaces.hole || holeTexture(), transparent: true, opacity: 0, depthWrite: false }))
     this.hole.rotation.x = -Math.PI / 2
     this.hole.position.y = 0.004
@@ -50,11 +57,13 @@ export class Effects {
   }
 
   // ---- things to give to a pet ----------------------------------------------
-  makeFood(colour) {
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.7, roughness: 0.3, flatShading: true }))
-    m.castShadow = true
+  makeFood(kind = 'peach') { // its own copies, for they are thrown away with it
+    const m = new THREE.Mesh(missileShape(kind).clone(), missileMaterial().clone())
+    casts(m)
     return m
   }
+
+  makeGift(id) { const m = new THREE.Mesh(giftShape(id).clone(), missileMaterial().clone()); m.scale.setScalar(1.3); casts(m); return m }
 
   makeBall() {
     const c = document.createElement('canvas')
@@ -66,7 +75,7 @@ export class Effects {
     const map = new THREE.CanvasTexture(c)
     map.colorSpace = THREE.SRGBColorSpace
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 14), new THREE.MeshStandardMaterial({ map, roughness: 0.85 }))
-    m.castShadow = true
+    casts(m)
     return m
   }
 
@@ -79,7 +88,8 @@ export class Effects {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { map: { value: glowTexture() }, high: { value: 800 } },
       vertexShader: `attribute vec3 colour; attribute vec2 look; varying vec3 c; varying float a; uniform float high;
-        void main(){ c = colour; a = look.y; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = look.x * high / max(.1, -p.z); }`,
+        void main(){ c = colour; a = look.y; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = look.x * high / max(.1, -p.z);
+          vec4 q = projectionMatrix * vec4(p.xy, min(p.z + look.x, -.05), 1.); gl_Position.z = q.z / q.w * gl_Position.w; }`, // as deep as its near side, or the floor would cut it off in a straight line
       fragmentShader: `uniform sampler2D map; varying vec3 c; varying float a;
         void main(){ float k = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(c, a * k); if (gl_FragColor.a < .01) discard;
         #include <colorspace_fragment>
@@ -107,6 +117,8 @@ export class Effects {
     }
   }
 
+  // Joy: bright bits of every colour go up like a fountain and drift down.
+  cheer(at, own, count = 90) { for (const [colour, share] of [[own, 0.4], [0xffd76a, 0.25], [0xff8fb0, 0.2], [0x8fe3ff, 0.15]]) this.burst(at, { count: Math.round(count * share), colour, speed: 1.7, size: 0.05, life: 1.5, fall: 1.5, up: 1.5, spread: 0.12 }) }
   dust(at, count = 16, size = 0.22) { this.burst({ x: at.x, y: 0.06, z: at.z }, { count, colour: new THREE.Color(0xb3a48f).multiplyScalar(this.bright ** 1.5), speed: 0.9, size, life: 0.9, fall: 0.3, up: 0.35, spread: 0.4 }) }
 
   updateSparks(dt) {
@@ -344,14 +356,15 @@ export class Effects {
         continue
       }
       if (!v) {
-        const mesh = new THREE.Mesh(this.rockGeometry, this.rockMaterial)
-        mesh.castShadow = true
+        const own = missileShape(this.thrown), mesh = new THREE.Mesh(own || this.rockGeometry, own ? missileMaterial() : this.rockMaterial)
+        casts(mesh)
+        if (this.thrown === 'ember' || this.thrown === 'sun') { const glow = new THREE.Sprite(this.halo ||= new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff8a2c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(0.42); mesh.add(glow) }
         const aim = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: 0xffd36b, transparent: true, depthTest: false, depthWrite: false }))
         const spot = new THREE.Mesh(this.spotGeometry, new THREE.MeshBasicMaterial({ color: 0xff4a22, transparent: true, side: THREE.DoubleSide, depthWrite: false }))
         spot.rotation.x = -Math.PI / 2
         spot.position.set(r.to.x, 0.014, r.to.z)
         this.group.add(mesh, aim, spot)
-        v = { mesh, aim, spot }
+        v = { mesh, aim, spot, trail: TRAIL[this.thrown], drip: 0 }
         this.rocks.set(r.id, v)
       }
       const k = Math.min(1, r.t / r.length)
@@ -359,6 +372,7 @@ export class Effects {
       v.mesh.rotation.x += dt * 6; v.mesh.rotation.z += dt * 4
       v.aim.position.copy(v.mesh.position)
       v.aim.scale.setScalar(0.5 - k * 0.24)
+      if (v.trail && dt > 0 && (v.drip -= dt) <= 0) { v.drip = 0.045; this.burst(v.mesh.position, { count: 1, colour: v.trail[0], speed: 0.15, size: 0.045, life: 0.55, fall: v.trail[1], up: 0.1, spread: 0.05 }) }
       v.spot.material.opacity = 0.35 + k * 0.6
     }
     for (const [id, v] of this.rocks) if (!alive.has(id)) { this.group.remove(v.mesh, v.aim); v.aim.material.dispose(); if (v.spot) { this.group.remove(v.spot); v.spot.material.dispose() } for (const p of v.parts || []) p.material.dispose(); this.rocks.delete(id) }
@@ -371,7 +385,7 @@ export class Effects {
         const m = new THREE.Mesh(geometry.clone(), this.rockMaterial)
         m.scale.setScalar(0.35 + Math.random() * 0.35)
         m.position.copy(p)
-        m.castShadow = true
+        casts(m)
         this.group.add(m)
         const a = angleTo(from, p) + (Math.random() - 0.5) * 2.2, s = 0.6 + Math.random() * 1.2
         this.debris.push({ m, vx: Math.sin(a) * s, vy: 1.2 + Math.random() * 1.6, vz: Math.cos(a) * s, spin: 4 + Math.random() * 9, age: 0 })
@@ -491,7 +505,7 @@ export class Effects {
     this.drop.visible = false
     this.group.add(this.drop)
     // The thick air round a monster under the veil.
-    this.shroud = new THREE.Sprite(new THREE.SpriteMaterial({ map: rim(), transparent: true, opacity: 0, depthWrite: false })); this.shroud.visible = false; this.shroud.renderOrder = 4; this.group.add(this.shroud)
+    this.shroud = new THREE.Sprite(new THREE.SpriteMaterial({ map: rim(), transparent: true, opacity: 0, depthWrite: false, depthTest: false })); this.shroud.visible = false; this.shroud.renderOrder = 4; this.group.add(this.shroud) // its foot reaches below the floor, which would cut it off
   }
 
   updateWinds(dt, fight, me) {
@@ -510,14 +524,14 @@ export class Effects {
       back.material.opacity = 0.6 * on; core.material.opacity = 0.95 * on; hazy.material.opacity = 0.45 * on
       if (!warn && (this.trail = (this.trail || 0) - dt) <= 0) { this.trail = 0.02; const a = (Math.random() - 0.5) * size; this.burst({ x: B.position.x + Math.sin(d.slant) * a * Math.cos(yaw), y: aim + Math.cos(d.slant) * a, z: B.position.z - Math.sin(d.slant) * a * Math.sin(yaw) }, { count: 1, colour: hazy.material.color, speed: 0.15, size: 0.05, life: 0.35, fall: 0, up: 0 }) }
     }
-    const falling = foe?.act === 'dive' && (foe.phase === 'warn' || foe.phase === 'fall') && !fight.result, u = this.drop.material.uniforms
+    const hops = foe?.act === 'charge' && !!foe.data.spot, falling = ((foe?.act === 'dive' && (foe.phase === 'warn' || foe.phase === 'fall')) || (hops && foe.phase !== 'open')) && !fight.result, u = this.drop.material.uniforms
     u.t.value = this.time
     u.show.value += ((falling ? 1 : 0) - u.show.value) * Math.min(1, dt * 12)
     this.drop.visible = u.show.value > 0.02
     if (falling) {
-      this.drop.position.x = d.spot.x; this.drop.position.z = d.spot.z
-      u.k.value = foe.phase === 'fall' ? 1 : (foe.t / foe.length) * 0.92
-      u.safe.value += ((Math.hypot(me.x - d.spot.x, me.z - d.spot.z) > WAYS.dive.reach ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
+      this.drop.scale.setScalar(hops ? RULES.bound.reach : WAYS.dive.reach); this.drop.position.x = d.spot.x; this.drop.position.z = d.spot.z
+      u.k.value = foe.phase !== 'warn' ? 1 : (foe.t / foe.length) * 0.92
+      u.safe.value += ((Math.hypot(me.x - d.spot.x, me.z - d.spot.z) > (hops ? RULES.bound.reach : WAYS.dive.reach) ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
     } else u.safe.value = 0
     const w = this.shroud, m = w.material, on = fight?.veil > 0 && !fight.result
     m.opacity += ((on ? 0.6 * Math.min(1, fight.veil / 0.8) : 0) - m.opacity) * Math.min(1, dt * 6)
@@ -535,7 +549,7 @@ export class Effects {
 
     const foe = fight?.foe
     const u = this.laneMaterial.uniforms
-    const charging = foe?.act === 'charge' && (foe.phase === 'warn' || foe.phase === 'run') && !fight.result
+    const charging = foe?.act === 'charge' && !foe.data.spot && (foe.phase === 'warn' || foe.phase === 'run') && !fight.result
     u.t.value = this.time
     u.show.value += ((charging ? 1 : 0) - u.show.value) * Math.min(1, dt * 12)
     if (charging) {

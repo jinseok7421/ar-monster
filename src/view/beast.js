@@ -6,16 +6,21 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { Motion } from './motion.js'
-import { Swim } from './swim.js'
+import { AIM, Swim } from './swim.js'
+import { Bounce } from './bounce.js'
+import { MOUTHS } from '../game/mouths.js'
+import { EYE_CODE, Gaze, LID_CODE, LID_VARS } from './gaze.js'
 import { JOINTS, Rig } from './rig.js'
-import { SPECIES } from '../game/species.js'
+import { kindAt, kindOf } from '../game/evolved.js'
 import { random } from '../game/math.js'
 import { carved, row } from './runes.js'
+import { casts } from './shadow.js'
 
 const models = new Map()
 
+// By the name of the body, see `bodyKey`.
 export function loadModel(species) {
-  const url = SPECIES[species].model
+  const url = kindAt(species).model
   if (!url) return Promise.resolve(null)
   if (!models.has(species)) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -27,6 +32,12 @@ export function loadModel(species) {
     models.set(species, get(3))
   }
   return models.get(species)
+}
+
+// Gives back the memory of a body nobody needs now. It is fetched again, mostly out of the browser's own store, when it is.
+export function dropModel(species) {
+  models.get(species)?.then((scene) => scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k of ['map', 'emissiveMap']) m[k]?.dispose(); m.dispose() } }))
+  models.delete(species)
 }
 
 // Pictures of real surfaces: the grain of stone, and a hole broken through a floor.
@@ -152,7 +163,7 @@ export const rockShape = rock
 
 // Stand-in body, used until (or if) the model does not load.
 function simpleBody(kind) {
-  if (kind.floats) return simpleSwimmer(kind)
+  if (kind.floats || kind.upright) return simpleSwimmer(kind)
   const root = new THREE.Group()
   const fur = new THREE.MeshStandardMaterial({ color: kind.tone || 0x4a372a, roughness: 0.95 })
   const part = (name, parent, x, y, z) => { const j = new THREE.Group(); j.name = name; j.position.set(x, y, z); parent.add(j); return j }
@@ -189,8 +200,8 @@ function simpleSwimmer(kind) {
 }
 
 export class Beast {
-  constructor(species, model, { variant = 0, scale = 1, form = null, wild = false, shadow = false } = {}) {
-    const kind = SPECIES[species]
+  constructor(species, model, { variant = 0, scale = 1, form = null, evolved = 0, wild = false, shadow = false } = {}) {
+    const kind = kindOf({ species, evolved })
     this.kind = kind
     this.variant = variant
     this.root = new THREE.Group()
@@ -198,9 +209,10 @@ export class Beast {
     this.root.add(this.body)
     this.root.scale.setScalar(scale)
     this.skins = []
+    this.gaze = new Gaze(species + (evolved ? '+' : ''))
     this.body.traverse((o) => {
       if (!o.isMesh) return
-      o.castShadow = true
+      casts(o)
       o.receiveShadow = false
       o.frustumCulled = false
       o.material = o.material.clone()
@@ -210,17 +222,21 @@ export class Beast {
       // Another fire: whatever is orange (or mossy, see `pick`) in the picture of the skin takes the variant's colour.
       const other = kind.variants?.[variant]?.fire, fire = { value: new THREE.Color(other ?? 0xffffff) }, turned = { value: other === undefined ? 0 : 1 }, pick = { value: new THREE.Vector3(...(kind.pick || [1, 0, -1.15])) }
       o.material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, { flash, fire, turned, gone, pick, stony, dusk })
-        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone, stony, dusk;\n' + shader.fragmentShader
+        shader.vertexShader = 'varying vec3 vRest;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;')
+        Object.assign(shader.uniforms, this.gaze.uniforms, { flash, fire, turned, gone, pick, stony, dusk })
+        shader.fragmentShader = 'uniform vec3 flash, fire, pick; uniform float turned, gone, stony, dusk;\n' + LID_VARS + shader.fragmentShader
           // Fading by leaving out dots needs no second way of drawing, so nothing stutters.
           .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (gone > 0. && fract(sin(dot(floor(gl_FragCoord.xy / 2.), vec2(12.9898, 78.233))) * 43758.5453) < gone) discard;')
           .replace('#include <map_fragment>', `#include <map_fragment>
+            ${LID_CODE}
             { float hot = clamp(dot(diffuseColor.rgb, pick) * 14., 0., 1.) * turned;
               float light = dot(diffuseColor.rgb, vec3(.35, .5, .15));
               diffuseColor.rgb = mix(diffuseColor.rgb, light * (fire * 2.1 + .1), hot);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .475, .44) * (.16 + 1.5 * sqrt(clamp(light, 0., .3)) * .55), stony * .9);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .02) + light * .05, dusk); }`)
+          .replace('#include <opaque_fragment>', EYE_CODE + '#include <opaque_fragment>')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            totalEmissiveRadiance *= 1. - max(lid, lash);
             { float e = max(totalEmissiveRadiance.r, totalEmissiveRadiance.g);
               // Hit, it lights up along its outline and in its own markings: lit evenly it looked like a model without its skin.
               float edge = 1. - abs(dot(normal, normalize(vViewPosition))), own = dot(diffuseColor.rgb, vec3(.35, .5, .15));
@@ -237,7 +253,8 @@ export class Beast {
     const toRoot = this.root.matrixWorld.clone().invert()
     this.standing = new Map([this.body, ...Object.values(byName)].map((o) => [o, toRoot.clone().multiply(o.matrixWorld).invert()]))
     this.rig = new Rig(this.body, (n) => byName[n])
-    this.motion = kind.floats ? new Swim(this.rig, { mid: kind.mid }) : new Motion(this.rig, { leg: kind.leg })
+    this.motion = kind.floats || kind.upright ? new Swim(this.rig, { mid: kind.mid, raised: kind.raised, stiff: kind.stiff, foot: kind.foot, hops: kind.hops, arms: kind.arms, small: kind.small, aim: AIM[species + (evolved ? '+' : '')] }) : new Motion(this.rig, { leg: kind.leg })
+    this.soft = this.motion instanceof Swim ? new Bounce(this.body, { hops: kind.hops, arms: kind.arms, mid: kind.mid }) : null
     this.joints = byName
     this.shadow = shadow
     this.stone = shadow ? 0x15121d : kind.variants?.[variant]?.stone ?? kind.stone
@@ -248,7 +265,7 @@ export class Beast {
     this.floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 10)
     this.makeCore()
     this.makeShade()
-    const m = kind.mouth || { x: 0, y: 0.27, z: 0.57 }
+    const read = MOUTHS[species + (evolved ? '+' : '')], m = read ? { x: read[0], y: read[1], z: read[2] } : kind.mouth || { x: 0, y: 0.27, z: 0.57 }
     this.lips = this.pin(new THREE.Object3D(), 'head', m.x, m.y, m.z)
     this.bare = kind.hidesCore ? 0.3 : 1
     this.makeEyes()
@@ -261,6 +278,7 @@ export class Beast {
     this.coreFlash = 0
     this.time = 0
     this.coreSize = 1
+    this.tame = kind.small && !wild && !shadow ? 0.36 : 1 // on a gentle friend nobody has to aim at it, and a big flower would hide its mouth
     this.extras = []
     if (kind.wears) this.dress(kind.wears, true, false)
     if (form) this.grow(form, true, wild)
@@ -283,6 +301,13 @@ export class Beast {
   partAt(shape, world) {
     const a = this.anchors.get(shape)
     return a && world.worldToLocal(a.getWorldPosition(new THREE.Vector3()))
+  }
+
+  // Both eyes where they are now, or nothing for the few without marks.
+  looksOut() {
+    const { eyeL, eyeR } = this.gaze.uniforms, { head } = this.joints; let out = null
+    if (this.gaze.has) this.body.traverse((o) => { const i = o.isSkinnedMesh ? o.skeleton.bones.indexOf(head) : -1; if (i >= 0) out ||= [eyeL, eyeR].map(({ value }) => value.clone().applyMatrix4(o.bindMatrix).applyMatrix4(o.skeleton.boneInverses[i]).applyMatrix4(head.matrixWorld)) })
+    return out
   }
 
   mouth(world) { return world.worldToLocal(this.lips.getWorldPosition(new THREE.Vector3())) }
@@ -362,7 +387,7 @@ export class Beast {
         const slab = new THREE.Mesh(rock(s.r, i * 31 + name.length, s.flat ?? 0.45), material)
         slab.position.set(s.x, s.y, s.z)
         slab.rotation.set(s.rx || 0, s.ry || 0, s.rz || 0)
-        slab.castShadow = true
+        casts(slab)
         group.add(slab)
       })
       this.cutAtFloor(group)
@@ -393,7 +418,7 @@ export class Beast {
     gem.emissiveIntensity = 0.32
     const put = (list, make) => (list || []).forEach(([joint, x, y, z, r, h, rx, rz], i) => {
       const m = make(r, h, i)
-      m.castShadow = true
+      casts(m)
       m.rotation.set(rx, 0, rz)
       this.pin(m, joint, x, y, z)
       m.scale.setScalar(atOnce ? 1 : 0.001)
@@ -444,6 +469,8 @@ export class Beast {
 
   hit(part, strong) {
     this.motion.hit(part === 'core' ? 1 : 0.35)
+    this.soft?.hit(part === 'core' ? 1 : 0.35)
+    this.gaze.hit()
     if (part === 'core') this.coreFlash = 1
     this.flash = part === 'plate' ? 0.25 : strong ? 1 : 0.6
   }
@@ -456,11 +483,13 @@ export class Beast {
     this.root.rotation.y = state.yaw
     const statue = state.act === 'creep' && state.phase === 'run' && !state.speed // no breath, no tail
     this.motion.update(statue ? 0 : dt, state, look)
+    this.soft?.update(statue ? 0 : dt, state)
+    this.gaze.update(dt, state)
     this.flash = Math.max(0, this.flash - dt * 6)
     this.coreFlash = Math.max(0, this.coreFlash - dt * 5)
     const flare = state.act === 'flash' && state.phase === 'warn' ? state.t / state.length : 0
     const calls = state.act === 'storm' && state.phase !== 'open'
-    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || state.phase === 'stare' || calls || flare > 0
+    const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || state.phase === 'stare' || (state.act === 'dive' && this.kind.weakAt === 'belly') || calls || flare > 0
     // A hidden weak spot folds away until it is bared.
     this.bare += ((this.kind.hidesCore && !open && !state.calm ? 0.3 : 1) - this.bare) * Math.min(1, dt * 9)
     this.gone.value += ((state.act === 'hush' && state.phase !== 'open' ? 0.94 : 0) - this.gone.value) * Math.min(1, dt * (state.phase === 'open' ? 9 : 4))
@@ -491,12 +520,12 @@ export class Beast {
       for (const eye of this.eyes) { eye.material.opacity = Math.min(1, this.glare) * (1 - this.stony.value * 0.8) * seen; eye.scale.setScalar(0.05 + this.glare * 0.075) }
     }
     this.halo.material.opacity = (state.calm ? 0.12 : 0.3) + beat * (open ? 0.45 : 0.12) + this.coreFlash * 0.4 + flare * 0.5
-    this.core.scale.setScalar(this.bare * this.coreSize * (1 + this.coreFlash * 0.35 + flare * flare * 0.9))
+    this.core.scale.setScalar(this.tame * this.bare * this.coreSize * (1 + this.coreFlash * 0.35 + flare * flare * 0.9))
     for (const { material, flash } of this.skins) {
       flash.setRGB(this.flash * 0.55, this.flash * 0.42, this.flash * 0.3)
       if (material.emissiveMap) material.emissiveIntensity = (state.act === 'sleep' ? 0.25 : 0.55) + beat * (open ? 0.7 : 0.35)
     }
-    const lift = this.motion.now.lift, { floats, mid } = this.kind
+    const lift = this.motion.now.lift, { mid } = this.kind, floats = this.kind.floats || this.kind.upright
     this.floorCut.constant = floats || lift < -0.02 ? 0 : 10
     // Higher up, the shade under it is fainter and wider.
     const high = floats ? Math.max(0, mid + lift + (state.y || 0)) * this.root.scale.x : Math.abs(lift) * 2.2 + (state.y || 0) * 1.6
