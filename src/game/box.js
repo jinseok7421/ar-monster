@@ -65,8 +65,24 @@ const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.2
 export function takeOut(save, id) {
   const out = shown(save), one = save.box?.[id]
   if (!one || one.at || out.length >= SHOWN) return false
+  for (const p of save.pets || []) if (p.wears === id) delete p.wears
   one.at = [...(SPOTS.find((p) => !out.some((q) => near(save.box[q].at, p))) || SPOTS[0])]
   return true
+}
+// Or one of them sits on a pet's head. Each is in one place only: in the box, in the room, or on one pet.
+export const worn = (save) => Object.fromEntries(save.pets.filter((p) => p.wears).map((p) => [p.wears, p]))
+export function wear(save, pet, id) {
+  if (!save.box?.[id] || !Object.hasOwn(GIFTS, id)) return false
+  for (const p of save.pets) if (p.wears === id) delete p.wears
+  delete save.box[id].at
+  pet.wears = id
+  return true
+}
+// Out of a save that may hold anything.
+export function cleanWorn(save) {
+  const taken = new Set()
+  for (const p of save.pets) if (p.wears !== undefined && (typeof p.wears !== 'string' || !Object.hasOwn(GIFTS, p.wears) || !save.box?.[p.wears] || save.box[p.wears].at || taken.has(p.wears))) delete p.wears; else if (p.wears) taken.add(p.wears)
+  return save
 }
 export const putBack = (save, id) => { if (save.box?.[id]) delete save.box[id].at }
 export const isSpot = (at) => at === undefined || (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Math.abs(v) <= FAR))

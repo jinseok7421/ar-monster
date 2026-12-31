@@ -11,10 +11,10 @@ import { circle } from './runes.js'
 const SIZES = { wide: [1080, 800], face: [240, 240], whole: [300, 300] } // whole: for assets/grown only, painted beforehand (grown.py)
 const WINGED = { hanbyeol: 1.05, onsae: 1 } // known by their wings and not by the face
 const urls = new Map()
-const keyOf = (job) => JSON.stringify([job.view, ...[job.pet, job.foe].map((o) => o && [o.species, o.variant, o.form || null, bodyKey(o), !!o.shadow])])
+const keyOf = (job) => JSON.stringify([job.view, ...[job.pet, job.foe].map((o) => o && [o.species, o.variant, o.form || null, bodyKey(o), !!o.shadow, o.wears || null])])
 
 function pose(scene, models, one, { x, z, yaw, act }, eye, wild) {
-  const beast = new Beast(one.species, models[bodyKey(one)], { variant: one.variant, form: one.form, evolved: one.evolved, wild, shadow: one.shadow })
+  const beast = new Beast(one.species, models[bodyKey(one)], { variant: one.variant, form: one.form, evolved: one.evolved, wild, shadow: one.shadow, gift: wild ? null : one.wears })
   if (wild) beast.wearPlates(Object.fromEntries(Object.keys(beast.kind.plates).map((name) => [name, 1])))
   scene.add(beast.root)
   const state = { x, z, y: beast.kind.floats || beast.kind.upright ? 0.62 - beast.kind.mid : 0, yaw, speed: 0, act, phase: '', t: 1.5, length: 9, calm: !wild }
@@ -39,7 +39,7 @@ function fit(camera, beasts, w, h, room = 1) {
     o.computeBoundingBox()
     for (let i = 0; i < 8; i++) { const b = o.boundingBox; o.localToWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)).project(camera); box.expandByPoint(new THREE.Vector2(v.x, v.y - 0.12)); box.expandByPoint(new THREE.Vector2(v.x, v.y)) }
   })
-  for (const { extras } of beasts) for (const m of extras) { // horns and crystals reach further than that
+  for (const { extras, gift } of beasts) for (const m of gift ? [...extras, gift] : extras) { // horns and crystals reach further than that
     m.geometry.computeBoundingBox()
     const b = m.geometry.boundingBox
     for (let i = 0; i < 8; i++) { m.localToWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)).project(camera); box.expandByPoint(new THREE.Vector2(v.x, v.y + 0.03)) }

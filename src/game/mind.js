@@ -16,11 +16,13 @@ export const MIND = {
 
 export class Mind {
   // keen: once is enough for it. knows: what it has seen of the player before this fight.
-  constructor(on = true, { keen = false, knows = null } = {}) {
+  // heard: what others saw and how often, below zero for the other way: may be too little yet to act on.
+  constructor(on = true, { keen = false, knows = null, heard = null } = {}) {
     this.on = on
     this.keen = keen
     this.habits = {}
     for (const [habit, way] of Object.entries(knows || {})) if (Object.hasOwn(MIND.need, habit) && (way === 1 || way === -1)) this.habits[habit] = { way, n: MIND.need[habit] }
+    for (const [habit, n] of Object.entries(Object(heard))) if (Object.hasOwn(MIND.need, habit.split(':')[0]) && Number.isFinite(n) && n) this.habits[habit] = { way: Math.sign(n), n: Math.min(MIND.need[habit.split(':')[0]], Math.abs(n)) }
     this.reads = 0 // how often it acted on what it had learned
     this.fooled = 0 // how often the player did something else then
     this.caught = null // the habit that cost a heart last
@@ -46,6 +48,8 @@ export class Mind {
     return h && h.n >= (this.keen ? 1 : MIND.need[habit.split(':')[0]]) ? h.way : 0
   }
 
+  // All of it and how often, with what the pet was used against.
+  get tale() { return Object.fromEntries(Object.entries(this.habits).map(([k, h]) => [k, h.way * Math.min(h.n, MIND.need[k.split(':')[0]])])) }
   // What is worth telling the next one: which side, which way of looking, whether it comes near.
   get lore() { return Object.fromEntries(Object.entries(this.habits).filter(([k]) => !k.includes(':')).map(([k, h]) => [k, h.way])) }
 }
