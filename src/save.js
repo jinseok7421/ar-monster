@@ -63,7 +63,9 @@ const lost = () => { trouble.now = true; if (!trouble.told) { trouble.told = tru
 export function store(save) {
   const text = JSON.stringify(save)
   if (APP) return keep(text, lost, () => { trouble.now = false })
-  if (stale) return location.reload()
+  // Safari may bring word of this window's own last save late, after it was opened anew: only what lies there now tells.
+  if (stale && outdated()) return location.reload()
+  stale = false
   try { localStorage.setItem(KEY, text); mine = text; trouble.now = false } catch { lost() }
 }
 
