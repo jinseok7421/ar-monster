@@ -4,6 +4,7 @@ import { collection } from './collection.js'
 import { kingsOf, KINGS } from './kings.js'
 import { owned } from './spells.js'
 import { SPECIES } from './species.js'
+import { tieOf } from './close.js'
 
 const n = (save, k) => (save.tally?.[k] > 0 ? +save.tally[k] : 0)
 export const STEPS = {
@@ -19,6 +20,9 @@ export const STEPS = {
   evolve: { name: '본모습', text: '펫을 진화시키기', of: 1, now: (s) => s.pets.filter((p) => p.evolved).length },
   herd: { name: '열 가지 본모습', text: '서로 다른 열 종류를 진화시키기', of: 10, now: (s) => new Set(s.pets.filter((p) => p.evolved).map((p) => p.species)).size },
   rest: { name: '느긋한 오후', text: '펫의 기분을 최고로 만들기', of: 5, now: (s) => n(s, 'care') },
+  pal: { name: '단짝', text: '펫과 단짝이 되기', of: 1, now: (s) => s.pets.filter((p) => tieOf(p) >= 3).length },
+  house: { name: '북적이는 집', text: '펫 셋과 한 식구가 되기', of: 3, now: (s) => s.pets.filter((p) => tieOf(p) >= 4).length },
+  treats: { name: '입맛을 아는 사람', text: '열 종류가 가장 좋아하는 먹이 찾기', of: 10, now: (s) => Object.keys(s.seen || {}).filter((k) => k.startsWith('likes-')).length },
   kinds: { name: '다섯 갈래', text: '서로 다른 다섯 종류와 계약하기', of: 5, now: (s) => new Set(s.pets.map((p) => p.species)).size },
   half: { name: '반 권의 책', text: '몬스터 모으기', of: 24, now: (s) => book(s).count },
   book: { name: '두꺼운 책', text: '몬스터와 자란 모습을 48가지 모으기', of: 48, now: (s) => book(s).count },

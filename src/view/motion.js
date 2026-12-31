@@ -6,6 +6,7 @@ const REST = {
   drop: 0, slide: 0, lift: 0, pitch: 0, roll: 0, twist: 0, headX: 0, headY: 0, headZ: 0, jaw: 0,
   tailX: 0, tailY: 0, front: 0, scrape: 0, kick: 0, gallop: 0, limp: 0, curl: 0, shiver: 0,
 }
+const LOOKS = new Set(['idle', 'sit', 'happy', 'stroked'])
 const LEGS = { FL: [0, 1], FR: [Math.PI, 1], BL: [Math.PI, -1], BR: [0, -1] } // trot: diagonal pairs together
 
 export class Motion {
@@ -117,6 +118,8 @@ export class Motion {
       case 'gaze': p.pitch = -0.14; p.headX = 0; p.tailX = 0.8; p.shiver = 0.4; quick = 16; break
     }
 
+    if (s.fond && look && LOOKS.has(s.act)) p.headX -= clamp(Math.atan2((look.y ?? 1) - (s.y || 0) - 0.5, Math.max(0.4, Math.hypot(look.x - s.x, look.z - s.z))) * 0.62, 0, 0.62) // up to the face of whoever stands before it
+    if (s.lean) { p.roll += s.lean * 0.4; p.headZ += s.lean * 0.45 } // copies how the player holds the phone
     const n = this.now
     const glide = 1 - Math.exp(-quick * dt)
     for (const key in p) n[key] = lerp(n[key], p[key], glide)

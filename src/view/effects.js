@@ -56,8 +56,8 @@ export class Effects {
   }
 
   // ---- things to give to a pet ----------------------------------------------
-  makeFood() { // its own copies, for they are thrown away with it
-    const m = new THREE.Mesh(missileShape('peach').clone(), missileMaterial().clone())
+  makeFood(kind = 'peach') { // its own copies, for they are thrown away with it
+    const m = new THREE.Mesh(missileShape(kind).clone(), missileMaterial().clone())
     casts(m)
     return m
   }

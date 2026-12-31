@@ -1,9 +1,11 @@
 // Time with the pet between fights. It lives on the real floor: a touch on the floor calls it there,
 // rubbing it on the screen strokes it, and things thrown to it really land in the room.
-import { angleTo, clamp, dist, turn, wrap } from '../game/math.js'
+import { angleTo, clamp, dist, smooth, turn, wrap } from '../game/math.js'
 import { play, setThroat } from '../view/sound.js'
 import { count } from '../game/trail.js'
 import { bodySize } from '../game/tricks.js'
+import { knownTreat, likes, nearer, STUNTS, stunts, TIES, tieOf, TREATS } from '../game/close.js'
+import { withEnd } from '../words.js'
 
 const REACH = 0.3 // distance at which it can pick something up with its mouth
 const nameOf = (beast, pet) => beast.kind.variants[pet.variant].name
@@ -12,7 +14,7 @@ const JOYS = ['stroke', 'food', 'ball']
 export class CareMode {
   constructor(game, { beast, pet, at }) {
     Object.assign(this, { game, beast, pet })
-    this.at = { x: at.x, z: at.z, yaw: at.yaw ?? 0, speed: 0, act: 'happy', phase: '', t: 0, length: 1.6, calm: true }
+    this.at = { x: at.x, z: at.z, yaw: at.yaw ?? 0, speed: 0, act: 'happy', phase: '', t: 0, length: 1.6, calm: true, fond: true }
     this.goal = null // {x, z, why}
     this.thing = null // {kind, mesh, x, y, z, vx, vy, vz, state}
     this.joys = new Set()
@@ -21,6 +23,10 @@ export class CareMode {
     this.still = 0
     this.time = 0
     this.steps = 0
+    this.tray = null // what the row of buttons is open at: 'food' or 'stunt'
+    this.stunt = null // {id, t, ...}: what it was asked to show
+    this.hush = 1.8 // before it says that the two have come closer
+    if (tieOf(pet) >= 2) { const me = game.body, d = dist(this.at, me) || 1, k = Math.max(0, d - 0.95) / d; this.goal = { x: this.at.x + (me.x - this.at.x) * k, z: this.at.z + (me.z - this.at.z) * k, why: 'greet' }; this.at.length = 0.7 } // a friend comes running
     beast.root.visible = true
     setThroat(beast.kind)
     this.back = beast.kind.shape.find((s) => s.joint === 'spine')
@@ -36,12 +42,16 @@ export class CareMode {
   }
 
   buttons() {
-    const { hud } = this.game, off = !!this.thing || !!this.change
+    const { hud } = this.game, off = !!this.thing || !!this.change || !!this.stunt, can = stunts(this.pet), shut = { text: '닫기', id: 'shut', icon: 'back', do: () => { this.tray = null; this.buttons() } }
+    if (off) this.tray = null
+    if (this.tray === 'food') return hud.buttons([...Object.entries(TREATS).map(([id, name]) => ({ text: name, id: `treat-${id}`, icon: id, do: () => this.give('food', id) })), shut])
+    if (this.tray === 'stunt') return hud.buttons([...can.map((id) => ({ text: STUNTS[id].name, id: `stunt-${id}`, icon: { spin: 'swap', mirror: 'mirror', jump: 'jump', dance: 'note' }[id], do: () => this.show(id) })), shut])
     this.next ||= this.change ? null : this.game.nextBody() // the body it may change into, once it is here
     hud.buttons([
       ...(this.next && !this.change ? [{ text: '진화', id: 'evolve', icon: 'evolve', off, main: true, do: () => this.evolve() }] : []),
-      { text: '먹이', id: 'food', icon: 'food', off, do: () => this.give('food') },
+      { text: '먹이', id: 'food', icon: 'food', off, do: () => { const best = knownTreat(this.game.save, this.pet.species); if (best) this.give('food', best); else if (!this.game.body.resting) { this.tray = 'food'; this.buttons() } else this.game.body.wake() } },
       { text: '공', id: 'ball', icon: 'ball', off, do: () => this.give('ball') },
+      ...(can.length && !this.next ? [{ text: '재주', id: 'stunt', icon: 'stunt', off, do: () => { this.tray = 'stunt'; this.buttons() } }] : []),
       ...(this.game.canPhoto && !this.next ? [{ text: '사진', id: 'photo', icon: 'photo', off: off || this.smiling > 0, do: () => this.smile() }] : []),
       { text: '싸우러', id: 'leave', icon: 'fight', main: !this.next, do: () => this.game.careOver() },
     ])
@@ -50,7 +60,7 @@ export class CareMode {
   // Turns to the player and is pleased; then the picture is taken.
   smile() {
     if (this.game.body.resting) return this.game.body.wake()
-    if (this.thing || this.change || this.smiling > 0) return
+    if (this.thing || this.change || this.stunt || this.smiling > 0) return
     this.goal = null
     this.act('happy', 1.4)
     this.smiling = 0.75
@@ -62,7 +72,7 @@ export class CareMode {
   evolve() {
     const { game } = this
     if (game.body.resting) return game.body.wake()
-    if (this.thing || this.change || !this.next) return
+    if (this.thing || this.change || this.stunt || !this.next) return
     this.change = { t: 0, rings: 0 }
     this.goal = null
     this.act('happy', 9)
@@ -111,7 +121,7 @@ export class CareMode {
   stroke(e) {
     const moved = this.finger ? Math.hypot(e.clientX - this.finger.x, e.clientY - this.finger.y) : 0
     this.finger = { x: e.clientX, y: e.clientY }
-    if (this.change || !this.game.body.steady || this.gap(e) > 0.42 * this.reach * this.beast.root.scale.x) return
+    if (this.change || this.stunt || !this.game.body.steady || this.gap(e) > 0.42 * this.reach * this.beast.root.scale.x) return
     if (this.thing && this.thing.state !== 'rest') return
     this.rub = Math.min(1.2, this.rub + Math.min(moved, 60) / 130)
     if (this.rub > 0.35 && this.at.act !== 'stroked') { this.act('stroked', 3); play('purr', { ...this.at, y: 0.3 }) }
@@ -120,7 +130,7 @@ export class CareMode {
 
   tap(e) {
     this.finger = null
-    if (!e || !this.game.body.steady || this.thing || this.change) return
+    if (!e || !this.game.body.steady || this.thing || this.change || this.stunt) return
     if (this.gap(e) < 0.4 * this.beast.root.scale.x) return // a touch on the pet itself: the stroking takes care of it
     const { from, dir } = this.line(e)
     if (dir.y > -0.1) return
@@ -132,20 +142,98 @@ export class CareMode {
     play('tap')
   }
 
-  give(kind) {
+  give(kind, treat = 'peach') {
     const { stage, body, effects } = this.game
     if (body.resting) return body.wake() // back from another page: the first touch only goes on
-    if (this.thing || this.change || !body.steady) return
+    if (this.thing || this.change || this.stunt || !body.steady) return
+    this.tray = null
     const d = stage.look(), flat = Math.hypot(d.x, d.z) || 1
     const from = { x: body.x + d.x * 0.4, y: body.y - 0.25, z: body.z + d.z * 0.4 }
     // Lands where the player looks, between one and three metres away.
     const ahead = stage.floorAhead(body), far = clamp(ahead ? ahead.distance : 3, 1, 3), fly = 0.55 + far * 0.12
     const to = { x: body.x + (d.x / flat) * far, z: body.z + (d.z / flat) * far }
-    const mesh = kind === 'food' ? effects.makeFood() : effects.makeBall()
-    this.thing = { kind, mesh, ...from, vx: (to.x - from.x) / fly, vz: (to.z - from.z) / fly, vy: (4.9 * fly * fly - from.y) / fly, state: 'air', bounces: 0 }
+    const mesh = kind === 'food' ? effects.makeFood(treat) : effects.makeBall()
+    this.thing = { kind, treat, mesh, ...from, vx: (to.x - from.x) / fly, vz: (to.z - from.z) / fly, vy: (4.9 * fly * fly - from.y) / fly, state: 'air', bounces: 0 }
     stage.world.add(mesh)
     play('throw', from)
     this.buttons()
+  }
+
+  // Something it has learned with the player, shown when asked for.
+  show(id) {
+    if (this.game.body.resting) return this.game.body.wake()
+    if (this.thing || this.change || this.stunt || this.smiling > 0) return
+    this.tray = null; this.goal = null
+    this.stunt = { id, t: 0, yaw: null, beats: 0, done: new Set() }
+    this.act('idle', 1)
+    play('chirp', { ...this.at, y: 0.3 })
+    this.buttons()
+  }
+  // The rounds end where they began: with its face to the player.
+  round(from, k) { this.at.yaw = from + smooth(clamp(k, 0, 1)) * Math.PI * 4 }
+  perform(dt) {
+    const s = this.stunt, a = this.at, { body, effects } = this.game, tone = this.beast.glowColour, floor = { x: a.x, y: 0.02, z: a.z }
+    this.still = 0
+    if (s.yaw === null) { // turns to the player first
+      a.yaw = turn(a.yaw, angleTo(a, body), dt * 7)
+      if (Math.abs(wrap(angleTo(a, body) - a.yaw)) > 0.12) return
+      s.yaw = a.yaw; s.high = body.y
+    }
+    s.t += dt
+    if (s.id === 'spin') {
+      this.round(s.yaw, s.t / 1.5); a.speed = s.t < 1.5 ? 0.6 : 0
+      if (s.t > 1.6) this.applause()
+    } else if (s.id === 'jump') { // three, each higher; what goes up takes as long as it really would
+      let left = s.t - 0.2, n = 0
+      for (const high of [0.16, 0.32, 0.55]) {
+        const fly = 2 * Math.sqrt((2 * high) / 9.8)
+        if (left < 0) break
+        n++
+        if (left < fly) { a.y = 4.9 * left * (fly - left); if (a.act !== 'leap') { this.act('leap', fly); play(this.beast.kind.floats ? 'flap' : 'throw', { ...a, y: 0.2 }) } left = -1; break }
+        if (s.beats < n) { s.beats = n; a.y = 0; this.act('idle', 1); effects.dust(a, 4 + n * 4, 0.2); effects.ring(floor, tone, 0.3 + n * 0.15, 0.4); play('step', { x: a.x, y: 0, z: a.z }) }
+        left -= fly + 0.26
+      }
+      if (s.beats === 3 && left > 0) { a.y = 0; this.applause() }
+    } else if (s.id === 'mirror') this.copy(s, body)
+    else { // dance: from side to side, a round, and a last note
+      const beat = Math.floor(s.t / 0.5)
+      if (beat > s.beats && s.t < 6.2) { s.beats = beat; if (beat % 2) this.love(1, '♪', 'doze'); if (beat % 4 === 1) { effects.ring(floor, tone, 0.7, 0.6); play('song', { ...a, y: 0.4 }) } else play('step', { x: a.x, y: 0, z: a.z }) }
+      if (s.t < 3.4) { if (a.act !== 'happy') this.act('happy', 9); a.lean = Math.sin((s.t / 0.5) * Math.PI) * 0.22 }
+      else if (s.t < 4.9) { a.lean = 0; if (a.act !== 'idle') this.act('idle', 1); a.speed = 0.6; this.round(s.yaw, (s.t - 3.4) / 1.5) }
+      else if (a.act !== 'sing') { this.act('sing', 1.6); effects.burst({ x: a.x, y: this.middle, z: a.z }, { count: 40, colour: tone, speed: 1.4, size: 0.05, life: 1.1, fall: -0.2 }) }
+      if (s.t > 6.4) this.applause()
+    }
+  }
+  // It does what the player does: down, up on its toes, and over to one side. Three things to try, and as long as one likes.
+  copy(s, body) {
+    const a = this.at, up = body.y - s.high, tilt = clamp(body.roll || 0, -0.55, 0.55), low = up < -0.2, high = up > 0.14
+    a.yaw = turn(a.yaw, angleTo(a, body), 0.1)
+    a.lean = Math.abs(tilt) > 0.09 ? -tilt : 0 // a mirror: to the side that is the same on the screen
+    if (low) { if (a.act !== 'sit') this.act('sit', 60) } else if (high) { if (a.act !== 'hop' || a.t >= a.length) this.act('hop', 0.55) } else if (a.act !== 'idle' && (a.act !== 'hop' || a.t >= a.length)) this.act('idle', 1)
+    for (const [what, now] of [['low', low], ['high', high], ['tilt', Math.abs(tilt) > 0.18]]) if (now && !s.done.has(what)) { s.done.add(what); this.love(2); play('knot') }
+    if (s.done.size === 3 && !s.all) s.all = s.t
+    if (s.t > 20 || (s.all && s.t > s.all + 1.6)) this.applause()
+  }
+  applause() {
+    const { id } = this.stunt
+    this.stunt = null
+    Object.assign(this.at, { lean: 0, y: 0, speed: 0 })
+    this.act('happy', 1.4)
+    this.joy(`stunt-${id}`)
+    this.buttons()
+  }
+
+  // The two have come closer since it was last said. Said once, with what it has learned meanwhile.
+  closer() {
+    const { hud, effects } = this.game, { pet, at } = this, tie = tieOf(pet), fresh = stunts(pet).slice(pet.told ? stunts({ close: TIES[Math.min(pet.told, 4)].from }).length : 0)
+    pet.told = tie
+    this.game.keep()
+    hud.call('더 가까워졌어요', `${TIES[tie].name} · 새 재주: ${fresh.map((s) => STUNTS[s].name).join(', ')}`, 'power', 3.2)
+    effects.ring({ x: at.x, y: 0.3, z: at.z }, 0xff8fa6, 1.2)
+    this.act('happy', 1.8)
+    this.love(6)
+    play('bond')
+    this.told(); this.buttons()
   }
 
   // ---- what the pet does -------------------------------------------------------
@@ -163,10 +251,11 @@ export class CareMode {
     return false
   }
 
-  told() { this.game.hud.mood(this.pet.name || nameOf(this.beast, this.pet), this.pet.mood || 0) }
+  told() { this.game.hud.mood(this.pet.name || nameOf(this.beast, this.pet), this.pet.mood || 0, TIES[tieOf(this.pet)].name) }
 
   // Hearts over its head, or whatever it feels.
-  love(n = 1, sign = '♥', kind = 'love') { const { stage, hud } = this.game, y = this.beast.kind.floats ? this.middle + 0.25 : this.middle + 0.3; for (let i = 0; i < n; i++) hud.float(stage.onScreen(this.at, y), sign, kind) }
+  // They rise from the top of its head, one after another: started lower they lay over its face.
+  love(n = 1, sign = '♥', kind = 'love') { const { stage, hud } = this.game, k = this.beast.kind, at = stage.onScreen(this.at, (k.tall || 0.75) * this.beast.root.scale.x + (this.at.y || 0)); if (!at) return; if (at.y > 0.62 && at.y < 2) at.y = 0.62; for (let i = 0; i < n; i++) hud.float(at, sign, kind, i * 0.13) }
 
   joy(kind) {
     const { hud, effects } = this.game, { pet, at } = this
@@ -175,7 +264,9 @@ export class CareMode {
     if (this.joys.has(kind)) return
     this.joys.add(kind)
     if (pet.mood === 2) count(this.game.save, 'care') // only when it gets there, not when it is there already
+    if ((pet.mood || 0) < 3) nearer(pet)
     pet.mood = Math.min(3, (pet.mood || 0) + 1)
+    this.hush = Math.max(this.hush, pet.mood >= 3 ? 2.6 : 1.2)
     this.game.keep(); this.told()
     if (pet.mood >= 3) { hud.call('기분이 최고예요', '다음 싸움은 기술이 준비된 채로 시작해요', 'good', 2.4); play('bond') }
     else { hud.mark(JOYS.length - pet.mood > 0 ? `기분 ${pet.mood} / 3` : '', '#ffb04d'); play('chirp', { ...at, y: 0.3 }) }
@@ -195,7 +286,11 @@ export class CareMode {
         at.yaw = turn(at.yaw, angleTo(at, body), dt * 7)
         this.still = 0
         if ((this.smiling -= dt) <= 0) { this.buttons(); game.photo() }
-      } else if (!this.withThing(dt)) this.idle(dt, body)
+      } else if (this.stunt) this.perform(dt)
+      else if (!this.withThing(dt)) {
+        if ((this.hush -= dt) <= 0 && this.goal?.why !== 'greet' && tieOf(this.pet) > (this.pet.told || 0)) this.closer()
+        this.idle(dt, body)
+      }
       this.steps += at.speed * dt
       if (this.steps > (beast.kind.floats ? 0.6 : 0.2)) { this.steps = 0; play(beast.kind.floats ? 'flap' : 'step', { x: at.x, y: 0, z: at.z }) }
       this.guide()
@@ -210,6 +305,9 @@ export class CareMode {
     const { hud } = this.game
     if (this.change) hud.guide('')
     else if (this.game.evolving && this.next) hud.guide('아래의 진화를 눌러 주세요', '빛 속에서 몸이 바뀌어요')
+    else if (this.stunt?.id === 'mirror') hud.guide('내가 하는 대로 따라 해요', ['low', 'high', 'tilt'].filter((k) => !this.stunt.done.has(k)).map((k) => ({ low: '폰 낮추기', high: '높이 들기', tilt: '옆으로 기울이기' })[k]).join(' · '))
+    else if (this.stunt || this.tray === 'stunt') hud.guide('')
+    else if (this.tray === 'food') hud.guide('무엇을 가장 좋아할까요?', '하나씩 줘 보세요')
     else if (this.thing?.state === 'rest') hud.guide('')
     else if (!this.joys.has('stroke')) hud.guide('손가락으로 쓰다듬어 보세요', '바닥을 누르면 그리로 와요')
     else if (!this.thing && this.joys.size === 1 && this.joys.has('stroke') && (this.game.save.pets[this.game.save.active]?.mood || 0) < 3) hud.guide('먹이와 공도 줘 보세요', '기분이 최고면 다음 싸움이 쉬워져요')
@@ -227,7 +325,7 @@ export class CareMode {
     if (['happy', 'eat', 'hop', 'sing', 'taunt'].includes(a.act) && a.t < a.length) return
     if (this.goal) {
       if (a.act !== 'idle') this.act('idle', 1)
-      if (this.walk(dt, this.goal, 1.3, 0.06)) { this.goal = null; this.act('sit', 6); play('chirp', { ...a, y: 0.3 }) }
+      if (this.walk(dt, this.goal, this.goal.why === 'greet' ? 1.8 : 1.3, 0.06)) { if (this.goal.why === 'greet') { this.goal = null; this.act('happy', 1.3); this.love(3); play('chirp', { ...a, y: 0.3 }); return } this.goal = null; this.act('sit', 6); play('chirp', { ...a, y: 0.3 }) }
       this.still = 0
       return
     }
@@ -274,7 +372,14 @@ export class CareMode {
       } else if (this.walk(dt, o, 1.9, mouth) && o.y <= 0.2) { o.state = 'held'; play('tap') }
       return true
     }
-    if (o.state === 'eaten') { this.clear(); this.act('happy', 1.4); this.joy('food'); return true }
+    if (o.state === 'eaten') {
+      const { save, hud } = game, { species } = this.pet, best = likes(species) === o.treat, fresh = best && !knownTreat(save, species)
+      if (fresh) { save.seen[`likes-${species}`] = true; nearer(this.pet, 2) } // found out: worth more than a meal
+      this.clear(); this.act('happy', best ? 2 : 1.2); this.joy('food')
+      if (best) { this.love(4); if (fresh) { game.keep(); hud.call('가장 좋아하는 먹이예요', `${withEnd(this.pet.name, '은', '는')} ${withEnd(TREATS[o.treat], '을', '를')} 가장 좋아해요`, 'good', 2.6); this.hush = 3 } }
+      else if (!knownTreat(save, species) && this.pet.mood < 3) hud.call('맛있대요', '더 좋아하는 먹이가 따로 있는 것 같아요', '', 2)
+      return true
+    }
     // Brings the ball back and drops it at the player's feet.
     if (this.walk(dt, game.body, 1.5, 0.75)) { this.clear(); this.act('happy', 1.4); this.joy('ball'); game.effects.dust(a, 5, 0.1) }
     return true

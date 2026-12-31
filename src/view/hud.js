@@ -172,20 +172,20 @@ export class Hud {
     e.animate?.([{ transform: `${to} scale(${big})`, opacity: 1 }, { transform: `${to} scale(1)`, opacity: 1, offset: 0.2 }, { transform: `${to} translateY(-46px) scale(.9)`, opacity: 0 }], { duration: 750, easing: 'ease-out' })
   }
   // A heart, a z: something small that rises from the pet and is gone.
-  float(at, sign, kind) {
+  float(at, sign, kind, wait = 0) {
     if (!at || at.behind || Math.abs(at.x) > 1 || Math.abs(at.y) > 1) return
     const e = document.createElement('div'), x = (at.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 70, y = (0.5 - at.y * 0.5) * innerHeight, side = (Math.random() - 0.5) * 50
     if (!e.animate) return
     e.className = `pop ${kind}`; e.textContent = sign; e.setAttribute('aria-hidden', 'true'); $('hud').append(e)
     const at0 = `translate(${x}px,${y}px) translate(-50%,-50%)`, way = this.calm ? 30 : 90
-    e.animate([{ transform: `${at0} scale(.3)`, opacity: 0 }, { transform: `${at0} translate(${side * 0.3}px,${-way * 0.25}px) scale(1.1)`, opacity: 1, offset: 0.2 }, { transform: `${at0} translate(${side}px,${-way}px) scale(.9)`, opacity: 0 }], { duration: 1500, easing: 'ease-out' }).onfinish = () => e.remove()
+    e.animate([{ transform: `${at0} scale(.3)`, opacity: 0 }, { transform: `${at0} translate(${side * 0.3}px,${-way * 0.25}px) scale(1.1)`, opacity: 1, offset: 0.2 }, { transform: `${at0} translate(${side}px,${-way}px) scale(.9)`, opacity: 0 }], { duration: 1500, delay: wait * 1000, fill: 'backwards', easing: 'ease-out' }).onfinish = () => e.remove()
   }
   // Name and mood of the pet while the two rest.
-  mood(name, n) {
+  mood(name, n, tie = '') {
     const m = $('mood')
     m.hidden = name === null
     if (name === null) return
-    m.firstElementChild.textContent = name
+    m.firstElementChild.textContent = name; m.children[1].textContent = tie ? `${tie} · 기분` : '기분'
     m.lastElementChild.replaceChildren(...[0, 1, 2].map((k) => { const i = document.createElement('i'); if (k < n) i.className = 'on'; return i }))
     m.lastElementChild.setAttribute('aria-label', `기분 ${n} / 3`)
   }
@@ -269,6 +269,7 @@ export class Hud {
   beckon(id) { for (const one of ['taunt', 'slam']) $(one).classList.toggle('now', one === id) }
 
   buttons(list) {
+    $('bar').classList.toggle('many', (list?.length || 0) > 4)
     $('bar').replaceChildren(...(list || []).map((b) => { const e = document.createElement('button'); if (b.icon) { const t = document.createElement('span'); t.textContent = b.text; e.innerHTML = ICONS[b.icon]; e.append(t) } else e.textContent = b.text; e.onclick = () => b.do(e); if (b.main) e.className = 'main'; if (b.off) e.disabled = true; if (b.id) e.id = b.id; return e }))
   }
   waiting(on) { $('waiting').hidden = !on }

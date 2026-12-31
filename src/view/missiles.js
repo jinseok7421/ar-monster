@@ -56,6 +56,8 @@ const MAKE = {
   radish: () => join([[new THREE.SphereGeometry(0.075, 24, 18).scale(1, 1.15, 1), (v) => (v.y > 0.045 ? 0xbfe39a : 0xfbfbf2)], [new THREE.ConeGeometry(0.03, 0.09, 14).rotateX(Math.PI).translate(0, -0.115, 0), 0xf1f0e2], ...[0, 1, 2, 3, 4].map((i) => [new THREE.SphereGeometry(1, 10, 8).scale(0.018, 0.058, 0.03).translate(0, 0.055, 0).rotateX(0.55).rotateY((i / 5) * Math.PI * 2).translate(0, 0.075, 0), i % 2 ? 0x57b04a : 0x76cc5c])]),
   ink: () => join([[lump(0.09, 2, 0.045), (v) => blend(0x2c2550, 0x9c8cff, (v.y * 0.8 - v.x * 0.6) / 0.2 + 0.3)], [new THREE.SphereGeometry(0.028, 14, 10).translate(0.105, 0.03, 0), 0x3a3170], [new THREE.SphereGeometry(0.02, 14, 10).translate(-0.09, -0.075, 0.02), 0x3a3170]]),
   // for a pet to eat
+  acorn: () => MAKE.nut().scale(0.62, 0.62, 0.62),
+  candy: () => join([[new THREE.SphereGeometry(0.04, 20, 14), 0xffc2dc], ...[...Array(18).keys()].map((i) => { const y = 1 - (i + 0.5) / 9, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [new THREE.SphereGeometry(0.0135, 10, 8).translate(Math.cos(a) * r * 0.042, y * 0.042, Math.sin(a) * r * 0.042), [0xffd9e9, 0xffb3d3, 0xfff0c4][i % 3]] })]),
   peach: () => join([[new THREE.SphereGeometry(0.052, 24, 18).scale(1, 0.96, 0.94), (v) => blend(0xff8f8a, 0xffd9a8, v.y / 0.1 + 0.5)], [new THREE.SphereGeometry(1, 12, 9).scale(0.011, 0.005, 0.024).rotateX(-0.5).translate(0.004, 0.056, 0.02), 0x6cc05a], [new THREE.SphereGeometry(1, 12, 9).scale(0.011, 0.005, 0.02).rotateX(0.6).translate(-0.004, 0.056, -0.016), 0x57a84c], [new THREE.CylinderGeometry(0.003, 0.004, 0.02, 6).translate(0, 0.056, 0), 0x6b4526]]),
 }
 const made = {}

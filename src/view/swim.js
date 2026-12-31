@@ -91,8 +91,9 @@ export class Swim {
       case 'gaze': p.up = 0.55; p.beat = 0.03; p.headX = 0; p.shiver = 0.4; quick = 16; break
       case 'slam': p.lift = -0.3 * this.mid + 0.5 * smooth((s.t - 0.45) / 0.3); p.pitch = -0.7 * smooth((s.t - 0.4) / 0.25); p.back = 1; p.beat = 0.1; quick = 18; break
     }
-    if (this.small && look && LOOKS.has(s.act)) p.headX = Math.max(-0.62, p.headX - clamp(Math.atan2((look.y ?? 1) - (s.y || 0) - this.mid - 0.15, Math.max(0.3, Math.hypot(look.x - s.x, look.z - s.z))) * 0.75, 0, 0.6)) // up to the face of whoever stands before it
+    if (look && (s.fond ? s.act === 'idle' || LOOKS.has(s.act) : this.small && LOOKS.has(s.act))) p.headX = Math.max(-0.62, p.headX - clamp(Math.atan2((look.y ?? 1) - (s.y || 0) - this.mid - 0.15, Math.max(0.3, Math.hypot(look.x - s.x, look.z - s.z))) * 0.75, 0, 0.6)) // up to the face of whoever stands before it
     if (this.arms < 1) { for (const key of ['up', 'back', 'limp', 'beat']) p[key] *= this.arms; p.pitch *= 0.5; p.roll *= 0.5; p.headZ *= 0.5 }
+    if (s.lean) { p.headZ += s.lean * 0.4; if (!this.hops) p.roll += s.lean }
     const n = this.now, glide = 1 - Math.exp(-quick * dt)
     for (const key in p) n[key] = lerp(n[key], p[key], glide)
     this.flinch = Math.max(0, this.flinch - dt * 4)

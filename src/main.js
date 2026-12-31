@@ -21,6 +21,7 @@ import { about, bodySize, evolves, formOf, learn, lessonsFor, normal, ripe, roar
 import { advice, nth, withEnd } from './words.js'
 import { compose } from './view/photo.js'
 import { RoomLight } from './view/light.js'
+import { knownTreat, moodAfter, nearer, STUNTS, stunts, TIES, tieOf, TREATS, untold } from './game/close.js'
 import { paint, putAway } from './view/portrait.js'
 import { forPages } from './view/runes.js'
 import { APP, canShare, copy, share, tell } from './app.js'
@@ -108,7 +109,7 @@ const game = {
       buttons: [
         ...this.evolveButton(),
         { text: '싸우러 가기', id: 'go', icon: 'fight', do: (b) => this.begin(b, 'fight') },
-        { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', icon: 'rest', plain: true, do: (b) => this.begin(b, 'care') },
+        { text: this.restWords(pet), id: 'rest', icon: 'rest', plain: true, do: (b) => this.begin(b, 'care') },
         ...this.deepButton(), ...this.kingButton(),
         { text: '살펴보기', id: 'about', tile: 'about', do: () => this.profile() },
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', tile: 'swap', note: `${save.pets.length}마리`, do: () => this.choose(() => this.home()) }] : []),
@@ -132,6 +133,9 @@ const game = {
       small: this.keysHelp() || '카메라 영상은 폰 안에서만 쓰여요. 펫 사진도 직접 나눌 때만 밖으로 나가요. 소리를 켜면 뒤에서 오는 것도 알 수 있어요.',
     })
   },
+
+  // Says so when something new waits there: they have come closer, and it wants to show what it can do.
+  restWords: (pet) => `${withEnd(pet.name, '과', '와')} 쉬기${untold(pet) ? ' · 더 가까워졌어요' : ''}`,
 
   // How far it is to its next shape.
   growing(pet) {
@@ -192,8 +196,8 @@ const game = {
   profile() {
     const { pet } = this, kind = kindOf(pet), form = formOf(pet)
     this.hud.sheet({ solid: true, warm: true, picture: this.portrait({ view: 'wide', pet }, pet.name), title: pet.name,
-      facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...this.about(pet).slice(0, 3)],
-      long: [...(pet.evolved ? [[kind.name, kind.story], roarOf(pet.species)] : []), ...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)])],
+      facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...this.about(pet).slice(0, 4)],
+      long: [...(pet.evolved ? [[kind.name, kind.story], roarOf(pet.species)] : []), ...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)]), ...stunts(pet).map((s) => [`재주: ${STUNTS[s].name}`, `쉴 때 ${STUNTS[s].text}`]), ['좋아하는 먹이', knownTreat(this.save, pet.species) ? `${withEnd(TREATS[knownTreat(this.save, pet.species)], '을', '를')} 가장 좋아해요.` : '아직 몰라요. 쉴 때 이것저것 줘 보세요.']],
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }, { text: '이름 바꾸기', id: 'rename', quiet: true, do: () => this.christen(pet, undefined, () => this.profile(), '새 이름을 지어 주세요') }] })
   },
 
@@ -238,7 +242,7 @@ const game = {
   },
 
   about(pet) {
-    return [['이긴 싸움', `${pet.wins}번`], ['기분', pet.mood >= 3 ? '최고' : `${pet.mood} / 3`],
+    return [['이긴 싸움', `${pet.wins}번`], ['기분', pet.mood >= 3 ? '최고' : `${pet.mood} / 3`], ['사이', TIES[tieOf(pet)].name],
       ['성장', formOf(pet)?.name || `${winsToGrow(pet)}번 더 이기면`],
       ...(canEvolve(pet.species) ? [['진화', pet.evolved ? kindOf(pet).name : !pet.form ? '먼저 자라야 해요' : evolves(pet) ? '지금 할 수 있어요' : `${winsToEvolve(pet)}번 더 이기면`]] : []),
       ['기술', SPECIES[pet.species].skills.map((s) => s[1]).join(', ')],
@@ -555,7 +559,7 @@ const game = {
     this.setMode(() => new FightMode(this, { deep, anchor: this.spot, level: run ? levelAt(run.gate) : this.purpose === 'king' ? kingLevel(save, this.king) : save.level, boon: run ? null : boonIn(save, RULES.hearts), ...(this.purpose === 'king' && { rush: KINGS.find((k) => k.id === this.king).rush }), pet, ...this.nextOne(), ...(run && run.foe.shadow && { shadow: this.pet.name }), ease: this.set.pace === 'easy' ? 1.35 : 1, ready, ...this.mercy(), spell: held(save), cut: cutOf(save), first: save.fights === 1 && !save.wins, room: this.set.room }))
     const spell = held(save)
     if (spell !== 'spark' && !save.seen[`used-${spell}`]) { save.seen[`used-${spell}`] = true; store(save); this.hud.call(SPELLS[spell].name, SPELLS[spell].how, 'power', 2.6) }
-    if (pet) { pet.mood = 0; store(save) } // the good mood goes into this fight
+    if (pet) { pet.mood = this.purpose === 'fight' ? moodAfter(pet) : 0; store(save) } // the good mood goes into this fight
   },
 
   // ---- after a fight --------------------------------------------------------------
@@ -640,7 +644,7 @@ const game = {
 
   // The choice is dealt at once and kept, so leaving the page neither loses it nor deals a new one.
   // One that knows all it can hold is asked only now and then.
-  teach(pet, wins, times = 1, always = !wins) { pet.wins += wins; if (always || pet.tricks.length < SLOTS || pet.wins % 3 === 0) { pet.offered = offer(pet); pet.more = times - 1 } },
+  teach(pet, wins, times = 1, always = !wins) { pet.wins += wins; if (wins) nearer(pet, wins); if (always || pet.tricks.length < SLOTS || pet.wins % 3 === 0) { pet.offered = offer(pet); pet.more = times - 1 } },
 
   // Onwards after a fight: the next gate, the pet, or the search. News waits for another time when a pet has just grown.
   goOnwards() {
@@ -727,9 +731,9 @@ const game = {
     this.keep()
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`, ...(!first && { medal: medalOf(pet) }), grow: first ? undefined : this.growing(pet),
       big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.nextFoe(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: this.unkept() || this.tidings(),
-      facts: first && !pet.mood ? undefined : this.about(pet).filter(([k]) => ['기분', '배운 것', '성장'].includes(k)),
+      facts: first && !pet.mood ? undefined : this.about(pet).filter(([k]) => ['기분', '사이', '배운 것', ...(this.growing(pet) && !pet.form && !first ? [] : ['성장'])].includes(k)),
       buttons: [...this.evolveButton(), { text: '다음 상대 부르기', id: 'again', icon: 'fight', do: () => this.find('fight') },
-        { text: `${withEnd(pet.name, '과', '와')} 쉬기`, id: 'rest', icon: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(), ...this.kingButton(),
+        { text: this.restWords(pet), id: 'rest', icon: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(), ...this.kingButton(),
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', tile: 'swap', note: `${save.pets.length}마리`, do: () => this.choose(() => this.after()) }] : []), ...this.runeButton(() => this.after()).map((r) => ({ ...r, quiet: false, tile: 'rune', text: '룬', note: r.text.replace('룬: ', '') })), { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.after()) }] })
   },
 
@@ -859,7 +863,7 @@ const game = {
     pass(run, fight.hearts, save.pets)
     save.deep = Math.max(save.deep || 0, passed(run))
     if (run.day && save.day?.of === run.day) save.day.best = Math.max(save.day.best || 0, passed(run))
-    if (this.companion) { if (passed(run) % DEEP.lesson === 0) this.teach(this.pet, 1, 1, true); else this.pet.wins++ }
+    if (this.companion) { if (passed(run) % DEEP.lesson === 0) this.teach(this.pet, 1, 1, true); else { this.pet.wins++; nearer(this.pet) } }
     this.fighter = this.companion
   },
   // One of those beaten since the last time comes along for certain.

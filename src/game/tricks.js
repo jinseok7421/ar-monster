@@ -53,6 +53,8 @@ export function normal(pet) {
   pet.wins ||= 0
   pet.mood ||= 0
   pet.born ||= 1 // the level it was won over at
+  pet.close ??= Math.min(24, pet.wins) // see close.js; those from before it are no strangers
+  pet.told ||= 0
   if (!Object.hasOwn(SPECIES[pet.species]?.forms || {}, pet.form)) delete pet.form
   if (pet.form && pet.evolved) pet.evolved = 1; else delete pet.evolved
   return pet

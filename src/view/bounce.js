@@ -71,6 +71,7 @@ export class Bounce {
         const b = Math.sin(this.step); p.jump = Math.abs(b) * 0.12 * go; p.squash = 1 + (Math.abs(b) - 0.42) * 0.3 * go; p.tilt = Math.sign(b) * Math.abs(Math.cos(this.step)) * 0.1 * go; p.lean = 0.1 * go
       }
     }
+    if (s.lean && this.hops) p.tilt += s.lean * 0.8
     return p
   }
 

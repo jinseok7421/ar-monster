@@ -27,7 +27,7 @@ function setAside(text) { if (text && !APP) try { localStorage.setItem(`${KEY}-d
 // Whether everything the game leans on is there. What is not is put right by `clean`, which keeps every pet that can be kept.
 function fits(save) {
   const count = (v, low = 0) => v === undefined || (Number.isInteger(v) && v >= low), box = (v) => v === undefined || (!!v && typeof v === 'object' && !Array.isArray(v)), sums = (v) => box(v) && Object.values(v || {}).every((n) => count(n))
-  return box(save) && Array.isArray(save.pets) && save.pets.every((p) => p && Object.hasOwn(SPECIES, p.species) && !SPECIES[p.species].king && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant) && typeof p.name === 'string' && ['wins', 'born', 'mood', 'met', 'more', 'evolved'].every((k) => count(p[k]))
+  return box(save) && Array.isArray(save.pets) && save.pets.every((p) => p && Object.hasOwn(SPECIES, p.species) && !SPECIES[p.species].king && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant) && typeof p.name === 'string' && ['wins', 'born', 'mood', 'met', 'more', 'evolved', 'close', 'told'].every((k) => count(p[k]))
       && (p.form == null || Object.hasOwn(SPECIES[p.species].forms, p.form)) && [p.tricks, p.offered].every((l) => l == null || (Array.isArray(l) && l.every((t) => typeof t === 'string' && Object.hasOwn(TRICKS, t)))))
     && (save.pets.length ? !!save.pets[save.active === undefined ? 0 : save.active] : true) && count(save.level, 1) && ['road', 'failed', 'fights', 'wins', 'tries', 'deep', 'ends', 'vowed', 'next', 'light'].every((k) => count(save[k])) && ['seen', 'met', 'cut', 'set', 'last', 'safe'].every((k) => box(save[k])) && sums(save.won) && sums(save.tally)
     && (save.next === undefined || !!COMERS[save.next] || !(save.version >= 2)) && (save.day === undefined || (typeof save.day?.of === 'string' && count(save.day.best)))
@@ -99,7 +99,7 @@ function clean(raw) {
   const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 400).map((k) => [k, true]))
   const pets = raw.pets.slice(0, 5000).filter((p) => p && Object.hasOwn(SPECIES, p.species) && !SPECIES[p.species].king && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant)).map((p) => normal({
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
-    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, evolved: p.evolved, tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
+    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, evolved: p.evolved, ...(p.close !== undefined && { close: whole(p.close, 0, 99999), told: whole(p.told, 0, 9) }), tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
   }))
   const one = {}
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
