@@ -82,7 +82,7 @@ export class Fight {
     this.numb = 0
     this.focus = 0
     this.slow = 0
-    this.stats = { by: {}, shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
+    this.stats = { by: {}, quick: 0, full: 0, shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
     // Later monsters are not much bigger, they are fiercer: long fights only tire the arm.
     const toughness = level === 1 ? 0.86 : 1 + 1.3 * (1 - Math.exp(-(level - 1) / 5))
     this.temper = Math.min(0.92, 0.5 + (level - 1) * 0.06) // share of health below which it is angry

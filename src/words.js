@@ -33,6 +33,7 @@ const CAUGHT = {
 const CLOSED = { maru: '이마의 결정은 눈을 뜨고 노려볼 때 드러나요. 발은 멈춘 채 그때 쏘세요.', ure: '뿔 사이의 결정은 벼락을 부르는 동안 드러나요. 동그라미 안으로 들어가서 그때 쏘세요.' }
 const BACK = '하늘 모습 우레는 벼락을 두 번 불러요. 첫 벼락은 발밑 동그라미 안에서 넘기고, 바로 뒤로 물러나 두 번째를 피하세요.'
 export function advice(fight) {
+  if (fight.spell === 'lance' && fight.stats.quick > 12 && fight.stats.quick > 4 * fight.stats.full) return '꿰뚫는 창은 누르고 있다가 빛이 다 모이면 떼야 세요. 톡톡 쏘고 싶으면 룬을 불씨로 바꾸세요.'
   if (CAUGHT[fight.mind?.caught]) return CAUGHT[fight.mind.caught]
   const [worst] = Object.entries(fight.stats.by).sort((a, b) => b[1] - a[1])[0] || []
   if (worst === 'storm' && fight.stats.back * 2 > fight.stats.by.storm) return fight.form === 'sky' ? BACK : CAUGHT.near // told to come closer, it would be struck again

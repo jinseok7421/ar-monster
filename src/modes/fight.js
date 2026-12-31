@@ -216,12 +216,22 @@ export class FightMode {
     const { fight, game, body } = this, d = game.stage.look()
     const hit = fight.shoot({ x: body.x, y: body.y, z: body.z }, d, gathered)
     if (!hit) return
+    if (fight.spell === 'lance') this.practice(hit)
     // Starts low on the right, like something held in the hand.
     const from = new THREE.Vector3(body.x + d.x * 0.45 - d.z * 0.09, body.y + d.y * 0.45 - 0.17, body.z + d.z * 0.45 + d.x * 0.09)
     if (hit.rays) { for (const r of hit.rays) game.effects.shot(from, r.t > 6 ? { x: from.x + (r.at.x - from.x) * 0.45, y: from.y + (r.at.y - from.y) * 0.45, z: from.z + (r.at.z - from.z) * 0.45 } : r.at, hit.strong, 0.7); return play('scatter') }
     if (hit.part === 'floor') { game.effects.shot(from, hit.at, false, 0.8); return play('shoot') }
     game.effects.shot(from, hit.at, hit.strong || hit.lance, hit.lance ? 2 : 1)
     play(hit.lance ? 'lance' : hit.strong ? 'strong' : 'shoot')
+  }
+
+  // The lance is held and let go. Whoever goes on tapping, as with the ember, is told so while there is still time.
+  practice(hit) {
+    const s = this.fight.stats
+    if (hit.lance) { s.full++; return }
+    if (hit.part === 'rock') return // a stone in the air is well shot with a tap
+    s.quick++
+    if (s.quick % 8 === 0 && s.quick > 4 * s.full && s.quick < 30) this.game.hud.call('누르고 있어요', '빛이 다 모이면 손을 떼세요', 'power', 2)
   }
 
   react(e) {

@@ -59,7 +59,7 @@ export class CareMode {
       ...(this.next && !this.change ? [{ text: '진화', id: 'evolve', icon: 'evolve', off, main: true, do: () => this.evolve() }] : []),
       { text: '먹이', id: 'food', icon: 'food', off, do: () => { const best = knownTreat(this.game.save, this.pet.species); if (best) this.give('food', best); else if (!this.game.body.resting) { this.tray = 'food'; this.buttons() } else this.game.body.wake() } },
       { text: '공', id: 'ball', icon: 'ball', off, do: () => this.give('ball') },
-      ...(can.length && !this.next ? [{ text: '재주', id: 'stunt', icon: 'stunt', off, do: () => { this.tray = 'stunt'; this.buttons() } }] : []),
+      ...(can.length ? [{ text: '재주', id: 'stunt', icon: 'stunt', off, do: () => { this.tray = 'stunt'; this.buttons() } }] : []),
       ...(this.game.canPhoto && !this.next ? [{ text: '사진', id: 'photo', icon: 'photo', off: off || this.smiling > 0, do: () => this.smile() }] : []),
       { text: '싸우러', id: 'leave', icon: 'fight', main: !this.next, do: () => this.game.careOver() },
     ])
@@ -230,7 +230,7 @@ export class CareMode {
     if (s.yaw === null) { // turns to the player first
       a.yaw = turn(a.yaw, angleTo(a, body), dt * 7)
       if (Math.abs(wrap(angleTo(a, body) - a.yaw)) > 0.12) return
-      s.yaw = a.yaw; s.high = body.y
+      s.yaw = a.yaw; s.high = body.y - body.bump
     }
     s.t += dt
     if (s.id === 'spin') {
@@ -259,7 +259,7 @@ export class CareMode {
   }
   // It does what the player does: down, up on its toes, and over to one side. Three things to try, and as long as one likes.
   copy(s, body) {
-    const a = this.at, up = body.y - s.high, tilt = clamp(body.roll || 0, -0.55, 0.55), low = up < -0.2, high = up > 0.14
+    const a = this.at, up = body.y - body.bump - s.high, tilt = clamp(body.roll || 0, -0.55, 0.55), low = up < -0.2, high = up > 0.14
     a.yaw = turn(a.yaw, angleTo(a, body), 0.1)
     a.lean = Math.abs(tilt) > 0.09 ? -tilt : 0 // a mirror: to the side that is the same on the screen
     if (low) { if (a.act !== 'sit') this.act('sit', 60) } else if (high) { if (a.act !== 'hop' || a.t >= a.length) this.act('hop', 0.55) } else if (a.act !== 'idle' && (a.act !== 'hop' || a.t >= a.length)) this.act('idle', 1)

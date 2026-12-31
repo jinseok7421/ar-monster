@@ -615,7 +615,10 @@ const game = {
       const s = fight.stats
       const tip = advice(fight)
       hud.sheet({ title: '이번에는 졌어요', medal: medalOf(this.last), big: tip, facts: [['남은 상대 체력', `${Math.ceil((fight.foe.hp / fight.foe.hpMax) * 100)}%`], ['피한 공격', `${s.dodged}번`], ...this.readings(this.last.mind)],
-        buttons: [{ text: '다시 싸우기', id: 'again', do: () => this.find() }, ...this.runeButton(() => this.find())] })
+        buttons: [{ text: '다시 싸우기', id: 'again', do: () => this.find() },
+          // Lost again and again: the slower pace is one touch away, and costs nothing.
+          ...(save.tries >= 3 && this.set.pace !== 'easy' ? [{ text: '천천히 싸우기', id: 'slower', plain: true, do: () => { save.set = { ...this.set, pace: 'easy' }; this.keep(); this.obey(); this.find() } }] : []),
+          ...this.runeButton(() => this.find())] })
       return
     }
     this.state = 'bond'
