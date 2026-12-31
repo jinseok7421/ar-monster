@@ -197,6 +197,7 @@ export class FightMode {
     this.drop()
     if (this.body.steady) this.shoot(gather)
   }
+  cancel() { this.drop() } // the touch was taken away: by a call, or by the edge of the screen
   drop() { this.gather = null; this.loosed = false; this.game.hud.hold(0); this.game.effects.glimpse(null) }
 
   gathering(dt) {

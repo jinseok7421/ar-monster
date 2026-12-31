@@ -52,10 +52,23 @@ export function choose(save, pet, chance = Math.random) {
 // Kept at once, before the player has picked it up: nothing is lost if the page goes away. Returns whether it is the first of its kind.
 export function put(save, pet, id, now = Date.now()) {
   const had = save.box?.[id]
-  save.box = { ...save.box, [id]: { n: (had?.n || 0) + 1, by: had?.by ?? pet.name, on: had?.on ?? now } }
+  save.box = { ...save.box, [id]: { ...had, n: (had?.n || 0) + 1, by: had?.by ?? pet.name, on: had?.on ?? now } }
   pet.due = pet.wins + EVERY
   return !had
 }
 export const filled = (save) => Object.keys(save.box || {}).filter((id) => Object.hasOwn(GIFTS, id)).length
+// A few of them may stand in the room while the two rest. at: metres from where the pet arrives, to its left and towards the player.
+export const SHOWN = 5, FAR = 3
+const SPOTS = [[-0.55, 0.05], [0.55, 0], [-0.32, -0.5], [0.36, -0.52], [0, -0.75]]
+export const shown = (save) => Object.keys(GIFTS).filter((id) => save.box?.[id]?.at)
+const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.2
+export function takeOut(save, id) {
+  const out = shown(save), one = save.box?.[id]
+  if (!one || one.at || out.length >= SHOWN) return false
+  one.at = [...(SPOTS.find((p) => !out.some((q) => near(save.box[q].at, p))) || SPOTS[0])]
+  return true
+}
+export const putBack = (save, id) => { if (save.box?.[id]) delete save.box[id].at }
+export const isSpot = (at) => at === undefined || (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Math.abs(v) <= FAR))
 // Out of a save that may hold anything.
-export const cleanBox = (raw) => Object.fromEntries(Object.keys(GIFTS).filter((id) => Object.hasOwn(Object(raw), id) && raw[id] && typeof raw[id] === 'object').map((id) => [id, { n: Math.min(99999, Math.max(1, Math.floor(Number(raw[id].n)) || 1)), by: String(raw[id].by ?? '').slice(0, 10), on: Math.min(1e14, Math.max(0, Math.floor(Number(raw[id].on)) || 0)) }]))
+export const cleanBox = (raw) => Object.fromEntries(Object.keys(GIFTS).filter((id) => Object.hasOwn(Object(raw), id) && raw[id] && typeof raw[id] === 'object').map((id) => [id, { n: Math.min(99999, Math.max(1, Math.floor(Number(raw[id].n)) || 1)), by: String(raw[id].by ?? '').slice(0, 10), on: Math.min(1e14, Math.max(0, Math.floor(Number(raw[id].on)) || 0)), ...(raw[id].at && isSpot(raw[id].at) && { at: [...raw[id].at] }) }]))

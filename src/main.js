@@ -21,7 +21,7 @@ import { about, bodySize, evolves, formOf, learn, lessonsFor, normal, ripe, roar
 import { advice, nth, withEnd } from './words.js'
 import { compose } from './view/photo.js'
 import { RoomLight } from './view/light.js'
-import { brings, filled, GIFTS as BROUGHT, PLACES } from './game/box.js'
+import { brings, filled, GIFTS as BROUGHT, PLACES, putBack, SHOWN, shown, takeOut } from './game/box.js'
 import { knownTreat, moodAfter, nearer, STUNTS, stunts, TIES, tieOf, TREATS, untold } from './game/close.js'
 import { paint, putAway } from './view/portrait.js'
 import { forPages } from './view/runes.js'
@@ -222,14 +222,15 @@ const game = {
     this.hud.sheet({ solid: true, keep, title: `보물 상자 ${have(all)} / ${all.length}`,
       text: have(all) === all.length ? '펫들이 가져다준 것을 모두 모았어요.' : '아는 사이가 된 펫은 함께 두 번 이길 때마다 선물을 하나 물고 와요. 펫과 쉴 때 받아요. 사는 곳에 따라 가져오는 것이 다르고, 귀한 것은 단짝부터 가져와요.',
       tabs: [{ id: 'place', text: '전체', on: !place, do: () => this.chest('', true) }, ...Object.entries(PLACES).map(([p, q]) => ({ id: `place-${p}`, text: q.name, colour: q.colour, on: place === p, do: () => this.chest(p, true) }))],
-      grid: (place ? n(place) : all).map((id) => ({ id: `got-${id}`, title: box[id] ? BROUGHT[id].name : '?', tag: BROUGHT[id].rare ? ['귀함', '#ffd36b'] : undefined, marks: [], dim: !box[id], picture: { alt: '', shape: !box[id], into: (show) => show(src(id)) }, do: box[id] && (() => this.brought(id, place)) })),
+      grid: (place ? n(place) : all).map((id) => ({ id: `got-${id}`, title: box[id] ? BROUGHT[id].name : '?', tag: box[id]?.at ? ['방에', '#8fe3c0'] : BROUGHT[id].rare ? ['귀함', '#ffd36b'] : undefined, marks: [], dim: !box[id], picture: { alt: '', shape: !box[id], into: (show) => show(src(id)) }, do: box[id] && (() => this.brought(id, place)) })),
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }] })
   },
   brought(id, place) {
-    const g = BROUGHT[id], { n, by, on } = this.save.box[id], day = on ? new Date(on) : null
+    const g = BROUGHT[id], { n, by, on, at } = this.save.box[id], full = !at && shown(this.save).length >= SHOWN, again = () => { this.keep(); play('knot'); this.brought(id, place) }, day = on ? new Date(on) : null
     this.hud.sheet({ solid: true, medal: { src: `assets/box/${id}.webp`, text: PLACES[g.of].name + (g.rare ? ' · 귀함' : ''), colour: PLACES[g.of].colour }, title: g.name, text: g.text,
       facts: [...(by ? [['처음 가져온 펫', by]] : []), ...(day ? [['받은 날', `${day.getFullYear()}. ${day.getMonth() + 1}. ${day.getDate()}.`]] : []), ['받은 수', `${n}개`]],
-      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.chest(place) }] })
+      small: at ? '펫과 쉴 때 방에 놓여 있어요. 손가락으로 끌어서 옮겨요.' : full ? `방에는 ${SHOWN}개까지 놓을 수 있어요. 다른 것을 먼저 넣어 주세요.` : '방에 놓으면 펫과 쉴 때 보이고, 사진에도 같이 찍혀요.',
+      buttons: [...(at ? [{ text: '상자에 넣기', id: 'putaway', plain: true, do: () => { putBack(this.save, id); again() } }] : full ? [] : [{ text: '방에 놓기', id: 'takeout', do: () => { takeOut(this.save, id); again() } }]), { text: '돌아가기', id: 'back', plain: true, do: () => this.chest(place) }] })
   },
 
   // ---- what the player has done ------------------------------------------------------
@@ -1020,7 +1021,7 @@ game.loading = Promise.all([loadSurfaces(), game.fetchSoon()])
 // Safari opens its magnifier on a tap followed by a hold, which is how the lance is thrown. Only this stops it.
 for (const touch of ['touchstart', 'touchend']) document.getElementById('view').addEventListener(touch, (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })
 document.getElementById('view').addEventListener('pointerdown', (e) => { if (e.button === 0) { if (e.isPrimary || game.finger == null) game.finger = e.pointerId; game.tap(e) } })
-for (const end of ['pointerup', 'pointercancel']) document.getElementById('view').addEventListener(end, (e) => { if (e.pointerId !== game.finger) return; game.finger = null; if (end === 'pointerup') game.mode?.release?.(); else game.mode?.drop?.() })
+for (const end of ['pointerup', 'pointercancel']) document.getElementById('view').addEventListener(end, (e) => { if (e.pointerId !== game.finger) return; game.finger = null; if (end === 'pointerup') game.mode?.release?.(); else game.mode?.cancel?.() })
 document.getElementById('pause').addEventListener('click', () => game.pause())
 document.getElementById('taunt').addEventListener('pointerdown', () => game.skill('petTaunt'))
 document.getElementById('slam').addEventListener('pointerdown', () => game.skill('petSlam'))

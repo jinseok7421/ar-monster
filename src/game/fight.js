@@ -22,8 +22,8 @@ export const RULES = {
   rockReach: 0.3,
   focusShots: 3, focusPower: 2, focusSlow: 0.35, focusTime: 0.7,
   charge: { aim: 0.55, warn: 1.15, speed: 5, past: 0.35, open: 2.3 },
-  // Some come in hops, each onto a ring on the floor. first: the one that only brings it closer; air: how long it flies; reach: of the ring; half: where the first comes down
-  bound: { first: 0.5, warn: 0.95, least: 0.75, air: 0.46, high: 0.42, reach: 0.48, half: 0.5, far: 1.15, back: 1.55 },
+  // Some come in hops, each onto a ring on the floor. first: the one that only brings it closer; air: how long it flies; reach: of the ring; short: how far before the player it comes down, on the side it came from: nobody wants it on their head, and the ring has to be seen; half: where the first comes down
+  bound: { first: 0.5, warn: 1.05, least: 0.75, air: 0.46, high: 0.42, reach: 0.6, short: 0.36, half: 0.45, far: 1.15, back: 1.55 },
   // Some stop short on their way and aim anew. stop: how far from the player; near: closer than this there is no room for it; chance; wait: how long it stands there; fresh: whoever let it (or a hopping one) come is given less of a rest afterwards
   feint: { stop: 0.85, near: 1.35, chance: 0.6, wait: 0.35, fresh: 0.2 },
   sweep: { warn: 1.55, reach: 2.6, open: 1.1 },
@@ -431,14 +431,14 @@ export class Fight {
   }
 
   // Crouches and marks the ring it will come down on: first halfway, then where the player stands, then once more.
-  bound(me, target, leg, habit, hit = false) {
+  bound(me, target, leg, habit, hit = false, side = angleTo(target, this.foe)) {
     const f = this.foe, B = RULES.bound, d = dist(f, target), last = leg === (this.level > 2 ? 2 : 1)
-    const read = last && habit?.kind === 'side' && target === me ? habit.way : 0, yaw = angleTo(f, target), aside = read * (B.reach + 0.14)
-    const spot = leg ? { x: target.x + Math.cos(yaw) * aside, z: target.z - Math.sin(yaw) * aside } : { x: f.x + Math.sin(yaw) * d * B.half, z: f.z + Math.cos(yaw) * d * B.half }
+    const read = last && habit?.kind === 'side' && target === me ? habit.way : 0, yaw = side + Math.PI, aside = read * (B.reach + 0.04)
+    const spot = leg ? { x: target.x + Math.sin(side) * B.short + Math.cos(yaw) * aside, z: target.z + Math.cos(side) * B.short - Math.sin(yaw) * aside } : { x: f.x + Math.sin(yaw) * d * B.half, z: f.z + Math.cos(yaw) * d * B.half }
     const far = dist(f, spot), way = far > 0.05 ? angleTo(f, spot) : yaw
-    f.yaw = way
-    this.go('charge', leg ? Math.max(hit ? RULES.mercy + 0.05 - B.air : B.least, B.warn * this.warnScale()) : B.first, 'warn', { spot, leg, last, habit, from: { x: f.x, z: f.z }, yaw: way, run: far, hit, atMe: leg > 0 && target === me, atPet: leg > 0 && target === this.pet, read, inside: 0 })
-    this.emit('landing', { ...f.data, length: f.length + B.air })
+    f.yaw = far > 0.7 ? way : angleTo(f, target)
+    this.go('charge', leg ? Math.max(hit ? RULES.mercy + 0.05 - B.air : B.least, B.warn * this.warnScale()) : B.first, 'warn', { spot, leg, last, habit, side, from: { x: f.x, z: f.z }, yaw: way, run: far, hit, atMe: leg > 0 && target === me, atPet: leg > 0 && target === this.pet, read, inside: 0 })
+    this.emit('landing', { ...f.data, yaw, length: f.length + B.air })
   }
   bounding(dt, me, target, done) {
     const f = this.foe, B = RULES.bound, d = f.data
@@ -465,14 +465,14 @@ export class Fight {
       if (dist(me, d.spot) < B.reach) { this.hurt('hop', d.read ? 'side' : null); d.hit = true }
       else {
         this.dodged(this.time - d.inside < 0.45 && d.inside > 0)
-        const side = this.sideOf(me)
+        const side = (me.x - d.spot.x) * -Math.cos(d.side) + (me.z - d.spot.z) * Math.sin(d.side)
         if (d.read) { if (side * d.read < 0) this.surprised('side') } else if (d.last && d.inside > 0 && Math.abs(side) > 0.2) this.mind.saw('side', side > 0 ? 1 : -1)
       }
     }
     if (this.result) return
     if (d.last && this.form === 'ember' && d.run > 0.3) { this.fires.push({ from: d.from, yaw: d.yaw, run: d.run, t: 0 }); this.emit('fire', { fire: this.fires.at(-1) }) }
     if (d.last) this.go('charge', RULES.charge.open * this.haste * (d.hit ? RULES.feint.fresh : 1), 'open', { spot: d.spot, hit: d.hit })
-    else this.bound(me, target, d.leg + 1, d.habit, d.hit)
+    else this.bound(me, target, d.leg + 1, d.habit, d.hit, d.side)
   }
 
   // The path of its charge goes on burning for a while: not back there.

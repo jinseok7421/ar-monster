@@ -5,7 +5,7 @@ import { play, setThroat } from '../view/sound.js'
 import { count } from '../game/trail.js'
 import { bodySize } from '../game/tricks.js'
 import { knownTreat, likes, nearer, STUNTS, stunts, TIES, tieOf, TREATS } from '../game/close.js'
-import { brings, choose, GIFTS, PLACES, put } from '../game/box.js'
+import { brings, choose, FAR, GIFTS, PLACES, put, shown } from '../game/box.js'
 import { FLAT } from '../view/gifts.js'
 import { withEnd } from '../words.js'
 
@@ -35,6 +35,10 @@ export class CareMode {
       this.goal = { x: this.at.x + (me.x - this.at.x) * k, z: this.at.z + (me.z - this.at.z) * k, why: 'bring' }; this.at.length = 0.7
       game.stage.world.add(mesh)
     }
+    // What was taken out of the box stands about, where it stood last time.
+    const c = Math.cos(this.at.yaw), n = Math.sin(this.at.yaw)
+    this.room = { x: at.x, z: at.z, c, n }
+    this.keepsakes = shown(game.save).map((id) => { const [x, z] = game.save.box[id].at, mesh = game.effects.makeGift(id), k = { id, mesh, x: at.x + x * c + z * n, z: at.z - x * n + z * c, up: 0, t: 0 }; mesh.rotation.order = 'YXZ'; mesh.rotation.set(FLAT.has(id) ? -1.15 : 0, this.at.yaw, 0); game.stage.world.add(mesh); return k })
     beast.root.visible = true
     setThroat(beast.kind)
     this.back = beast.kind.shape.find((s) => s.joint === 'spine')
@@ -95,6 +99,40 @@ export class CareMode {
       return
     }
     m.position.set(g.x, g.y, g.z)
+  }
+  // ---- what stands in the room ----------------------------------------------------
+  // The one under the finger; not through the pet.
+  keepsake(e) {
+    const { from, dir } = this.line(e), pet = this.gap(e) < 0.3 * this.beast.root.scale.x ? dist(this.at, from) : 99; let best = null, least = 0.13
+    for (const k of this.keepsakes) { const to = { x: k.x - from.x, y: 0.06 - from.y, z: k.z - from.z }, along = to.x * dir.x + to.y * dir.y + to.z * dir.z, off = Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along); if (along > 0 && off < least && Math.hypot(to.x, to.z) < pet) { best = k; least = off } }
+    return best
+  }
+  drag(e) {
+    const { from, dir } = this.line(e), k = this.dragged, slope = Math.max(0.12, -dir.y), t = from.y / slope, far = Math.hypot(dir.x, dir.z) * t || 1, r = clamp(far, 0.35, 3) / far, { x, z, c, n } = this.room
+    const dx = from.x + dir.x * t * r - x, dz = from.z + dir.z * t * r - z, at = [dx * c - dz * n, dx * n + dz * c].map((v) => clamp(v, -FAR, FAR))
+    k.moved = true; k.spot = at.map((v) => Math.round(v * 100) / 100); k.x = x + at[0] * c + at[1] * n; k.z = z - at[0] * n + at[1] * c
+  }
+  // The finger is lifted: a thing that was moved stays there, and one that was only touched is shown to the pet.
+  release() {
+    const k = this.dragged; this.dragged = null
+    if (!k) return
+    const { save, effects } = this.game
+    effects.ring({ x: k.x, y: 0.02, z: k.z }, 0xffd36b, 0.3, 0.4); play('tap')
+    if (k.moved) { k.moved = false; if (save.box[k.id]) save.box[k.id].at = k.spot; save.seen['moved-gift'] = true; this.game.keep() } else this.visit(k)
+  }
+  cancel() { this.finger = null; const k = this.dragged; if (k?.moved) this.release(); else this.dragged = null }
+  visit(k) {
+    if (this.thing || this.change || this.stunt || this.carrying || this.smiling > 0) return
+    const a = this.at, d = dist(a, k) || 1, stop = 0.3 * this.beast.root.scale.x + 0.1, m = Math.max(0, d - stop) / d
+    this.goal = { x: a.x + (k.x - a.x) * m, z: a.z + (k.z - a.z) * m, why: 'look', at: k }
+  }
+  moveKeepsakes(dt) {
+    for (const k of this.keepsakes) {
+      k.t += dt; k.up += ((this.dragged === k ? 0.1 : 0) - k.up) * Math.min(1, dt * 12)
+      const m = k.mesh, s = 1.5 * smooth(clamp(k.t / 0.5 - 0.2, 0.01, 1)); m.scale.setScalar(s)
+      m.position.set(k.x, (FLAT.has(k.id) ? 0.045 : -m.geometry.boundingBox.min.y * s) + k.up, k.z)
+      if (GIFTS[k.id].rare && Math.floor(k.t / 1.1) !== Math.floor((k.t - dt) / 1.1)) this.game.effects.burst({ x: k.x, y: 0.1, z: k.z }, { count: 2, colour: 0xffe08a, speed: 0.2, size: 0.025, life: 0.9, fall: -0.25, spread: 0.1 })
+    }
   }
   pickUp() {
     const g = this.gift, { hud } = this.game, one = GIFTS[g.id]
@@ -167,6 +205,7 @@ export class CareMode {
   }
 
   stroke(e) {
+    if (this.dragged) { if (!this.finger || Math.hypot(e.clientX - this.finger.x, e.clientY - this.finger.y) > 8 || this.dragged.moved) this.drag(e); return }
     const moved = this.finger ? Math.hypot(e.clientX - this.finger.x, e.clientY - this.finger.y) : 0
     this.finger = { x: e.clientX, y: e.clientY }
     if (this.change || this.stunt || this.carrying || !this.game.body.steady || this.gap(e) > 0.42 * this.reach * this.beast.root.scale.x) return
@@ -177,13 +216,14 @@ export class CareMode {
   }
 
   tap(e) {
-    this.finger = null
+    this.finger = this.dragged = null
     if (!e || !this.game.body.steady || this.thing || this.change || this.stunt) return
     if (this.carrying) return
     if (this.gift?.state === 'laid') {
       const { from, dir } = this.line(e), g = this.gift, to = { x: g.x - from.x, y: 0.05 - from.y, z: g.z - from.z }, along = to.x * dir.x + to.y * dir.y + to.z * dir.z
       if (along > 0 && Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along) < 0.2) return this.pickUp()
     }
+    if ((this.dragged = this.keepsake(e))) { this.finger = { x: e.clientX, y: e.clientY }; return }
     if (this.gap(e) < 0.4 * this.beast.root.scale.x) return // a touch on the pet itself: the stroking takes care of it
     const { from, dir } = this.line(e)
     if (dir.y > -0.1) return
@@ -335,6 +375,7 @@ export class CareMode {
       this.rub = Math.max(0, this.rub - dt * 0.8)
       this.moveThing(dt)
       if (this.gift) this.moveGift(dt)
+      this.moveKeepsakes(dt)
       if (this.change) this.changing(dt)
       else if (this.smiling > 0) {
         at.yaw = turn(at.yaw, angleTo(at, body), dt * 7)
@@ -367,6 +408,7 @@ export class CareMode {
     else if (this.tray === 'food') hud.guide('무엇을 가장 좋아할까요?', '하나씩 줘 보세요')
     else if (this.thing?.state === 'rest') hud.guide('')
     else if (!this.joys.has('stroke')) hud.guide('손가락으로 쓰다듬어 보세요', '바닥을 누르면 그리로 와요')
+    else if (!this.thing && this.keepsakes.length && !this.game.save.seen['moved-gift']) hud.guide('놓아둔 선물은 끌어서 옮겨요', '살짝 누르면 펫이 보러 가요')
     else if (!this.thing && this.joys.size === 1 && this.joys.has('stroke') && (this.game.save.pets[this.game.save.active]?.mood || 0) < 3) hud.guide('먹이와 공도 줘 보세요', '기분이 최고면 다음 싸움이 쉬워져요')
     else hud.guide('')
   }
@@ -382,7 +424,11 @@ export class CareMode {
     if (['happy', 'eat', 'hop', 'sing', 'taunt'].includes(a.act) && a.t < a.length) return
     if (this.goal) {
       if (a.act !== 'idle') this.act('idle', 1)
-      if (this.walk(dt, this.goal, ['greet', 'bring'].includes(this.goal.why) ? 1.8 : 1.3, 0.06)) { if (this.goal.why === 'bring') { a.yaw = turn(a.yaw, angleTo(a, me), dt * 7); if (Math.abs(wrap(angleTo(a, me) - a.yaw)) < 0.3) { this.goal = null; this.lay() } return } if (this.goal.why === 'greet') { this.goal = null; this.act('happy', 1.3); this.love(3); play('chirp', { ...a, y: 0.3 }); return } this.goal = null; this.act('sit', 6); play('chirp', { ...a, y: 0.3 }) }
+      if (this.walk(dt, this.goal, ['greet', 'bring'].includes(this.goal.why) ? 1.8 : 1.3, 0.06)) { if (this.goal.why === 'bring') { a.yaw = turn(a.yaw, angleTo(a, me), dt * 7); if (Math.abs(wrap(angleTo(a, me) - a.yaw)) < 0.3) { this.goal = null; this.lay() } return } if (this.goal.why === 'look') { // bends down to it; what it brought itself makes it proud
+        const k = this.goal.at; a.yaw = turn(a.yaw, angleTo(a, k), dt * 7); if (Math.abs(wrap(angleTo(a, k) - a.yaw)) > 0.2) return
+        this.goal = null; this.act('eat', 1.1); play('chirp', { ...a, y: 0.2 }); if (this.game.save.box[k.id]?.by === this.pet.name) this.love(2); else this.love(1, '♪', 'doze'); return
+      }
+      if (this.goal.why === 'greet') { this.goal = null; this.act('happy', 1.3); this.love(3); play('chirp', { ...a, y: 0.3 }); return } this.goal = null; this.act('sit', 6); play('chirp', { ...a, y: 0.3 }) }
       this.still = 0
       return
     }
@@ -399,6 +445,7 @@ export class CareMode {
     a.yaw = turn(a.yaw, angleTo(a, me), dt * 2)
     if (this.still > 4 && this.still < 24 && (this.whim = (this.whim ?? 3) - dt) < 0) { // does something of its own accord
       this.whim = 3.5 + Math.random() * 4
+      const k = this.keepsakes[Math.floor(Math.random() * this.keepsakes.length * 3)]; if (k && dist(k, me) < 2.4) return this.visit(k)
       const [act, length] = [['hop', 0.6], ['happy', 1.3], ['sing', 1.8], ['taunt', 1]][Math.floor(Math.random() * 4)]
       this.act(act, length); if (act === 'sing') this.love(1, '♪', 'doze'); else play('chirp', { ...a, y: 0.3 })
       return
@@ -481,6 +528,7 @@ export class CareMode {
   dispose() {
     this.view.removeEventListener('pointermove', this.onMove)
     this.drop()
+    for (const { mesh: m } of this.keepsakes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose() }
     if (this.carrying) { put(this.game.save, this.pet, this.gift.id); this.game.keep() } // left before it got here: it is in the box all the same
     this.dropGift()
     this.beast.dispose()

@@ -529,7 +529,7 @@ export class Effects {
     u.show.value += ((falling ? 1 : 0) - u.show.value) * Math.min(1, dt * 12)
     this.drop.visible = u.show.value > 0.02
     if (falling) {
-      this.drop.position.x = d.spot.x; this.drop.position.z = d.spot.z
+      this.drop.scale.setScalar(hops ? RULES.bound.reach : WAYS.dive.reach); this.drop.position.x = d.spot.x; this.drop.position.z = d.spot.z
       u.k.value = foe.phase !== 'warn' ? 1 : (foe.t / foe.length) * 0.92
       u.safe.value += ((Math.hypot(me.x - d.spot.x, me.z - d.spot.z) > (hops ? RULES.bound.reach : WAYS.dive.reach) ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
     } else u.safe.value = 0
