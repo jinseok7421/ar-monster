@@ -134,12 +134,18 @@ const WORDS = { // what growing does for a pet, by the skill it belongs to
 }
 const CALLED = { wall: '바위 모습', ember: '불꽃 모습', moon: '달빛 모습', thorn: '가시 모습', echo: '메아리 모습', storm: '폭풍 모습', gaze: '눈빛 모습', quake: '지진 모습', sky: '하늘 모습', rune: '룬 모습' }
 
+// Not everyone runs straight: some come in hops, others stop short and aim anew. See RULES.bound and RULES.feint.
+const RUN = {
+  hop: ['moraemi', 'neupi', 'neoreok', 'igeul', 'byeoru', 'dume', 'isul', 'dalmu', 'chorong', 'geomeun', 'saessak', 'godeu'],
+  feint: ['ari', 'kkaebi', 'moru', 'irang', 'solbi', 'narae', 'heukdan', 'haebi', 'bulti', 'haechi', 'yeoul', 'soebi'],
+}
+const LIKES = { hop: '깡충깡충 뛰어서 와요. 떨어질 자리가 동그라미로 보이면 거기서 나오세요.', feint: '달려오다가 멈칫하고 다시 와요. 한 번 피했다고 마음 놓지 마세요.' }
 const TILT = { back: 1.1, chest: -1.35, brow: 0.35, belly: -2.6 }
 function make([id, name, grade, glow, stone, one, two, attacks, native, weak, story], b) {
-  const a = FIRST[one], z = SECOND[two], floats = !!b.floats, k = Math.min(1.25, Math.max(0.85, b.reach / 0.75)), open = GRADES[grade], core = b.cores[weak], still = attacks.some((q) => q === 'still' || q === 'creep')
+  const a = FIRST[one], z = SECOND[two], floats = !!b.floats, k = Math.min(1.25, Math.max(0.85, b.reach / 0.75)), open = GRADES[grade], core = b.cores[weak], still = attacks.some((q) => q === 'still' || q === 'creep'), run = attacks.includes('charge') && Object.keys(RUN).find((r) => RUN[r].includes(id))
   const forms = Object.fromEntries([a.form, z.form].map((f) => [f, { name: CALLED[f], text: WORDS[f], wild: TELLS[f], ...look(f, b, k) }]))
   return {
-    name, grade, story, role: a.role, weak: WEAK[weak], weakAt: weak,
+    ...(run && { run }), name, grade, story, role: a.role, weak: WEAK[weak], weakAt: weak,
     hp: Math.round((floats ? 325 : weak === 'back' ? 350 : 320) * open.tough), armour: Math.round(48 * open.tough), // hidden weak spots ask for time already
     skills: [[one, a.name], [two, z.name]], forms, attacks, opening: [...attacks.slice(0, 3), attacks[0]],
     ...(floats ? { floats: true, mid: b.mid, raised: b.raised, stiff: b.stiff, ...(b.foot !== undefined && { foot: b.foot, lean: b.lean ?? 0.35, hops: b.hops, small: grade < 5 }) } : { leg: b.leg, mid: b.mid }), ...(b.whole && { whole: +b.whole }), distance: Math.min(2.35, 1.35 + b.reach), tall: b.tall, wide: b.wide,
@@ -148,7 +154,7 @@ function make([id, name, grade, glow, stone, one, two, attacks, native, weak, st
     mouth: b.mouth, coreJoint: core.joint, coreTilt: TILT[weak], ...((weak === 'chest' || weak === 'brow') && { hidesCore: true }),
     ...(b.eyes && { eyes: b.eyes }), ...((grade > 3 || b.signs) && { signs: { count: 12, r: 0.36 * k + 0.08, y: b.tall * (floats ? 1 : 0.62), z: b.back[0][3], size: 0.085 } }), ...(b.wears && { wears: b.wears }),
     shape: [{ part: 'core', ...core, ...(still && { eyes: true }) }, ...b.shape], plates: b.plates,
-    variants: [{ name, tint: b.tint ?? 0xffffff, ...(b.light && { light: b.light }), native, hint: HINTS[attacks[0]].replace('돌을 자주', `${THROWS[thrownBy(id)].name}${jong(THROWS[thrownBy(id)].name) ? '을' : '를'} 자주`), habit: { likes: attacks[0] } }],
+    variants: [{ name, tint: b.tint ?? 0xffffff, ...(b.light && { light: b.light }), native, hint: (attacks[0] === 'charge' && LIKES[run] || HINTS[attacks[0]]).replace('돌을 자주', `${THROWS[thrownBy(id)].name}${jong(THROWS[thrownBy(id)].name) ? '을' : '를'} 자주`), habit: { likes: attacks[0] } }],
   }
 }
 // Only those whose body is there.

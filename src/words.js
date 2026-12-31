@@ -9,6 +9,7 @@ export function withEnd(name, closed, open) {
 // What to do about whatever hurt most; whoever dodged well but was too slow hears about the weak spot.
 const AGAINST = {
   charge: '바닥에 붉은 길이 보이면 그 길에서 옆으로 한 걸음만 벗어나세요.',
+  hop: '떨어질 자리가 바닥에 동그라미로 보여요. 뛰어오를 때마다 그 동그라미에서 한 걸음만 나오세요.',
   sweep: '휘두르기 전에 몸을 낮게 웅크려요. 그때 쪼그려 앉으면 머리 위로 지나가요.',
   rock: '날아오는 것은 쏘면 부서지고, 마력도 두 칸 돌아와요.',
   fire: '돌진이 지나간 길은 잠깐 불타요. 불길 밖에 서서 다음 공격을 기다리세요.',

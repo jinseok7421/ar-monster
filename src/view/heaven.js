@@ -51,7 +51,7 @@ export class Heaven {
           float zig = (texture2D(soft, vec2(h * 1.3, from * 3.)).r - .5) * .1 + (texture2D(soft, vec2(h * 5., from * 7.)).r - .5) * .035;
           float bolt = far * flash * flash * (1. - smoothstep(.0008, .004, abs(off - zig))) * smoothstep(-.12, .02, h); // a flash far away, behind the clouds
           vec3 col = mix(mix(dark, cloud, c * .8), mix(glow, vec3(1.), .55), min(1., lit * .75 + bolt * (1. - .5 * c)));
-          float alpha = rise * show * min(1., most * (.6 + .4 * c) + lit * .25 + bolt);
+          float alpha = rise * show * min(1., most * (.575 + .385 * c) + lit * .25 + bolt);
           vec3 side = normalize(cross(vec3(0., 1., 0.), at)), up = cross(at, side); float f = dot(n, at);
           vec2 q = vec2(dot(n, side), dot(n, up)) / max(f, .01) / .44; float s = sin(turn), k = cos(turn); q = mat2(k, -s, s, k) * q;
           if (f > 0. && dot(q, q) < 1.) { vec4 w = texture2D(sign, q * .5 + .5); float o = w.a * w.r * show * smoothstep(-.3, 0., h) * (.85 - .5 * c + lit); col = mix(col, glow * 1.25, o); alpha = max(alpha, o * .8); }

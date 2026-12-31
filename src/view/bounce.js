@@ -23,9 +23,10 @@ export class Bounce {
     p.tilt = Math.sin(time * 0.8) * 0.035
     switch (s.act + (s.phase ? ':' + s.phase : '')) {
       case 'appear': p.squash = k < 0.75 ? 1.16 : 1; break // stretched as it shoots up, then it settles
+      case 'charge:feint': p.squash = 1.1 - 0.16 * smooth(k * 2); p.lean = -0.2 * (1 - k); p.tilt = Math.sin(time * 16) * 0.09; break // skids to a stop and wags
       case 'charge:warn': p.squash = 1 - 0.24 * smooth(k * 1.5); p.lean = -0.24 * smooth(k * 1.5); p.tilt = Math.sin(time * 34) * 0.03 * k; break // draws itself in like a spring
       case 'charge:aim': p.squash = 0.74; p.lean = -0.28; p.tilt = Math.sin(time * 40) * 0.035; break
-      case 'charge:run': p.squash = 1.08; p.lean = 0.24; p.jump = Math.abs(Math.sin(time * 13)) * 0.07; break
+      case 'charge:run': if (d.spot) { p.squash = 1.16 - 0.2 * k; p.lean = 0.22 - 0.4 * k; break } p.squash = 1.08; p.lean = 0.24; p.jump = Math.abs(Math.sin(time * 13)) * 0.07; break
       case 'charge:open': p.squash = 0.92 + Math.sin(time * 9) * 0.04 * (1 - k); p.tilt = Math.sin(time * 7) * 0.2 * (1 - k); p.lean = 0.1 * (1 - k); break
       case 'sweep:warn': p.squash = 1 - 0.2 * smooth(k * 1.6); p.spin = -0.5 * smooth(k * 1.6); p.tilt = 0.12 * smooth(k * 1.6); break // winds itself up
       case 'sweep:open': p.spin = s.t < 0.42 ? -0.5 + (Math.PI * 2 + 0.5) * smooth(s.t / 0.42) : 0; p.squash = s.t < 0.42 ? 1.06 : 0.95; p.jump = s.t < 0.42 ? Math.sin(s.t / 0.42 * Math.PI) * 0.1 : 0; p.tilt = s.t < 0.42 ? -0.14 : Math.sin(time * 6) * 0.1 * (1 - k); break

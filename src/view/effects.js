@@ -88,7 +88,8 @@ export class Effects {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { map: { value: glowTexture() }, high: { value: 800 } },
       vertexShader: `attribute vec3 colour; attribute vec2 look; varying vec3 c; varying float a; uniform float high;
-        void main(){ c = colour; a = look.y; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = look.x * high / max(.1, -p.z); }`,
+        void main(){ c = colour; a = look.y; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = look.x * high / max(.1, -p.z);
+          vec4 q = projectionMatrix * vec4(p.xy, min(p.z + look.x, -.05), 1.); gl_Position.z = q.z / q.w * gl_Position.w; }`, // as deep as its near side, or the floor would cut it off in a straight line
       fragmentShader: `uniform sampler2D map; varying vec3 c; varying float a;
         void main(){ float k = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(c, a * k); if (gl_FragColor.a < .01) discard;
         #include <colorspace_fragment>
@@ -523,14 +524,14 @@ export class Effects {
       back.material.opacity = 0.6 * on; core.material.opacity = 0.95 * on; hazy.material.opacity = 0.45 * on
       if (!warn && (this.trail = (this.trail || 0) - dt) <= 0) { this.trail = 0.02; const a = (Math.random() - 0.5) * size; this.burst({ x: B.position.x + Math.sin(d.slant) * a * Math.cos(yaw), y: aim + Math.cos(d.slant) * a, z: B.position.z - Math.sin(d.slant) * a * Math.sin(yaw) }, { count: 1, colour: hazy.material.color, speed: 0.15, size: 0.05, life: 0.35, fall: 0, up: 0 }) }
     }
-    const falling = foe?.act === 'dive' && (foe.phase === 'warn' || foe.phase === 'fall') && !fight.result, u = this.drop.material.uniforms
+    const hops = foe?.act === 'charge' && !!foe.data.spot, falling = ((foe?.act === 'dive' && (foe.phase === 'warn' || foe.phase === 'fall')) || (hops && foe.phase !== 'open')) && !fight.result, u = this.drop.material.uniforms
     u.t.value = this.time
     u.show.value += ((falling ? 1 : 0) - u.show.value) * Math.min(1, dt * 12)
     this.drop.visible = u.show.value > 0.02
     if (falling) {
       this.drop.position.x = d.spot.x; this.drop.position.z = d.spot.z
-      u.k.value = foe.phase === 'fall' ? 1 : (foe.t / foe.length) * 0.92
-      u.safe.value += ((Math.hypot(me.x - d.spot.x, me.z - d.spot.z) > WAYS.dive.reach ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
+      u.k.value = foe.phase !== 'warn' ? 1 : (foe.t / foe.length) * 0.92
+      u.safe.value += ((Math.hypot(me.x - d.spot.x, me.z - d.spot.z) > (hops ? RULES.bound.reach : WAYS.dive.reach) ? 1 : 0) - u.safe.value) * Math.min(1, dt * 18)
     } else u.safe.value = 0
     const w = this.shroud, m = w.material, on = fight?.veil > 0 && !fight.result
     m.opacity += ((on ? 0.6 * Math.min(1, fight.veil / 0.8) : 0) - m.opacity) * Math.min(1, dt * 6)
@@ -548,7 +549,7 @@ export class Effects {
 
     const foe = fight?.foe
     const u = this.laneMaterial.uniforms
-    const charging = foe?.act === 'charge' && (foe.phase === 'warn' || foe.phase === 'run') && !fight.result
+    const charging = foe?.act === 'charge' && !foe.data.spot && (foe.phase === 'warn' || foe.phase === 'run') && !fight.result
     u.t.value = this.time
     u.show.value += ((charging ? 1 : 0) - u.show.value) * Math.min(1, dt * 12)
     if (charging) {

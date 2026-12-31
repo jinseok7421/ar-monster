@@ -67,7 +67,9 @@ export class Swim {
       case 'sing': p.pitch = -0.55 * smooth(k * 2); p.headX = -0.35; p.jaw = 0.6; p.up = 0.7; p.beat = 0.1; p.shiver = 0.5; break
       case 'charge:warn': p.lift = -0.35 * this.mid; p.pitch = 0.25; p.back = 0.6; p.beat = 0.1; quick = 12; break // gathers itself, low
       case 'charge:aim': p.lift = -0.25 * this.mid; p.back = 0.35; p.beat = 0.2; p.rate = 6; p.headX = 0.2; p.shiver = 0.3; break
-      case 'charge:run': p.lift = -0.32 * this.mid; p.back = 1.1; p.beat = 0.08; p.pitch = 0.18; p.headX = -0.15; p.headY = 0; p.tailX = 0.3; quick = 22; break
+      case 'charge:feint': p.back = -0.4 * (1 - k); p.pitch = -0.3 * (1 - k); p.beat = 0.5; p.rate = 8; p.headY = Math.sin(time * 10) * 0.35; break // stops short, all innocence
+      case 'charge:run': if (d?.spot) { p.back = 0.5; p.pitch = 0.3 - 0.6 * k; p.beat = 0.6; p.rate = 10; quick = 18; break }
+        p.lift = -0.32 * this.mid; p.back = 1.1; p.beat = 0.08; p.pitch = 0.18; p.headX = -0.15; p.headY = 0; p.tailX = 0.3; quick = 22; break
       case 'charge:open': p.lift = -0.2 * this.mid; p.back = -0.3; p.beat = 0.5; p.rate = 9; p.pitch = -0.35 * (1 - k); p.headY = Math.sin(time * 9) * 0.45 * (1 - k); break
       case 'rocks:warn': p.pitch = -0.4 * smooth(k * 1.3); p.headX = -0.4 * smooth(k * 1.3); p.jaw = 0.5 * k; p.up = 0.45; p.beat = 0.12; p.shiver = k * 0.6; break
       case 'rocks:throw': { const snap = s.t < 0.16; p.pitch = snap ? 0.25 : -0.3; p.headX = snap ? 0.4 : -0.35; p.jaw = snap ? 0.75 : 0.3; p.up = snap ? -0.5 : 0.4; quick = snap ? 32 : 9; break }
