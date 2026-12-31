@@ -44,5 +44,6 @@ export function wearing(beast, key, id) {
   else if (FLAT.has(id)) { lean.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0.3, 0.12, 0.95).normalize()); m.rotation.z = -0.45 }
   else lean.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), spot.out)
   beast.pin(lean, 'head', spot.at.x, spot.at.y, spot.at.z)
+  m.name = id
   return m
 }

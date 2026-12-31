@@ -161,7 +161,7 @@ const game = {
       buttons: [{ text: `${withEnd(name, '과', '와')} 시작하기`, id: 'with', do: go }, { text: '다른 친구 보기', id: 'back', quiet: true, do: () => this.friends() }] })
   },
 
-  unkept: () => (trouble.now ? '지금 폰에 저장이 안 되고 있어요. 저장 공간을 비우거나, 첫 화면의 보관하기에서 글자로 남겨 두세요.' : undefined),
+  unkept: () => (trouble.now ? '지금 폰에 저장이 안 되고 있어요. 저장 공간을 비우거나, 보관에서 글자로 남겨 두세요.' : undefined),
 
   // Opened inside a messenger, where the camera may never start: the way out comes first.
   outside() {
@@ -210,7 +210,7 @@ const game = {
   profile() {
     const { pet } = this, kind = kindOf(pet), form = formOf(pet)
     this.hud.sheet({ solid: true, warm: !this.stage, ...(this.stage ? { medal: medalOf(pet) } : { picture: this.portrait({ view: 'wide', pet }, pet.name) }), title: pet.name,
-      facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...this.about(pet).slice(0, 5)],
+      facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...(pet.wears ? [['머리에', BROUGHT[pet.wears].name]] : []), ...this.about(pet).slice(0, 5)],
       long: [[temper(pet).name, temper(pet).text], ...(pet.evolved ? [[kind.name, kind.story], roarOf(pet.species)] : []), ...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)]), ...stunts(pet).map((s) => [`재주: ${STUNTS[s].name}`, `쉴 때 ${STUNTS[s].text}`]), ['좋아하는 먹이', knownTreat(this.save, pet.species) ? `${withEnd(TREATS[knownTreat(this.save, pet.species)], '을', '를')} 가장 좋아해요.` : '아직 몰라요. 쉴 때 이것저것 줘 보세요.']],
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.hub() }, ...(filled(this.save) ? [{ text: '꾸며 주기', id: 'adorn', icon: 'box', do: () => this.adorn(pet, () => this.profile()) }] : []), ...(pet.tricks.length >= SLOTS ? [{ text: '배운 것 바꾸기', id: 'relearn', icon: 'swap', do: () => this.relearn(pet, () => this.profile()) }] : []), { text: '이름 바꾸기', id: 'rename', quiet: true, do: () => this.christen(pet, undefined, () => this.profile(), '새 이름을 지어 주세요') }] })
   },
@@ -262,7 +262,7 @@ const game = {
     const had = colours({ ...this.save, seen: this.save.seen }).length, before = Object.values(COLOURS).filter((c) => c.from <= reached(this.save).length - fresh.length).length
     told(this.save, fresh)
     this.keep()
-    return `새 발자취${fresh.length > 3 ? ` ${fresh.length}개를 남겼어요` : `: ${fresh.map((t) => t.name).join(', ')}`}.${had > before ? ' 새 마법탄 빛깔도 얻었어요. 첫 화면의 발자취에서 고르세요.' : ''}`
+    return `새 발자취${fresh.length > 3 ? ` ${fresh.length}개를 남겼어요` : `: ${fresh.map((t) => t.name).join(', ')}`}.${had > before ? ' 새 마법탄 빛깔도 얻었어요. 발자취에서 고르세요.' : ''}`
   },
   steps() {
     const { save } = this, all = trail(save), mine = reached(save).length, may = colours(save), now = Object.keys(COLOURS).find((id) => COLOURS[id] === colour(save)), next = Object.values(COLOURS).find((c) => c.from > mine)
@@ -350,7 +350,7 @@ const game = {
     this.hud.sheet({ solid: true, title: '펫 보관하기', big: '아래 글자에 펫과 단계가 모두 들어 있어요. 메모 앱 같은 곳에 두었다가 붙여 넣으면 그대로 돌아와요.',
       text: APP ? '펫은 폰을 백업할 때 함께 저장돼요. 게임을 지우면 펫도 사라져요. 그때 이 글자로 되찾을 수 있어요.' : alone() ? '폰을 바꾸거나 홈 화면에서 게임을 지우면 펫도 사라져요. 그때 이 글자로 되찾을 수 있어요.' : '사파리를 쓰면서 7일 동안 이 게임을 열지 않으면 사파리가 펫을 지울 수 있어요. 홈 화면에 추가한 게임은 따로 저장하니, 거기서도 이 글자로 데려오세요.',
       area: { value: code, label: '보관할 글자', ref: (t) => { area = t } },
-      small: this.save.run ? '지금 가고 있는 깊은 문은 글자에 담기지 않아요.' : undefined,
+      small: [this.stage && '되찾을 때는 게임을 새로 열고 첫 화면의 보관을 누르세요.', this.save.run && '지금 가고 있는 깊은 문은 글자에 담기지 않아요.'].filter(Boolean).join(' ') || undefined,
       buttons: [
         { text: '글자 복사하기', id: 'copy', do: async (b) => {
           try { await copy(code); noted(); done(b, '복사했어요') } catch { area.focus(); area.select(); done(b, '글자를 길게 눌러 복사하세요') }
@@ -803,8 +803,9 @@ const game = {
     this.keep()
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`, ...(!first && { medal: medalOf(pet) }), grow: first ? undefined : this.growing(pet),
       big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.nextFoe(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: this.unkept() || (!first && this.talk()) || this.tidings(),
-      facts: first && !pet.mood ? undefined : [...(this.gossip() || []), ...this.about(pet)].filter(([k]) => ['퍼진 버릇', '기분', '사이', '배운 것', ...(this.growing(pet) && !pet.form && !first ? [] : ['성장'])].includes(k)),
-      buttons: [...this.evolveButton(), { text: '다음 상대 부르기', id: 'again', icon: 'fight', do: () => this.find('fight') },
+      // Only what bears on the next fight, so that the button for it stays in sight; the rest is on the pet's page.
+      facts: first && !pet.mood ? undefined : [...(this.gossip() || []), ...this.about(pet).filter(([k]) => k === '기분')],
+      buttons: [{ text: '다음 상대 부르기', id: 'again', icon: 'fight', do: () => this.find('fight') }, ...this.evolveButton(),
         { text: this.restWords(pet), id: 'rest', icon: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(), ...this.kingButton(),
         { text: '살펴보기', id: 'about', tile: 'about', do: () => this.profile() },
         ...(save.pets.length > 1 ? [{ text: '펫 바꾸기', id: 'swap', tile: 'swap', note: `${save.pets.length}마리`, do: () => this.choose(() => this.after()) }] : []),
@@ -1098,7 +1099,7 @@ document.addEventListener('visibilitychange', () => {
   clearTimeout(game.waking)
   game.waking = setTimeout(() => { if (!document.hidden && game.stats.frames === frames) { game.waiting = true; game.hud.waiting(true) } }, 4000)
 })
-trouble.tell = () => game.hud.call('저장하지 못했어요', '펫 보관하기에서 글자로 남겨 두세요', 'warn', 4)
+trouble.tell = () => game.hud.call('저장하지 못했어요', '보관에서 글자로 남겨 두세요', 'warn', 4)
 game.home()
 window.__game = game // from here on it speaks for itself: see index.html
 try { sessionStorage.removeItem('again') } catch { /* only a mark */ }

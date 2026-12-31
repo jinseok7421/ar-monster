@@ -99,6 +99,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 .emblem svg{width:74px;height:74px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.emblem+h1{text-align:center}.emblem+h1::before{display:none}
 .warm .portrait{min-height:min(270px,36vh);margin-bottom:-26px;-webkit-mask-image:linear-gradient(#000 84%,transparent 99%);mask-image:linear-gradient(#000 84%,transparent 99%)}.warm p.big{text-align:center;align-self:center}
 .medal.small img{width:92px;height:92px}.medal.small b{margin-top:8px}
+@media (max-height:700px){.medal.small img{width:66px;height:66px}.medal.small b{margin-top:6px}}
 .medal b{margin-top:12px;padding:2px 14px;border-radius:12px;background:#0f0a1fb0;color:var(--tone);font-size:14.5px}
 .medal span{display:flex;gap:6px}.medal span svg{width:34px;height:34px;fill:#ffffff24;stroke:#ffffff40;stroke-width:1.2;stroke-linejoin:round}.medal span svg.on{fill:#ffd15c;stroke:#fff0b8;animation:arrive .4s cubic-bezier(.2,1.8,.4,1) calc(.35s + var(--i)*.18s) both}
 .medal+h1{text-align:center;font-size:27px}.medal+h1::before{display:none}
