@@ -8,6 +8,7 @@ import { knownTreat, likes, nearer, STUNTS, stunts, TIES, tieOf, TREATS } from '
 import { brings, choose, FAR, GIFTS, PLACES, put, shown } from '../game/box.js'
 import { FLAT } from '../view/gifts.js'
 import { withEnd } from '../words.js'
+import { Guest } from './guest.js'
 
 const REACH = 0.3 // distance at which it can pick something up with its mouth
 const nameOf = (beast, pet) => beast.kind.variants[pet.variant].name
@@ -39,6 +40,7 @@ export class CareMode {
     const c = Math.cos(this.at.yaw), n = Math.sin(this.at.yaw)
     this.room = { x: at.x, z: at.z, c, n }
     this.keepsakes = shown(game.save).map((id) => { const [x, z] = game.save.box[id].at, mesh = game.effects.makeGift(id), k = { id, mesh, x: at.x + x * c + z * n, z: at.z - x * n + z * c, up: 0, t: 0 }; mesh.rotation.order = 'YXZ'; mesh.rotation.set(FLAT.has(id) ? -1.15 : 0, this.at.yaw, 0); game.stage.world.add(mesh); return k })
+    this.guest = null; this.guestIn = 6 // seconds until another pet may drop by
     beast.root.visible = true
     setThroat(beast.kind)
     this.back = beast.kind.shape.find((s) => s.joint === 'spine')
@@ -151,6 +153,7 @@ export class CareMode {
     this.goal = null
     this.act('happy', 1.4)
     this.smiling = 0.75
+    this.guest?.cheer()
     play('chirp', { ...this.at, y: 0.3 })
     this.buttons()
   }
@@ -198,9 +201,9 @@ export class CareMode {
   line(e) { return { from: this.game.body, dir: this.game.stage.through(e.clientX, e.clientY) } }
 
   // How far the finger is from the pet, in metres, at the pet's distance.
-  gap(e) {
+  gap(e, who = this) {
     const { from, dir } = this.line(e)
-    const to = { x: this.at.x - from.x, y: this.middle - from.y, z: this.at.z - from.z }
+    const to = { x: who.at.x - from.x, y: (who === this ? this.middle : 0.32 * who.beast.root.scale.x) - from.y, z: who.at.z - from.z }
     const along = to.x * dir.x + to.y * dir.y + to.z * dir.z
     return along < 0 ? 9 : Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along)
   }
@@ -209,7 +212,10 @@ export class CareMode {
     if (this.dragged) { if (!this.finger || Math.hypot(e.clientX - this.finger.x, e.clientY - this.finger.y) > 8 || this.dragged.moved) this.drag(e); return }
     const moved = this.finger ? Math.hypot(e.clientX - this.finger.x, e.clientY - this.finger.y) : 0
     this.finger = { x: e.clientX, y: e.clientY }
-    if (this.change || this.stunt || this.carrying || !this.game.body.steady || this.gap(e) > 0.42 * this.reach * this.beast.root.scale.x) return
+    if (this.change || this.stunt || this.carrying || !this.game.body.steady) return
+    const own = this.gap(e) / (this.reach * this.beast.root.scale.x), its = this.guest ? this.guest.gap(e) / (1.1 * this.guest.size) : 9
+    if (its < 0.42 && its < own) return this.guest.stroked(Math.min(moved, 60))
+    if (own > 0.42) return
     if (this.thing && this.thing.state !== 'rest') return
     this.rub = Math.min(1.2, this.rub + Math.min(moved, 60) / 130)
     if (this.rub > 0.35 && this.at.act !== 'stroked') { this.act('stroked', 3); play('purr', { ...this.at, y: 0.3 }) }
@@ -226,6 +232,7 @@ export class CareMode {
       if (along > 0 && Math.hypot(to.x - dir.x * along, to.y - dir.y * along, to.z - dir.z * along) < 0.2) return this.pickUp()
     }
     if ((this.dragged = this.keepsake(e))) { this.finger = { x: e.clientX, y: e.clientY }; return }
+    if (this.guest && this.guest.gap(e) < 0.4 * this.guest.size) return
     if (this.gap(e) < 0.4 * this.beast.root.scale.x) return // a touch on the pet itself: the stroking takes care of it
     const { from, dir } = this.line(e)
     if (dir.y > -0.1) return
@@ -311,6 +318,7 @@ export class CareMode {
   }
   applause() {
     const { id } = this.stunt
+    this.guest?.cheer()
     this.stunt = null
     Object.assign(this.at, { lean: 0, y: 0, speed: 0 })
     this.act('happy', 1.4)
@@ -350,7 +358,7 @@ export class CareMode {
 
   // Hearts over its head, or whatever it feels.
   // They rise from the top of its head, one after another: started lower they lay over its face.
-  love(n = 1, sign = '♥', kind = 'love') { const { stage, hud } = this.game, k = this.beast.kind, at = stage.onScreen(this.at, (k.tall || 0.75) * this.beast.root.scale.x + (this.at.y || 0)); if (!at) return; if (at.y > 0.62 && at.y < 2) at.y = 0.62; for (let i = 0; i < n; i++) hud.float(at, sign, kind, i * 0.13) }
+  love(n = 1, sign = '♥', kind = 'love', who = this) { const { stage, hud } = this.game, k = who.beast.kind, at = stage.onScreen(who.at, (k.tall || 0.75) * who.beast.root.scale.x + (who.at.y || 0)); if (!at) return; if (at.y > 0.62 && at.y < 2) at.y = 0.62; for (let i = 0; i < n; i++) hud.float(at, sign, kind, i * 0.13) }
 
   joy(kind) {
     const { hud, effects } = this.game, { pet, at } = this
@@ -367,6 +375,21 @@ export class CareMode {
     else { hud.mark(JOYS.length - pet.mood > 0 ? `기분 ${pet.mood} / 3` : '', '#ffb04d'); play('chirp', { ...at, y: 0.3 }) }
   }
 
+  // ---- another pet drops by ------------------------------------------------------
+  // Nothing is asked of it just now.
+  get free() { return !this.thing && !this.change && !this.stunt && !this.tray && !this.carrying && !(this.smiling > 0) && !this.goal && !this.dragged && !this.game.evolving && this.at.act !== 'stroked' }
+  // The other one has come up to it, or they have had their fun.
+  welcome(from) { if (!this.free) return; this.still = 0; this.at.yaw = turn(this.at.yaw, angleTo(this.at, from), 1); this.act('happy', 1.2); this.love(1) }
+  expect(dt) {
+    if (this.guest || this.guestIn === null || !this.free || this.gift) return
+    if ((this.guestIn -= dt) > 0) return
+    const pet = this.coming ||= this.game.guestPet(this.pet)
+    if (!pet) { this.guestIn = null; return }
+    if (!this.waited) { this.waited = this.game.guestBody(pet); this.guestIn = 0.7; return } // over the net first, and then made ready out of sight
+    if (this.game.stage.queue.length && this.guestIn > -4) return
+    this.guest = new Guest(this, { pet, beast: this.waited }); this.waited = null; this.guestIn = null
+  }
+
   update(dt) {
     const { game, at, beast } = this
     const { body, hud, stage, effects } = game
@@ -378,6 +401,7 @@ export class CareMode {
       this.moveThing(dt)
       if (this.gift) this.moveGift(dt)
       this.moveKeepsakes(dt)
+      this.expect(dt)
       if (this.change) this.changing(dt)
       else if (this.smiling > 0) {
         at.yaw = turn(at.yaw, angleTo(at, body), dt * 7)
@@ -392,6 +416,7 @@ export class CareMode {
       if (this.steps > (beast.kind.floats ? 0.6 : 0.2)) { this.steps = 0; play(beast.kind.floats ? 'flap' : 'step', { x: at.x, y: 0, z: at.z }) }
       this.guide()
     }
+    if (this.guest) { if (body.steady) this.guest.update(dt); else this.guest.beast.update(0, this.guest.at, body) }
     beast.update(body.steady ? dt : 0, at, this.thing && this.thing.state !== 'held' ? this.thing : body)
     effects.update(dt, null, body)
     stage.lightAt(at)
@@ -435,6 +460,7 @@ export class CareMode {
       if (own) this.still += dt; else this.still = 0 // a stroll of its own does not keep it awake
       return
     }
+    if (this.guest?.leads(dt)) return
     const d = dist(a, me)
     this.still += dt
     // It keeps near the player: comes along when they walk off, comes right up when they crouch.
@@ -536,6 +562,7 @@ export class CareMode {
     if (this.carrying) { put(this.game.save, this.pet, this.gift.id); this.game.keep() } // left before it got here: it is in the box all the same
     this.dropGift()
     this.beast.dispose()
+    ;(this.guest || this.waited)?.dispose()
     this.next?.dispose()
     const { hud } = this.game
     hud.buttons([]); hud.mood(null); hud.guide(''); hud.arrow(null)

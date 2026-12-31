@@ -735,6 +735,21 @@ const game = {
     stage.world.add(beast.root); stage.ready([beast.root])
     return beast
   },
+  // Who drops by while another one rests with the player: the closer to them, the more often. Not the same twice in a row.
+  guestPet(host) {
+    const others = this.save.pets.filter((p) => p !== host && p.name), fresh = others.filter((p) => p !== this.lastGuest), from = fresh.length ? fresh : others
+    if (!from.length) return null
+    let k = Math.random() * from.reduce((n, p) => n + 1 + tieOf(p), 0)
+    return (this.lastGuest = from.find((p) => (k -= 1 + tieOf(p)) < 0) || from[0])
+  },
+  guestBody(pet) {
+    const key = bodyKey(pet), model = this.models[key]
+    if (!model) { this.fetchBody(key).catch(() => {}); return null }
+    const beast = new Beast(pet.species, model, { variant: pet.variant, scale: bodySize(pet), form: pet.form, evolved: pet.evolved })
+    beast.root.position.set(0, -40, 0)
+    this.stage.world.add(beast.root); this.stage.ready([beast.root])
+    return beast
+  },
   changed(pet) { pet.evolved = 1; this.evolving = false; this.keep() },
 
   forget(pet, trick, next) {
@@ -951,13 +966,13 @@ const game = {
     const { hud, pet } = this
     this.shutter = async (canvas, behind) => {
       if (this.state !== 'care') return
-      const picture = compose(canvas, pet.name, calledIn(pet), behind) // read at once, before the next one is drawn
+      const guest = this.mode?.guest?.pet, picture = compose(canvas, guest ? `${withEnd(pet.name, '과', '와')} ${guest.name}` : pet.name, guest ? `${calledIn(pet)} · ${calledIn(guest)}` : calledIn(pet), behind) // read at once, before the next one is drawn
       hud.white(0.6)
       play('perfect')
       const blob = await picture.catch(() => null)
       if (this.state !== 'care' || !blob) return
       const url = URL.createObjectURL(blob), file = new File([blob], 'monster.jpg', { type: 'image/jpeg' }), done = (again) => { URL.revokeObjectURL(url); hud.sheet(null); if (again) this.mode?.smile?.() }
-      hud.sheet({ photo: { url, alt: `방에 있는 ${pet.name}` }, small: '사진은 이 폰에만 있어요. 나누기를 눌러야 밖으로 나가요.',
+      hud.sheet({ photo: { url, alt: `방에 있는 ${guest ? `${withEnd(pet.name, '과', '와')} ${guest.name}` : pet.name}` }, small: '사진은 이 폰에만 있어요. 나누기를 눌러야 밖으로 나가요.',
         buttons: [canShare({ files: [file] }) ? { text: '나누거나 저장하기', id: 'share', do: () => share({ files: [file] }).catch(() => {}) } : { text: '저장하기', id: 'save', do: () => Object.assign(document.createElement('a'), { href: url, download: file.name }).click() },
           { text: '다시 찍기', id: 'retake', plain: true, do: () => done(true) }, { text: '돌아가기', id: 'back', quiet: true, do: () => done(false) }] })
     }
