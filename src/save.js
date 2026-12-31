@@ -4,6 +4,7 @@ import { normal, TRICKS } from './game/tricks.js'
 import { mend, sound } from './game/deep.js'
 import { COLOURS, TALLY } from './game/trail.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
+import { cleanHeard } from './game/rumour.js'
 import { cleanBox, isSpot } from './game/box.js'
 import { APP, keep, kept as filed } from './app.js'
 
@@ -110,6 +111,7 @@ function clean(raw) {
   if (typeof raw.boon === 'string' && /^[a-z]{1,20}$/.test(raw.boon)) one.boon = raw.boon // whether it may be carried is asked anew each time, see kings.js
   if (typeof raw.colour === 'string' && Object.hasOwn(COLOURS, raw.colour)) one.colour = raw.colour
   if (raw.tally && typeof raw.tally === 'object') one.tally = Object.fromEntries(TALLY.filter((k) => raw.tally[k] > 0).map((k) => [k, whole(raw.tally[k], 0, 1e6)]))
+  const word = cleanHeard(raw.heard); if (word) one.heard = word
   if (raw.box && typeof raw.box === 'object') one.box = cleanBox(raw.box)
   const each = (o, f) => Object.fromEntries(Object.keys(SPELLS).filter((id) => Object.hasOwn(Object(o), id)).map((id) => [id, f(o[id], id)]).filter(([, v]) => v !== null))
   if (raw.won && typeof raw.won === 'object') one.won = each(raw.won, (v) => whole(v, 0, 1e6))

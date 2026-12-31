@@ -39,14 +39,14 @@ const READ = {
 const PARTS = { plate: ['갑옷이에요', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
-  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, evolved = 0, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, boon = null, shadow = false, rush = 1, ease = 1, seed = (Math.random() * 1e9) | 0 }) {
+  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, evolved = 0, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, boon = null, shadow = false, rush = 1, ease = 1, heard = 0, keen = false, knows = null, seed = (Math.random() * 1e9) | 0 }) {
     this.game = game
     this.over = 0
     this.variant = variant
     this.steps = 0
     this.warned = new Set()
     this.plans = [] // things to do a little later, in fight time
-    this.fight = new Fight({ species, variant, form, evolved, level, anchor, seed, fresh, tries, spell, cut, first, room, ease, rush: rush * ease, ...(deep && { power: deep.power, rush: deep.rush * rush * ease, gifts: deep.gifts, hearts: deep.hearts, bite: deep.bite, dry: deep.dry, keen: deep.keen, knows: shadow ? deep.knows : null }), ...boon, pet: pet && strength(pet) })
+    this.fight = new Fight({ species, variant, form, evolved, level, anchor, seed, fresh, tries, spell, cut, first, room, ease, heard, keen, knows, rush: rush * ease, ...(deep && { power: deep.power, rush: deep.rush * rush * ease, gifts: deep.gifts, hearts: deep.hearts, bite: deep.bite, dry: deep.dry, keen: deep.keen, knows: shadow ? deep.knows : null }), ...boon, pet: pet && strength(pet) })
     this.gather = null // how far the lance has come while the finger is down
     setThroat(this.fight.kind)
     this.name = shadow ? `${pet ? pet.name : shadow}의 그림자` : calledIn({ species, variant, form })

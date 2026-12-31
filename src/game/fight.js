@@ -1,5 +1,6 @@
 // The rules of a fight. No drawing, no sound: it reports what happened through `events`,
 // so the same code runs on the phone and against simulated players in the tests.
+import { RUMOUR } from './rumour.js'
 import { angleTo, clamp, dist, random, rayBall, smooth, toRoom, turn, wrap } from './math.js'
 import { kindOf } from './evolved.js'
 import { GRADES, SPECIES, isKeeper } from './species.js'
@@ -49,7 +50,8 @@ export function besides(kind, pet) {
   return { a: Math.PI - Math.atan2(across, behind), r: Math.hypot(across, behind) }
 }
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, evolved = 0, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, ease = 1 }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, evolved = 0, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, heard = 0, ease = 1 }) {
+    this.heard = heard // how much it has heard about the player, see rumour.js
     this.ease = ease // how much more time everything is given: what counts the seconds has to know
     this.bite = bite // hearts a blow costs
     this.dry = dry // power comes back slowly
@@ -88,14 +90,14 @@ export class Fight {
     this.slow = 0
     this.stats = { by: {}, quick: 0, full: 0, shots: 0, core: 0, plate: 0, body: 0, perfect: 0, dodged: 0, hurt: 0, broken: 0, rocksShot: 0 }
     // Later monsters are not much bigger, they are fiercer: long fights only tire the arm.
-    const toughness = level === 1 ? 0.86 : 1 + 1.3 * (1 - Math.exp(-(level - 1) / 5))
+    const toughness = (level === 1 ? 0.86 : 1 + 1.3 * (1 - Math.exp(-(level - 1) / 5))) * (1 + RUMOUR.tough * heard)
     this.temper = Math.min(0.92, 0.5 + (level - 1) * 0.06) // share of health below which it is angry
     this.rest = Math.max(0.3, 1 - (level - 1) * 0.12) // pauses between attacks
     if (this.kind.restless) this.rest *= 1 - this.kind.restless * Math.min(1, Math.max(0, level - 4) / 5)
     this.patience = level < 4 ? Infinity : Math.max(20, 50 - level * 4) // seconds before it loses its temper anyway
     this.haste = level === 1 ? 1.15 : Math.max(0.72, 1 - (level - 1) * 0.08) // warning times shrink with level
     // Nobody knows the moves of a kind they have never beaten: it gives more time. One that has won before is tired.
-    if (fresh && level > 1) { this.haste = Math.min(1.3, this.haste * 1.3); this.rest = Math.min(1, this.rest * 1.25); this.patience = Infinity }
+    if (fresh && level > 1) { const more = 1 - heard / 3; this.haste = Math.min(1.3, this.haste * (1 + 0.3 * more)); this.rest = Math.min(1, this.rest * (1 + 0.25 * more)); this.patience = Infinity }
     this.haste *= rush
     this.rest *= rush
     const worn = (fresh && level > 1 && !isKeeper(species) ? 0.8 : 1) * 0.86 ** Math.min(3, tries)
@@ -136,7 +138,8 @@ export class Fight {
     this.stonier = 0 // and how much hits have added to them
     this.ghost = { x: 0, y: 1.28, z: 0 } // where it believes them to be
     // The first fight teaches the moves, and so does the first one with a new kind; after that it watches the player.
-    this.mind = new Mind(level > 1 && !fresh, { keen, knows })
+    // Far on nearly everyone is of a new kind, and the player knows by then what it means to be read.
+    this.mind = new Mind(level > 1 && (!fresh || level >= RUMOUR.from), { keen, knows })
     this.braced = null // the attack it will not be stopped in this time
     this.started = false
   }
@@ -1058,6 +1061,7 @@ export class Fight {
       ['하트를 지켜서', 0.04 * Math.max(0, this.hearts)],
       ['아슬아슬하게 피하고, 갑옷을 깨고, 허를 찔러서', Math.min(0.1, (s.perfect + s.broken + this.mind.fooled) * 0.02)],
       ['지난번에 놓쳐서', failedBefore * 0.2],
+      ['소문을 듣고 온 상대라서', RUMOUR.chance * this.heard],
       [`등급이 ${GRADES[this.kind.grade].name}이라서`, -GRADES[this.kind.grade].harder],
     ]
   }
