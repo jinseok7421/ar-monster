@@ -201,7 +201,7 @@ const game = {
     this.hud.sheet({ solid: true, warm: true, picture: this.portrait({ view: 'wide', pet }, pet.name), title: pet.name,
       facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...this.about(pet).slice(0, 5)],
       long: [[temper(pet).name, temper(pet).text], ...(pet.evolved ? [[kind.name, kind.story], roarOf(pet.species)] : []), ...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)]), ...stunts(pet).map((s) => [`재주: ${STUNTS[s].name}`, `쉴 때 ${STUNTS[s].text}`]), ['좋아하는 먹이', knownTreat(this.save, pet.species) ? `${withEnd(TREATS[knownTreat(this.save, pet.species)], '을', '를')} 가장 좋아해요.` : '아직 몰라요. 쉴 때 이것저것 줘 보세요.']],
-      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }, { text: '이름 바꾸기', id: 'rename', quiet: true, do: () => this.christen(pet, undefined, () => this.profile(), '새 이름을 지어 주세요') }] })
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }, ...(pet.tricks.length >= SLOTS ? [{ text: '배운 것 바꾸기', id: 'relearn', icon: 'swap', do: () => this.relearn(pet, () => this.profile()) }] : []), { text: '이름 바꾸기', id: 'rename', quiet: true, do: () => this.christen(pet, undefined, () => this.profile(), '새 이름을 지어 주세요') }] })
   },
 
   // Everything there is to gather. What was met but not won over is a dark shape, the rest a question.
@@ -666,8 +666,8 @@ const game = {
   },
 
   // The choice is dealt at once and kept, so leaving the page neither loses it nor deals a new one.
-  // One that knows all it can hold is asked only now and then.
-  teach(pet, wins, times = 1, always = !wins) { pet.wins += wins; if (wins) nearer(pet, wins); if (always || pet.tricks.length < SLOTS || pet.wins % 3 === 0) { pet.offered = offer(pet); pet.more = times - 1 } },
+  // One that knows all it can hold is not asked again: from then on the player changes it whenever they like, see `relearn`.
+  teach(pet, wins, times = 1) { pet.wins += wins; if (wins) nearer(pet, wins); if (pet.tricks.length < SLOTS) { pet.offered = offer(pet); pet.more = times - 1 } },
 
   // Onwards after a fight: the next gate, the pet, or the search. News waits for another time when a pet has just grown.
   goOnwards() {
@@ -684,13 +684,16 @@ const game = {
       if (pet.more > 0 && pet.tricks.length < SLOTS) { pet.more--; pet.offered = offer(pet); this.keep(); return this.lessons(pets, done) }
       delete pet.offered; delete pet.more; this.keep(); this.lessons(others, done)
     }
-    if (!pet.offered?.length) return next()
-    const full = pet.tricks.length >= SLOTS
-    this.hud.sheet({ solid: !this.stage, title: full ? `${withEnd(pet.name, '이', '가')} 새로 배울 수 있어요` : `${withEnd(pet.name, '이', '가')} 하나를 배워요`, big: full ? `지금 배운 것: ${pet.tricks.map((t) => TRICKS[t].name).join(', ')}. 하나와 바꿀 수 있어요.` : `펫은 싸울 때 알아서 상대를 물어요. 배운 것끼리 이어지면 싸우는 법이 달라져요.${pet.more ? ` 높은 단계에서 만나서 ${pet.more}개를 더 골라요.` : ''}`, buttons: full ? [{ text: '지금 그대로 두기', id: 'asis', plain: true, do: next }] : undefined,
-      cards: pet.offered.map((t, i) => ({ id: `trick${i}`, sign: t, title: TRICKS[t].name, text: about(t, pet.species), do: () => {
-        if (pet.tricks.length < SLOTS) { learn(pet, t); play('chirp'); return next() }
-        this.forget(pet, t, next)
-      } })) })
+    if (!pet.offered?.length || pet.tricks.length >= SLOTS) return next() // an older save may still hold a question for one that is full
+    const last = pet.tricks.length === SLOTS - 1
+    this.hud.sheet({ solid: !this.stage, title: `${withEnd(pet.name, '이', '가')} 하나를 배워요`, big: last ? '이것으로 네 가지를 모두 채워요. 다음부터는 살펴보기에서 언제든 다른 것으로 바꿀 수 있어요.' : `펫은 싸울 때 알아서 상대를 물어요. 배운 것끼리 이어지면 싸우는 법이 달라져요.${pet.more ? ` 높은 단계에서 만나서 ${pet.more}개를 더 골라요.` : ''}`,
+      cards: pet.offered.map((t, i) => ({ id: `trick${i}`, sign: t, title: TRICKS[t].name, text: about(t, pet.species), do: () => { learn(pet, t); play('chirp'); next() } })) })
+  },
+  // Any of what it does not know for any of what it does, as often as the player likes.
+  relearn(pet, back) {
+    this.hud.sheet({ solid: true, title: '무엇을 배울까요?', big: `지금 배운 것: ${pet.tricks.map((t) => TRICKS[t].name).join(', ')}. 고른 것과 하나를 바꿔요.`,
+      cards: Object.keys(TRICKS).filter((t) => !pet.tricks.includes(t)).map((t) => ({ id: `new-${t}`, sign: t, title: TRICKS[t].name, text: about(t, pet.species), do: () => this.forget(pet, t, () => { this.keep(); back() }) })),
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: back }] })
   },
 
   // Once in its life a pet grows, in one of two ways. In the room the player sees it happen.
@@ -756,7 +759,7 @@ const game = {
   forget(pet, trick, next) {
     this.hud.sheet({ solid: !this.stage, title: '무엇을 잊을까요?', big: `새로 배울 것: ${TRICKS[trick].name}. ${about(trick, pet.species)}`,
       cards: pet.tricks.map((t, i) => ({ id: `forget${i}`, sign: t, title: TRICKS[t].name, text: about(t, pet.species), do: () => { learn(pet, trick, t); play('chirp'); next() } })),
-      buttons: [{ text: '배우지 않고 그대로 두기', plain: true, do: next }] })
+      buttons: [{ text: '그대로 두기', id: 'asis', plain: true, do: next }] })
   },
 
   after() {
@@ -901,7 +904,7 @@ const game = {
     pass(run, fight.hearts, save.pets)
     save.deep = Math.max(save.deep || 0, passed(run))
     if (run.day && save.day?.of === run.day) save.day.best = Math.max(save.day.best || 0, passed(run))
-    if (this.companion) { if (passed(run) % DEEP.lesson === 0) this.teach(this.pet, 1, 1, true); else { this.pet.wins++; nearer(this.pet) } }
+    if (this.companion) { if (passed(run) % DEEP.lesson === 0) this.teach(this.pet, 1); else { this.pet.wins++; nearer(this.pet) } }
     this.fighter = this.companion
   },
   // One of those beaten since the last time comes along for certain.
