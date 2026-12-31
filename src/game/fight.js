@@ -50,7 +50,7 @@ export function besides(kind, pet) {
   return { a: Math.PI - Math.atan2(across, behind), r: Math.hypot(across, behind) }
 }
 export class Fight {
-  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, evolved = 0, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, heard = 0, ease = 1 }) {
+  constructor({ species = 'bau', variant = 0, level = 1, seed = 1, anchor, pet = null, power = 1, fresh = false, tries = 0, form = null, evolved = 0, spell = 'spark', cut = null, first = false, room = 'wide', gifts = {}, hearts = null, rush = 1, bite = 1, dry = false, keen = false, knows = null, tale = null, heard = 0, ease = 1 }) {
     this.heard = heard // how much it has heard about the player, see rumour.js
     this.ease = ease // how much more time everything is given: what counts the seconds has to know
     this.bite = bite // hearts a blow costs
@@ -139,7 +139,7 @@ export class Fight {
     this.ghost = { x: 0, y: 1.28, z: 0 } // where it believes them to be
     // The first fight teaches the moves, and so does the first one with a new kind; after that it watches the player.
     // Far on nearly everyone is of a new kind, and the player knows by then what it means to be read.
-    this.mind = new Mind(level > 1 && (!fresh || level >= RUMOUR.from), { keen, knows })
+    this.mind = new Mind(level > 1 && (!fresh || level >= RUMOUR.from), { keen, knows, heard: tale })
     this.braced = null // the attack it will not be stopped in this time
     this.started = false
   }
