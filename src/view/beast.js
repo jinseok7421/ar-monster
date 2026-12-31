@@ -1,5 +1,6 @@
 // A monster on the screen: its body (a model, or a stand-in made of simple shapes),
 // the glowing weak spot and the stone plates that crack and fly off.
+import { wearing } from './worn.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -200,7 +201,7 @@ function simpleSwimmer(kind) {
 }
 
 export class Beast {
-  constructor(species, model, { variant = 0, scale = 1, form = null, evolved = 0, wild = false, shadow = false } = {}) {
+  constructor(species, model, { variant = 0, scale = 1, form = null, evolved = 0, wild = false, shadow = false, gift = null } = {}) {
     const kind = kindOf({ species, evolved })
     this.kind = kind
     this.variant = variant
@@ -271,6 +272,7 @@ export class Beast {
     this.makeEyes()
     this.makeSigns()
     this.anchors = new Map(kind.shape.map((s) => [s, this.pin(new THREE.Object3D(), s.joint, s.x, s.y, s.z)]))
+    this.gift = gift ? wearing(this, species + (evolved ? '+' : ''), gift) : null
     this.cutAtFloor(this.root)
     this.plates = {}
     this.broken = []
@@ -501,6 +503,7 @@ export class Beast {
       if (p.rise) { p.rise = Math.min(1, p.rise + dt * 2.2); p.group.scale.setScalar(p.rise); if (p.rise === 1) p.rise = 0 }
     }
     if (this.wait && (!this.wait() || (this.waited = (this.waited || 0) + dt) > 1)) this.wait = null // what it grows is still being got ready
+    if (this.gift) this.gift.visible = seen
     for (const m of this.extras) { m.visible = seen && !(this.wait && m.scale.x < 1); if (m.visible && m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 0.9)) }
     if (this.form) this.coreSize += (this.coreAim - this.coreSize) * Math.min(1, dt * 2)
     const beat = 0.5 + 0.5 * Math.sin(this.time * (open ? 11 : 3.2))

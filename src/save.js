@@ -5,7 +5,7 @@ import { mend, sound } from './game/deep.js'
 import { COLOURS, TALLY } from './game/trail.js'
 import { CUTS, known, SPELLS } from './game/spells.js'
 import { cleanHeard } from './game/rumour.js'
-import { cleanBox, isSpot } from './game/box.js'
+import { cleanBox, cleanWorn, isSpot } from './game/box.js'
 import { APP, keep, kept as filed } from './app.js'
 
 const KEY = 'ar-monster', MARK = 'ARM1.'
@@ -21,7 +21,7 @@ export function load() {
     if (!fits(save)) { setAside(text); const { set, run } = save; save = { ...clean(save) || fresh(), ...(set && typeof set === 'object' && { set }), ...(run && { run }) } }
     if (save.run && !sound(save.run)) delete save.run
     if (save.run) mend(save.run)
-    return upgrade({ ...fresh(), road: undefined, ...save })
+    return cleanWorn(upgrade({ ...fresh(), road: undefined, ...save }))
   } catch { setAside(text); return fresh() }
 }
 // A damaged save is not written over before a copy of it lies beside it.
@@ -101,7 +101,7 @@ function clean(raw) {
   const ticks = (o, known) => Object.fromEntries(Object.keys(Object(o)).filter(known).slice(0, 400).map((k) => [k, true]))
   const pets = raw.pets.slice(0, 5000).filter((p) => p && Object.hasOwn(SPECIES, p.species) && !SPECIES[p.species].king && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant)).map((p) => normal({
     species: p.species, variant: Number(p.variant), name: String(p.name || '').slice(0, 10).trim() || SPECIES[p.species].variants[p.variant].name,
-    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, evolved: p.evolved, ...(p.close !== undefined && { close: whole(p.close, 0, 99999), told: whole(p.told, 0, 9) }), ...(p.due > 0 && { due: whole(p.due, 0, 99999) }), tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
+    met: whole(p.met, 0, 1e14), wins: whole(p.wins, 0, 9999), born: whole(p.born, 1, 999), mood: whole(p.mood, 0, 3), form: p.form, evolved: p.evolved, ...(p.close !== undefined && { close: whole(p.close, 0, 99999), told: whole(p.told, 0, 9) }), ...(typeof p.wears === 'string' && { wears: p.wears }), ...(p.due > 0 && { due: whole(p.due, 0, 99999) }), tricks: Array.isArray(p.tricks) ? [...new Set(p.tricks)] : [], ...lessons(p),
   }))
   const one = {}
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
@@ -120,6 +120,7 @@ function clean(raw) {
   const save = upgrade({ ...fresh(), version: raw.version >= 3 ? 3 : raw.version >= 2 ? 2 : 1, road: raw.version >= 3 ? whole(raw.road, 0, ROUTE.length) : undefined, ...one, pets, active: whole(raw.active, 0, Math.max(0, pets.length - 1)), level: whole(raw.level, 1, 999), failed: whole(raw.failed, 0, 50),
     fights: whole(raw.fights, 0, 1e6), wins: whole(raw.wins, 0, 1e6), tries: whole(raw.tries, 0, 50), spell: known(raw.spell),
     seen: ticks(raw.seen, (k) => /^[a-z-]{1,20}$/.test(k)), met: ticks(raw.met, (k) => Object.hasOwn(SPECIES, k)) })
+  cleanWorn(save)
   // Who comes next must be someone who exists.
   if (save.next !== undefined && !COMERS[save.next]) { delete save.next; delete save.wild }
   if (save.wild !== undefined && !Object.hasOwn(SPECIES[COMERS[save.next]?.[0]]?.forms || {}, save.wild)) delete save.wild

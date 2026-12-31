@@ -61,7 +61,7 @@ export class FightMode {
     game.stage.world.add(this.beast.root)
     if (pet) {
       this.petInfo = pet
-      this.petBeast = ready?.petBeast || new Beast(pet.species, game.models[bodyKey(pet)], { variant: pet.variant, scale: bodySize(pet), form: pet.form, evolved: pet.evolved })
+      this.petBeast = ready?.petBeast || new Beast(pet.species, game.models[bodyKey(pet)], { variant: pet.variant, scale: bodySize(pet), form: pet.form, evolved: pet.evolved, gift: pet.wears })
       game.stage.world.add(this.petBeast.root)
     }
     game.effects.openHole(anchor, this.beast.glowColour)
