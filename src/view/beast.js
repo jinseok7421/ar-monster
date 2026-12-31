@@ -8,6 +8,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { Motion } from './motion.js'
 import { AIM, Swim } from './swim.js'
 import { Bounce } from './bounce.js'
+import { MOUTHS } from '../game/mouths.js'
 import { EYE_CODE, Gaze, LID_CODE, LID_VARS } from './gaze.js'
 import { JOINTS, Rig } from './rig.js'
 import { kindAt, kindOf } from '../game/evolved.js'
@@ -264,7 +265,7 @@ export class Beast {
     this.floorCut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 10)
     this.makeCore()
     this.makeShade()
-    const m = kind.mouth || { x: 0, y: 0.27, z: 0.57 }
+    const read = MOUTHS[species + (evolved ? '+' : '')], m = read ? { x: read[0], y: read[1], z: read[2] } : kind.mouth || { x: 0, y: 0.27, z: 0.57 }
     this.lips = this.pin(new THREE.Object3D(), 'head', m.x, m.y, m.z)
     this.bare = kind.hidesCore ? 0.3 : 1
     this.makeEyes()

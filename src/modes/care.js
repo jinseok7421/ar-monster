@@ -78,7 +78,7 @@ export class CareMode {
   moveGift(dt) {
     const g = this.gift, { effects, body } = this.game, m = g.mesh
     g.t += dt
-    if (g.state === 'held') { const o = this.beast.mouth(this.game.stage.world), out = 0.05 + 0.04 * this.beast.root.scale.x; Object.assign(g, { x: o.x + Math.sin(this.at.yaw) * out, y: o.y - 0.075, z: o.z + Math.cos(this.at.yaw) * out }); m.rotation.set(0, this.at.yaw, 0); m.scale.setScalar(0.85) } // before its mouth, not inside its head
+    if (g.state === 'held') { const o = this.beast.mouth(this.game.stage.world), out = 0.03; Object.assign(g, { x: o.x + Math.sin(this.at.yaw) * out, y: o.y - 0.03, z: o.z + Math.cos(this.at.yaw) * out }); m.rotation.set(0, this.at.yaw, 0); m.scale.setScalar(0.85) } // before its mouth, not inside its head
     else if (g.state === 'laid') {
       const k = smooth(clamp(g.t / 0.35, 0, 1)), flat = FLAT.has(g.id), rest = flat ? 0.04 : -m.geometry.boundingBox.min.y * m.scale.x
       g.y = g.from.y + (rest - g.from.y) * k
