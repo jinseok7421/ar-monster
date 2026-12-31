@@ -363,15 +363,16 @@ export class FightMode {
     const early = (act === 'charge' && phase === 'aim') || (act === 'dive' && phase === 'rise')
     if (WARN[act] && (phase === 'warn' || early)) {
       const known = this.known
-      if (known) this.known = early ? known : null // the sign is being read: no second call over it
+      const later = act === 'charge' && (this.fight.foe.data.short || (this.fight.foe.data.spot && !this.fight.foe.data.final)) // it is the last run that knows better
+      if (known) this.known = early || later ? known : null // the sign is being read: no second call over it
       if (act === 'blade' && this.fight.foe.data.left < (this.blades ?? 0)) { this.blades = this.fight.foe.data.left; play('flap', here); return } // the next of the same bunch
       if (act === 'blade') this.blades = this.fight.foe.data.left
       if (known && act !== 'charge' && act !== 'dive' && !(act === 'still' && known === 'side')) { play('snarl', here); return }
       if (act === 'swell') { const high = this.fight.foe.data.rings?.[0].high; hud.call(high ? '높은 물결!' : '낮은 물결!', high ? '몸을 낮춰요' : '폰을 높이 들어요', 'warn', 1.2) }
       else if (act === 'dive' && phase === 'warn') { if (known === 'side') hud.call('그림자가 옆에 있어요', '', 'warn', 1.2) }
       else if (act === 'still' && known === 'side') hud.call('금이 간다!', '금이 옆에 있어요', 'warn', 1.2)
-      else if (act === 'charge' && phase === 'warn' && this.fight.foe.data.spot) { const { leg, last } = this.fight.foe.data; if (leg) hud.call(known === 'side' && last ? '동그라미가 옆에 있어요' : leg === 1 ? '깡충!' : '한 번 더!', known === 'side' && last ? '' : '동그라미에서 나와요', 'warn', 1.1); if (known && !last) this.known = known }
-      else if (known === 'side' && phase === 'warn') hud.call('돌진!', '길이 옆에 있어요', 'warn', 1.2)
+      else if (act === 'charge' && phase === 'warn' && this.fight.foe.data.spot) { const { leg, final } = this.fight.foe.data; if (leg) hud.call(known === 'side' && final ? '동그라미가 옆에 있어요' : leg === 1 ? '깡충!' : '한 번 더!', known === 'side' && final ? '' : '동그라미에서 나와요', 'warn', 1.1) }
+      else if (known === 'side' && phase === 'warn' && !later) hud.call('돌진!', '길이 옆에 있어요', 'warn', 1.2)
       else if (this.repeat) hud.call('한 번 더!', { dive: '또 내려와요', still: '또 비켜서 멈춰요', trace: '이번엔 거꾸로예요' }[act] || '아직 보지 마요', 'warn', 1.2)
       else if (phase === 'warn' || act !== 'charge') hud.call(act === 'sweep' && this.fight.kind.hops ? '휘돌기!' : act === 'rocks' ? `${THROWS[effects.thrown].name}!` : WARN[act][0], act === 'wave' && this.fight.form === 'thorn' ? '두 번 와요, 오래 들고 있어요' : WARN[act][1], 'warn', 1.2)
       this.repeat = false

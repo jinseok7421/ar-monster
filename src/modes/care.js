@@ -49,7 +49,7 @@ export class CareMode {
     this.buttons()
     this.told()
     this.view = document.getElementById('view')
-    this.onMove = (e) => { if (e.buttons) this.stroke(e) }
+    this.onMove = (e) => { if (e.buttons && (game.finger == null || e.pointerId === game.finger)) this.stroke(e) }
     this.view.addEventListener('pointermove', this.onMove)
   }
 
@@ -110,6 +110,7 @@ export class CareMode {
   drag(e) {
     const { from, dir } = this.line(e), k = this.dragged, slope = Math.max(0.12, -dir.y), t = from.y / slope, far = Math.hypot(dir.x, dir.z) * t || 1, r = clamp(far, 0.35, 3) / far, { x, z, c, n } = this.room
     const dx = from.x + dir.x * t * r - x, dz = from.z + dir.z * t * r - z, at = [dx * c - dz * n, dx * n + dz * c].map((v) => clamp(v, -FAR, FAR))
+    if (this.goal?.at === k) this.goal = null
     k.moved = true; k.spot = at.map((v) => Math.round(v * 100) / 100); k.x = x + at[0] * c + at[1] * n; k.z = z - at[0] * n + at[1] * c
   }
   // The finger is lifted: a thing that was moved stays there, and one that was only touched is shown to the pet.
@@ -121,10 +122,10 @@ export class CareMode {
     if (k.moved) { k.moved = false; if (save.box[k.id]) save.box[k.id].at = k.spot; save.seen['moved-gift'] = true; this.game.keep() } else this.visit(k)
   }
   cancel() { this.finger = null; const k = this.dragged; if (k?.moved) this.release(); else this.dragged = null }
-  visit(k) {
+  visit(k, own = false) {
     if (this.thing || this.change || this.stunt || this.carrying || this.smiling > 0) return
     const a = this.at, d = dist(a, k) || 1, stop = 0.3 * this.beast.root.scale.x + 0.1, m = Math.max(0, d - stop) / d
-    this.goal = { x: a.x + (k.x - a.x) * m, z: a.z + (k.z - a.z) * m, why: 'look', at: k }
+    this.goal = { x: a.x + (k.x - a.x) * m, z: a.z + (k.z - a.z) * m, why: 'look', at: k, own }
   }
   moveKeepsakes(dt) {
     for (const k of this.keepsakes) {
@@ -216,7 +217,8 @@ export class CareMode {
   }
 
   tap(e) {
-    this.finger = this.dragged = null
+    if (this.dragged && e && e.pointerId !== this.game.finger) return // a second finger while one holds something
+    this.cancel()
     if (!e || !this.game.body.steady || this.thing || this.change || this.stunt) return
     if (this.carrying) return
     if (this.gift?.state === 'laid') {
@@ -335,7 +337,7 @@ export class CareMode {
 
   walk(dt, to, speed, stop) {
     const a = this.at, d = dist(a, to)
-    a.yaw = turn(a.yaw, angleTo(a, to), dt * 6)
+    if (d > 0.02) a.yaw = turn(a.yaw, angleTo(a, to), dt * 6) // right on it there is no way to face
     const facing = Math.abs(wrap(angleTo(a, to) - a.yaw)) < 0.9
     if (d <= stop + 0.004) { a.speed = 0; return true } // rounding may leave a hair of the way
     const s = facing ? Math.min(d - stop, speed * dt) : 0
@@ -423,13 +425,14 @@ export class CareMode {
     }
     if (['happy', 'eat', 'hop', 'sing', 'taunt'].includes(a.act) && a.t < a.length) return
     if (this.goal) {
+      const { own } = this.goal
       if (a.act !== 'idle') this.act('idle', 1)
       if (this.walk(dt, this.goal, ['greet', 'bring'].includes(this.goal.why) ? 1.8 : 1.3, 0.06)) { if (this.goal.why === 'bring') { a.yaw = turn(a.yaw, angleTo(a, me), dt * 7); if (Math.abs(wrap(angleTo(a, me) - a.yaw)) < 0.3) { this.goal = null; this.lay() } return } if (this.goal.why === 'look') { // bends down to it; what it brought itself makes it proud
         const k = this.goal.at; a.yaw = turn(a.yaw, angleTo(a, k), dt * 7); if (Math.abs(wrap(angleTo(a, k) - a.yaw)) > 0.2) return
         this.goal = null; this.act('eat', 1.1); play('chirp', { ...a, y: 0.2 }); if (this.game.save.box[k.id]?.by === this.pet.name) this.love(2); else this.love(1, '♪', 'doze'); return
       }
       if (this.goal.why === 'greet') { this.goal = null; this.act('happy', 1.3); this.love(3); play('chirp', { ...a, y: 0.3 }); return } this.goal = null; this.act('sit', 6); play('chirp', { ...a, y: 0.3 }) }
-      this.still = 0
+      if (own) this.still += dt; else this.still = 0 // a stroll of its own does not keep it awake
       return
     }
     const d = dist(a, me)
@@ -445,7 +448,7 @@ export class CareMode {
     a.yaw = turn(a.yaw, angleTo(a, me), dt * 2)
     if (this.still > 4 && this.still < 24 && (this.whim = (this.whim ?? 3) - dt) < 0) { // does something of its own accord
       this.whim = 3.5 + Math.random() * 4
-      const k = this.keepsakes[Math.floor(Math.random() * this.keepsakes.length * 3)]; if (k && dist(k, me) < 2.4) return this.visit(k)
+      const k = this.keepsakes[Math.floor(Math.random() * this.keepsakes.length * 3)]; if (k && dist(k, me) < 2.4) return this.visit(k, true)
       const [act, length] = [['hop', 0.6], ['happy', 1.3], ['sing', 1.8], ['taunt', 1]][Math.floor(Math.random() * 4)]
       this.act(act, length); if (act === 'sing') this.love(1, '♪', 'doze'); else play('chirp', { ...a, y: 0.3 })
       return
@@ -526,6 +529,7 @@ export class CareMode {
   }
 
   dispose() {
+    this.cancel()
     this.view.removeEventListener('pointermove', this.onMove)
     this.drop()
     for (const { mesh: m } of this.keepsakes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose() }

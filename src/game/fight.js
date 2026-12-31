@@ -256,6 +256,7 @@ export class Fight {
     const { data } = this.foe
     this.noise = false
     if (data.inLane) data.inLane = 0
+    if (data.inside) data.inside = 0
     if (this.foe.act === 'still') { data.at = null; data.grace = WAYS.still.settle }
     if (this.foe.act === 'storm') data.out = -9
     data.last = null
@@ -432,12 +433,12 @@ export class Fight {
 
   // Crouches and marks the ring it will come down on: first halfway, then where the player stands, then once more.
   bound(me, target, leg, habit, hit = false, side = angleTo(target, this.foe)) {
-    const f = this.foe, B = RULES.bound, d = dist(f, target), last = leg === (this.level > 2 ? 2 : 1)
-    const read = last && habit?.kind === 'side' && target === me ? habit.way : 0, yaw = side + Math.PI, aside = read * (B.reach + 0.04)
+    const f = this.foe, B = RULES.bound, d = dist(f, target), final = leg === (this.level > 2 ? 2 : 1)
+    const read = final && habit?.kind === 'side' && target === me ? habit.way : 0, yaw = side + Math.PI, aside = read * (B.reach + 0.04)
     const spot = leg ? { x: target.x + Math.sin(side) * B.short + Math.cos(yaw) * aside, z: target.z + Math.cos(side) * B.short - Math.sin(yaw) * aside } : { x: f.x + Math.sin(yaw) * d * B.half, z: f.z + Math.cos(yaw) * d * B.half }
     const far = dist(f, spot), way = far > 0.05 ? angleTo(f, spot) : yaw
     f.yaw = far > 0.7 ? way : angleTo(f, target)
-    this.go('charge', leg ? Math.max(hit ? RULES.mercy + 0.05 - B.air : B.least, B.warn * this.warnScale()) : B.first, 'warn', { spot, leg, last, habit, side, from: { x: f.x, z: f.z }, yaw: way, run: far, hit, atMe: leg > 0 && target === me, atPet: leg > 0 && target === this.pet, read, inside: 0 })
+    this.go('charge', leg ? Math.max(hit ? RULES.mercy + 0.05 - B.air : B.least, B.warn * this.warnScale()) : B.first, 'warn', { spot, leg, final, habit, side, from: { x: f.x, z: f.z }, yaw: way, run: far, hit, atMe: leg > 0 && target === me, atPet: leg > 0 && target === this.pet, read, inside: 0 })
     this.emit('landing', { ...f.data, yaw, length: f.length + B.air })
   }
   bounding(dt, me, target, done) {
@@ -466,12 +467,12 @@ export class Fight {
       else {
         this.dodged(this.time - d.inside < 0.45 && d.inside > 0)
         const side = (me.x - d.spot.x) * -Math.cos(d.side) + (me.z - d.spot.z) * Math.sin(d.side)
-        if (d.read) { if (side * d.read < 0) this.surprised('side') } else if (d.last && d.inside > 0 && Math.abs(side) > 0.2) this.mind.saw('side', side > 0 ? 1 : -1)
+        if (d.read) { if (side * d.read < 0) this.surprised('side') } else if (d.final && d.inside > 0 && Math.abs(side) > 0.2) this.mind.saw('side', side > 0 ? 1 : -1)
       }
     }
     if (this.result) return
-    if (d.last && this.form === 'ember' && d.run > 0.3) { this.fires.push({ from: d.from, yaw: d.yaw, run: d.run, t: 0 }); this.emit('fire', { fire: this.fires.at(-1) }) }
-    if (d.last) this.go('charge', RULES.charge.open * this.haste * (d.hit ? RULES.feint.fresh : 1), 'open', { spot: d.spot, hit: d.hit })
+    if (d.final && this.form === 'ember' && d.run > 0.3) { this.fires.push({ from: d.from, yaw: d.yaw, run: d.run, t: 0 }); this.emit('fire', { fire: this.fires.at(-1) }) }
+    if (d.final) this.go('charge', RULES.charge.open * this.haste * (d.hit ? RULES.feint.fresh : 1), 'open', { spot: d.spot, hit: d.hit })
     else this.bound(me, target, d.leg + 1, d.habit, d.hit, d.side)
   }
 
