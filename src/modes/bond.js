@@ -6,10 +6,10 @@ import { play } from '../view/sound.js'
 export const BOND = { near: 0.95, still: 0.22, pulse: 0.95, pulses: 3, facing: 0.42 }
 
 export class BondMode {
-  constructor(game, { beast, foe, chance, petBeast = null, pet = null }) {
-    Object.assign(this, { game, beast, chance, petBeast })
+  constructor(game, { beast, foe, chance, petBeast = null, pet = null, fed = false }) {
+    Object.assign(this, { game, beast, chance, petBeast, fed }) // fed: won over with food, without a fight
     this.pet = pet && { x: pet.x, z: pet.z, yaw: pet.yaw, speed: 0, act: 'sit', phase: '', t: 0, length: 9, calm: true }
-    this.at = { x: foe.x, z: foe.z, yaw: foe.yaw, speed: 0, act: 'down', phase: '', t: 0, length: 3, calm: true }
+    this.at = { x: foe.x, z: foe.z, yaw: foe.yaw, speed: 0, act: fed ? 'sit' : 'down', phase: '', t: 0, length: 3, calm: true, ...(fed && { unarmed: true, veil: 0 }) }
     this.colour = beast.glowColour
     this.high = beast.kind.floats ? 0.75 : 0.4 // of its face
     this.held = 0
@@ -83,6 +83,11 @@ export class BondMode {
       hud.call('계약을 맺었다!', '', 'good', 2)
       effects.gate(at, { colour: this.colour, size: 1, hold: 1.6 })
       effects.cheer({ x: at.x, y: this.high + 0.2, z: at.z }, this.colour, 130)
+    } else if (this.fed) { // no circle brought it here: it hops away as it came
+      this.end = 'fled'
+      at.act = 'hop'; at.length = 0.45
+      play('chirp', { ...at, y: this.high })
+      hud.call('깡충 달아났다', '더 가까이에서 주면 확률이 더 높아요', 'warn', 2)
     } else {
       this.end = 'fled'
       at.act = 'dig'
@@ -95,8 +100,10 @@ export class BondMode {
   }
 
   finish(dt) {
+    const { at } = this
     if (this.end === 'joined' && Math.floor((this.wait + dt) / 0.16) > Math.floor(this.wait / 0.16) && this.wait < 1.6) this.love(1)
     this.wait += dt
+    if (this.end === 'fled' && this.fed) { at.yaw = turn(at.yaw, angleTo(this.game.body, at), dt * 8); at.speed = 1.8; at.x += Math.sin(at.yaw) * 1.8 * dt; at.z += Math.cos(at.yaw) * 1.8 * dt; at.veil = Math.min(1, this.wait / 1.2); if (at.t > at.length) at.t = 0 }
     if (this.end === 'fled' && this.wait > 1.5) { this.beast.root.visible = false; this.game.effects.closeHole() }
     if (this.wait > 2.3 && !this.told) { this.told = true; this.game.bondOver(this.end) }
   }

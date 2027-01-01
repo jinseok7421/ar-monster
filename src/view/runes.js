@@ -44,6 +44,11 @@ export const circle = () => texture('circle', 512, 512, (g) => {
   twice(g, 4.5, () => { ring(g, 246); ring(g, 196) })
   twice(g, 3, () => { ring(g, 150); star(g, 196, 7, 3); around(g, 221, 18, 7.4) })
 })
+// A wet footprint, toes up.
+export const print = () => texture('print', 128, 128, (g) => {
+  const pads = [[64, 84, 25, 21], [30, 50, 11, 15], [64, 32, 12, 17], [98, 50, 11, 15]]
+  for (const [grow, paint] of [[7, 'rgba(8,4,14,.55)'], [0, '#fff']]) { g.fillStyle = paint; for (const [x, y, w, h] of pads) { g.beginPath(); g.ellipse(x, y, w + grow, h + grow, 0, 0, 6.2832); g.fill() } }
+})
 // The bare rim of one, to stand around a body.
 export const rim = () => texture('rim', 512, 512, (g) => { g.translate(256, 256); twice(g, 5, () => { ring(g, 246); ring(g, 200) }); twice(g, 3.4, () => around(g, 223, 14, 7.6, 3)) })
 // An eye that sees through somebody: the sign over a monster that has learned something.
