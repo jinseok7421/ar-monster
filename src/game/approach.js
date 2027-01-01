@@ -187,7 +187,7 @@ class Gaze extends Approach {
 export const WAYS = {
   sleepy: { hint: '쌔근쌔근', trace: '한참 누워서 자고 간 자리예요', kind: Freeze, long: 1.25, sudden: 0.7, feint: 0.1, act: 'sleep', found: '자고 있어요', first: '눈을 뜨면 멈추고, 감으면 다가가요. 푹 자지만 번쩍 깨요.', lost: '잘 때만 걷고, 눈을 뜨면 꼼짝하지 마세요. 가까이 가면 갑자기 깨기도 해요.' },
   shy: { hint: '바스락', trace: '구석에 바짝 붙어 있었어요. 겁이 많나 봐요', kind: Freeze, long: 1, sudden: 0.4, feint: 0.25, act: 'eat', found: '무언가를 먹고 있어요', first: '딴짓할 때 다가가고, 돌아보면 멈춰요. 몸을 낮추면 덜 보여요.', lost: '귀를 쫑긋하면 멈출 준비를 하고, 돌아보면 꼼짝하지 마세요.' },
-  singer: { hint: '콧노래', trace: '콧노래가 아직 들리는 것 같아요', kind: Song, act: 'sing', found: '노래하고 있어요', first: '노래할 때만 걸어요. 노래 마디의 길이를 세어 보세요.', lost: '노래가 끊기기 전에 멈춰야 해요. 마디 길이는 거의 늘 같아요.' },
+  singer: { hint: '콧노래', trace: '콧노래가 아직 들리는 것 같아요', kind: Song, act: 'sing', found: '노래하고 있어요', first: '노래할 때만 걸어요. 발밑의 고리가 가장 커지면 멈추세요.', lost: '노래가 끊기기 전에 멈춰야 해요. 마디 길이는 거의 늘 같아요.' },
   cuddly: { hint: '사뿐사뿐', trace: '누구를 기다린 듯 앉아 있던 자리예요', kind: Crouch, act: 'idle', found: '나를 보고 망설여요', first: '몸을 낮추면 스스로 와요. 갸웃하면 폰도 같은 쪽으로 기울여 주세요.', lost: '선 채로 다가가면 무서워해요. 몸을 낮추고, 고개를 갸웃하면 폰을 같은 쪽으로 기울이세요.' },
   lively: { hint: '깡충깡충', trace: '발자국이 빙글빙글 돌아요. 신났었나 봐요', kind: Romp, act: 'hop', found: '뛰어놀고 있어요', first: '쫓아가지 말고 가만히 서 있어요. 가까이 온 순간을 잡아요.', lost: '쫓아가면 더 멀어져요. 가만히 서서, 코앞까지 온 순간을 노리세요.' },
   curious: { hint: '기웃기웃', trace: '여기저기 기웃거린 자국이에요', kind: Behind, act: 'idle', found: '시치미를 떼고 있어요', first: '제자리에서 폰만 살짝 옆으로 돌리면 몰래 와요. 발소리가 빨라지면 돌아봐요.', lost: '자꾸 돌아보면 들켜요. 발소리와 진동이 빨라지면 그때 돌아보세요.' },

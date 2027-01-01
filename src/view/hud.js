@@ -273,6 +273,7 @@ export class Hud {
 
   buttons(list) {
     $('bar').classList.toggle('many', (list?.length || 0) > 4)
+    $('bar').classList.toggle('three', !!list?.some((b) => b.id === 'strike')) // their words grow while one walks: always one line
     $('bar').replaceChildren(...(list || []).map((b) => { const e = document.createElement('button'); if (b.icon) { const t = document.createElement('span'); t.textContent = b.text; e.innerHTML = ICONS[b.icon]; e.append(t) } else e.textContent = b.text; e.onclick = () => b.do(e); if (b.main) e.className = 'main'; if (b.off) e.disabled = true; if (b.id) e.id = b.id; return e }))
   }
   waiting(on) { $('waiting').hidden = !on }
