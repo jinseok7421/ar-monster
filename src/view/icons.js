@@ -1,6 +1,7 @@
 // Small pictures for the buttons, drawn for this game on a field of 24 by 24. Lines take the colour of the words beside them.
 const line = (d, more = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/>${more}</svg>`, dot = (x, y, r) => `<circle class="full" cx="${x}" cy="${y}" r="${r}"/>`
 export const ICONS = {
+  hunt: line('M15 5.500c2.700.8 4.300 2.700 4.800 5.500M14.500 9c1.400.4 2.200 1.300 2.500 2.800', dot(8, 15.5, 3.1) + dot(4.2, 10.4, 1.5) + dot(8, 8.8, 1.7) + dot(11.8, 10.4, 1.5)),
   fight: line('M5 19 16.5 7.5M14 5l5 5M6.5 14.5l3 3', dot(19, 5, 1.6)),
   rest: line('M4 12h12v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 13h1.6a2.4 2.4 0 0 1 0 5H16M8 8.5c-1.4-1.4 1.4-2.6 0-4.5M12 8.5c-1.4-1.4 1.4-2.6 0-4.5'),
   about: line('M12 12.5c-3 0-5.2 2.4-5.2 4.6 0 3.4 3 2 5.2 2s5.2 1.4 5.2-2c0-2.2-2.200-4.600-5.200-4.600z', dot(5, 11, 1.7) + dot(9.2, 6.6, 1.9) + dot(14.8, 6.6, 1.9) + dot(19, 11, 1.7)),

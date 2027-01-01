@@ -87,7 +87,7 @@ export class BondMode {
       this.end = 'fled'
       at.act = 'hop'; at.length = 0.45
       play('chirp', { ...at, y: this.high })
-      hud.call('깡충 달아났다', '더 가까이에서 주면 확률이 더 높아요', 'warn', 2)
+      hud.call('깡충 달아났다', this.chance >= 0.7 ? '마음이 흔들렸던 것 같아요' : '더 가까이에서 주면 확률이 더 높아요', 'warn', 2)
     } else {
       this.end = 'fled'
       at.act = 'dig'

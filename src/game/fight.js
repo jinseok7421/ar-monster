@@ -64,7 +64,7 @@ export class Fight {
     this.chain = 0 // hits in a row
     this.brim = 0 // lances that are full already
     this.snares = []
-    this.space = room === 'small' ? (this.kind.floats ? RULES.smallAir : RULES.small) : 1 // everything keeps closer where there is little floor
+    this.space = room !== 'wide' ? (this.kind.floats ? RULES.smallAir : RULES.small) : 1 // everything keeps closer where there is little floor
     this.first = first // the very first fight: time to try the light before anything comes
     this.mended = 0
     this.habit = this.kind.variants?.[variant]?.habit || {}
@@ -307,7 +307,7 @@ export class Fight {
           f.yaw = turn(f.yaw, angleTo(f, me) + (this.chest.z < -0.08 ? Math.PI : 0), dt * 9)
           if (!this.kind.floats) f.y = RULES.toss.high * smooth((f.t - (f.data.up || 0)) / 0.25) * smooth((f.length - f.t) / 0.25)
         }
-        if (done) { f.poise = 0; this.go('circle', 0.9 * this.rest) }
+        if (done) { f.poise = 0; this.go('circle', this.first && this.crept !== undefined && !this.woke ? 6 : 0.9 * this.rest); this.woke = true } // the very first one, found: time to try the light all the same
         break
     }
   }
@@ -833,6 +833,15 @@ export class Fight {
     if (amount > 0) this.damage(amount, { part: 'echo', at: this.middle(), strong: true })
   }
 
+  // Crept up to (`near` 0 to 1) and struck before it was ready: its armour is thin, from right beside it there is none yet, and the blow itself hurts.
+  ambush(near, open) {
+    const f = this.foe
+    this.crept = near; this.started = true
+    for (const p of ORDER) f.plates[p] = near >= 0.9 ? 0 : f.plates[p] * (1 - 0.7 * near)
+    f.hpMax *= 0.82; f.hp = Math.min(f.hp, f.hpMax) // whoever has walked up to it has done a part of the work
+    f.hp -= f.hpMax * 0.18 * near ** 1.5
+    this.stagger(open)
+  }
   stagger(length, data = {}) {
     const f = this.foe
     if (this.result || f.act === 'stagger') return
@@ -1061,6 +1070,7 @@ export class Fight {
       ['하트를 지켜서', 0.04 * Math.max(0, this.hearts)],
       ['아슬아슬하게 피하고, 갑옷을 깨고, 허를 찔러서', Math.min(0.1, (s.perfect + s.broken + this.mind.fooled) * 0.02)],
       ['지난번에 놓쳐서', failedBefore * 0.2],
+      ['바짝 다가가서', 0.25 * (this.crept || 0)],
       ['소문을 듣고 온 상대라서', RUMOUR.chance * this.heard],
       [`등급이 ${GRADES[this.kind.grade].name}이라서`, -GRADES[this.kind.grade].harder],
     ]

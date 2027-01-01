@@ -115,10 +115,13 @@ export class Hud {
       const e = add('button', undefined, 'card'), b = document.createElement('b'), t = document.createElement('span')
       b.textContent = c.title; t.textContent = c.text; if (c.on !== undefined) { e.classList.toggle('on', c.on); e.setAttribute('aria-pressed', c.on) } if (c.picture) { e.classList.add('faced'); picture(e, c.picture, 'face') } if (SIGNS[c.sign]) { const [icon, tone] = SIGNS[c.sign], k = document.createElement('i'); k.innerHTML = ICONS[icon]; e.style.setProperty('--tone', tone); e.classList.add('signed'); e.append(k) } e.append(b, t); e.onclick = () => c.do(e); if (c.id) e.id = c.id
     }
-    let links = null, tiles = null // small ones stand side by side, those with a picture in a row of their own
+    let links = null, tiles = null, signs = null // small ones stand side by side, those with a picture in a row of their own
     for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) {
       const e = document.createElement('button')
-      if (b.tile) {
+      if (b.sign) { // two to choose from, of one size, side by side
+        const t = document.createElement('b'), n = document.createElement('small'); t.textContent = b.text; n.textContent = b.note; e.className = 'sign'; e.style.setProperty('--tone', b.colour); e.innerHTML = ICONS.hunt; e.append(t, n)
+        ;(signs ||= add('div', undefined, 'signs')).append(e)
+      } else if (b.tile) {
         const t = document.createElement('span'); t.textContent = b.text; e.className = 'tile' + (b.marked ? ' marked' : ''); e.innerHTML = ICONS[b.tile]; e.append(t)
         if (b.note) { const n = document.createElement('small'); n.textContent = b.note; e.append(n) }
         ;(tiles ||= add('div', undefined, 'tiles')).append(e)
