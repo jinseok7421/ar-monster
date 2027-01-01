@@ -21,6 +21,10 @@ said "ROOM success" 60 || bad=1
 start again
 for i in $(seq 60); do [ "$(grep -c "ROOM success" "$shots/log.txt")" -ge 2 ] && break; sleep 1; done; [ $i -lt 60 ] || { echo "the second start said nothing"; bad=1; }; sleep 3
 xcrun simctl io "$phone" screenshot "$shots/3_again.png" > /dev/null 2>&1
+start hunt
+said "ROOM hunting" 90 || bad=1
+for i in 1 2; do sleep 3; xcrun simctl io "$phone" screenshot "$shots/4_hunt$i.png" > /dev/null 2>&1; done
+said 'hunt[^a-z]*:true' 30 || bad=1
 xcrun simctl terminate "$phone" $id
 kill $log
 xcrun simctl spawn "$phone" launchctl list > /dev/null

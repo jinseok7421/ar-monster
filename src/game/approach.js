@@ -15,7 +15,8 @@ export const NEAR = {
 const lerp = (a, b, k) => a + (b - a) * k
 
 class Approach {
-  constructor({ near, touch, row = 0, grade = 1, help = {}, random = Math.random, temper }) {
+  constructor({ near, touch, row = 0, grade = 1, help = {}, random = Math.random, temper, still = false }) {
+    this.still = still // the player hardly leaves the spot: it takes turns rather than steps, and who would only be walked up to comes by itself
     Object.assign(this, { near, touch, random, temper, keen: NEAR.keener ** Math.min(NEAR.most, row + (grade - 1) * NEAR.rare) })
     this.sly = Math.min(1, (row + (grade - 1) * NEAR.rare) / NEAR.most) // 0 to 1: how many tricks it knows
     this.help = help; const short = clamp((near - touch) / 1.2, 0.5, 1); this.calmly = short // where there is no more than an arm's length to go, less is heard and seen, and it takes its time
@@ -67,7 +68,7 @@ class Approach {
 // Busy, pricks up its ears, looks round, is busy again. Beside it there is hardly a warning.
 class Freeze extends Approach {
   begin() { this.looked = 0; this.to('busy', this.stay()) }
-  stay() { return this.way.long * this.between([1, 2.9]) * Math.max(0.5, 0.9 ** this.looked) * (1 - 0.3 * this.sly) }
+  stay() { return (this.still ? 0.55 : 1) * this.way.long * this.between([1, 2.9]) * Math.max(0.5, 0.9 ** this.looked) * (1 - 0.3 * this.sly) }
   live(dt, me, at) {
     const { way } = this
     if (this.t > this.left) {
@@ -81,11 +82,11 @@ class Freeze extends Approach {
 
 // It sings bar after bar and listens in between. No warning, but the bars are of one length: whoever listens knows.
 class Song extends Approach {
-  begin() { this.beat = this.between([0.48, 0.64]); this.bar = this.random() < 0.5 ? 4 : 6; this.sung = 0; this.note = -1; this.to('busy', this.beat * this.bar) }
+  begin() { this.beat = this.between([0.48, 0.64]); this.bar = this.still ? (this.random() < 0.5 ? 2 : 3) : this.random() < 0.5 ? 4 : 6; this.sung = 0; this.note = -1; this.to('busy', this.beat * this.bar) }
   live(dt, me, at) {
     if (this.t > this.left) {
       if (this.mood === 'busy') { this.sung++; this.to('look', this.beat * (this.random() < 0.5 ? 2 : 3)) }
-      else { this.note = -1; this.to('busy', this.beat * (this.sung > (this.sly > 0.4 ? 0 : 1) && this.random() < 0.34 + 0.24 * this.sly ? this.bar / 2 : this.bar)) } // now and then it breaks off half way
+      else { this.note = -1; this.to('busy', this.beat * (!this.still && this.sung > (this.sly > 0.4 ? 0 : 1) && this.random() < 0.34 + 0.24 * this.sly ? this.bar / 2 : this.bar)) } // now and then it breaks off half way
     }
     if (this.mood === 'look') { this.watch(me); this.face(dt, at, me, 3) } else {
       const n = Math.floor(this.t / this.beat); if (n !== this.note) { this.note = n; this.events.push('note') }
@@ -98,7 +99,7 @@ class Song extends Approach {
 // the phone tilted to that side. The nearer, the sooner.
 const TILT = { least: 0.24, time: [2.2, 1.15] }
 class Crouch extends Approach {
-  begin() { this.lean = 0; this.to('wait', 99) }
+  begin() { this.lean = 0; this.trust = 0; this.to('wait', 99) }
   live(dt, me, at) {
     this.face(dt, at, me, 3)
     at.lean = this.mood === 'tilt' ? this.lean * -0.9 : 0 // a mirror: to the side that is the same on the screen
@@ -112,13 +113,13 @@ class Crouch extends Approach {
     if (this.mood === 'wait') this.to('come', this.between([1, 2]))
     if (this.mood === 'tilt') {
       const same = me.roll * this.lean
-      if (same > TILT.least) { this.wary -= 0.15; this.events.push('same'); if (this.random() < 0.55 * this.sly && !this.twice) { this.twice = true; this.lean *= -1; this.wrong = true; this.to('tilt', this.by(TILT.time) * 1.1 * this.keen) } else { this.twice = false; this.to('come', this.between([0.7, 1.7])) } return } // a sly one asks for the other side at once
+      if (same > TILT.least) { this.wary -= 0.15; this.trust++; this.events.push('same'); if (this.random() < 0.55 * this.sly && !this.twice) { this.twice = true; this.lean *= -1; this.wrong = true; this.to('tilt', this.by(TILT.time) * 1.1 * this.keen) } else { this.twice = false; this.to('come', this.between([0.7, 1.7])) } return } // a sly one asks for the other side at once
       if (same < -TILT.least) { if (!this.wrong) { this.wrong = true; this.wary += 0.2; this.events.push('wrong') } } else this.wrong = false
       if (this.t > this.left) { this.wary += 0.5; this.events.push('late'); this.twice = false; this.to('come', this.between([0.7, 1.7])) }
       return
     }
     if (this.t > this.left) { this.lean = this.random() < 0.5 ? -1 : 1; this.wrong = true; this.to('tilt', this.by(TILT.time) * this.keen * (1 - 0.2 * this.sly)) } // (wrong: whoever still holds it the other way is not blamed for that)
-    else { this.hear(dt, me, 0.04); if (this.far > this.touch) this.walk(dt, at, me, 0.42, this.touch - 0.02) }
+    else { this.hear(dt, me, 0.04); const stop = this.touch - 0.02 + (this.still ? (this.near - this.touch) * [0.6, 0.3, 0][Math.min(2, this.trust)] : 0); if (this.far > stop) this.walk(dt, at, me, 0.42, stop) } // from the spot every tilt that is given back brings it a step nearer
   }
   away(dt, at, me, speed) { const a = angleTo(me, at); at.x += Math.sin(a) * speed * dt; at.z += Math.cos(a) * speed * dt; at.speed = speed }
 }
@@ -163,16 +164,20 @@ class Behind extends Approach {
 
 // Gives way only to whoever holds its gaze and keeps coming. It steps aside to see whether they do.
 class Gaze extends Approach {
-  begin() { this.best = Infinity; this.slow = 0; this.side = 1; this.to('stare', this.between([0.8, 1.6])) }
+  begin() { this.best = Infinity; this.trust = 0; this.slow = 0; this.side = 1; this.to('stare', this.between([0.8, 1.6])) }
   live(dt, me, at) {
     this.face(dt, at, me, 9)
     if (this.t > this.left) {
-      if (this.mood === 'stare') { this.side = this.random() < 0.5 ? -1 : 1; this.to('side', this.between([0.4, 0.9])) } else this.to('stare', this.between([0.7, 1.7]))
+      if (this.mood === 'stare') { this.side = this.random() < 0.5 ? -1 : 1; this.to('side', this.between([0.4, 0.9])) } else { this.trust += this.held ? 1 : 0; this.to('stare', this.between([0.7, 1.7])) }
     }
-    if (this.mood === 'side') { const a = angleTo(me, at) + Math.PI / 2, v = this.side * lerp(0.6, 1.15, this.nearness) / this.keen; at.x += Math.sin(a) * v * dt; at.z += Math.cos(a) * v * dt; at.speed = Math.abs(v) }
-    this.held = this.angle < 0.19
+    if (this.mood === 'side') { const a = angleTo(me, at) + Math.PI / 2, v = this.side * (this.still ? 0.36 : lerp(0.6, 1.15, this.nearness)) / this.keen; at.x += Math.sin(a) * v * dt; at.z += Math.cos(a) * v * dt; at.speed = Math.abs(v) }
+    this.held = this.angle < (this.still ? 0.26 : 0.19) // so near, a step aside is a long way for the eyes
+    if (this.still && this.mood === 'stare') { // it takes up the dare by itself, a little more for every step aside that was followed; pressed sooner, it gives ground
+      const off = this.far - (this.touch - 0.02 + (this.near - this.touch) * [0.7, 0.35, 0][Math.min(2, this.trust)]), a = angleTo(at, me), v = off > 0.02 ? (this.held ? 0.25 : 0) : off < -0.02 && this.trust < 2 ? -0.6 : 0
+      if (v) { at.x += Math.sin(a) * v * dt; at.z += Math.cos(a) * v * dt; at.speed = Math.abs(v) }
+    }
     if (this.far < this.best - 0.05) { this.best = this.far; this.slow = 0 } else this.slow += dt
-    this.meek = this.slow > 2.6 && this.nearness < 0.97
+    this.meek = !this.still && this.slow > 2.6 && this.nearness < 0.97
     const rush = me.settled && me.pace > 0.47
     this.wary += (!this.held ? 0.95 : rush ? 0.7 : this.meek ? 0.28 : -0.3) * dt
   }

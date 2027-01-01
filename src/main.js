@@ -503,6 +503,7 @@ const game = {
       // Not the kind that has just come along once more, when the other sign is of another kind. Only here: showing a page changes nothing.
       const last = save.pets.at(-1)?.species, side = COMERS[save.side?.at]?.[0]
       if (last && side && side !== last && COMERS[one.at][0] === last) this.takeOther()
+      if (save.side && save.pets.some((p) => p.species === COMERS[save.side.at]?.[0])) delete save.side // and no sign of an old friend stands there for ever: another one is drawn
       store(save)
     }
     const [species, variant] = COMERS[save.next]
