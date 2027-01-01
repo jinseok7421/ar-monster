@@ -34,8 +34,8 @@ export class HuntMode {
     // A broad one is met from further off: near means near to its skin.
     this.help = helpOf(pet); this.taste = !!this.help.nose
     this.touch = Math.max(this.temper === 'lively' ? 0.95 : 0.62, 0.3 + this.kind.wide * 0.5)
-    this.near = this.spot ? this.touch + 0.6 : this.small ? Math.max(HUNT.nearSmall, this.touch + 1.1) : Math.max(HUNT.near, this.touch + 1.6)
-    this.range = (this.small ? HUNT.farSmall : HUNT.far).map((d, i) => (this.spot ? this.near + 0.05 + 0.12 * i : Math.max(d, this.near + 0.25))) // never met before it was looked for
+    this.near = this.spot ? this.touch + 0.52 : this.small ? Math.max(HUNT.nearSmall, this.touch + 1.1) : Math.max(HUNT.near, this.touch + 1.6)
+    this.range = (this.small ? HUNT.farSmall : HUNT.far).map((d, i) => (this.spot ? this.near + 0.02 + 0.06 * i : Math.max(d, this.near + 0.25))) // never met before it was looked for
     this.colour = beast.glowColour
     this.high = (this.kind.tall || 0.8) * 0.55
     this.petAt = { x: at.x, z: at.z, yaw: at.yaw, speed: 0, act: 'appear', phase: '', t: 0, length: 1.15, calm: true }
@@ -160,7 +160,7 @@ export class HuntMode {
     const { game, at, way } = this, { save } = game
     this.step = 'met'
     at.yaw = angleTo(at, game.body) + (this.random() < 0.5 ? -1 : 1) * this.between([1, 1.9]) // not turned to the player
-    this.how = approach(this.one, { near: this.near, touch: this.touch, row: this.row, grade: this.kind.grade, help: this.help, random: this.random })
+    this.how = approach(this.one, { near: this.near, touch: this.touch, row: this.row, grade: this.kind.grade, help: this.help, random: this.random, still: this.spot })
     this.how.start(at, game.body)
     this.act(way.act, LENGTH[way.act])
     this.voice = 1.2; this.sounds = 0
