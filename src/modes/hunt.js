@@ -28,14 +28,14 @@ const MARKS = 12, GAP = 0.25
 export class HuntMode {
   constructor(game, { beast, petBeast, pet, at, one, row = 0, seed = Math.random }) {
     Object.assign(this, { game, beast, petBeast, pet, random: seed })
-    this.small = game.set.room === 'small'
+    this.small = game.set.room !== 'wide'; this.spot = game.set.room === 'spot' // spot: hardly a step, an arm's length decides
     Object.assign(this, { one, row, temper: temperOf(one), kind: kindOf(one) })
     this.way = WAYS[this.temper]
     // A broad one is met from further off: near means near to its skin.
     this.help = helpOf(pet); this.taste = !!this.help.nose
     this.touch = Math.max(this.temper === 'lively' ? 0.95 : 0.62, 0.3 + this.kind.wide * 0.5)
-    this.near = this.small ? Math.max(HUNT.nearSmall, this.touch + 1.1) : Math.max(HUNT.near, this.touch + 1.6)
-    this.range = (this.small ? HUNT.farSmall : HUNT.far).map((d) => Math.max(d, this.near + 0.25)) // never met before it was looked for
+    this.near = this.spot ? this.touch + 0.6 : this.small ? Math.max(HUNT.nearSmall, this.touch + 1.1) : Math.max(HUNT.near, this.touch + 1.6)
+    this.range = (this.small ? HUNT.farSmall : HUNT.far).map((d, i) => (this.spot ? this.near + 0.05 + 0.12 * i : Math.max(d, this.near + 0.25))) // never met before it was looked for
     this.colour = beast.glowColour
     this.high = (this.kind.tall || 0.8) * 0.55
     this.petAt = { x: at.x, z: at.z, yaw: at.yaw, speed: 0, act: 'appear', phase: '', t: 0, length: 1.15, calm: true }
@@ -59,7 +59,7 @@ export class HuntMode {
   between([a, b]) { return a + (b - a) * this.random() }
   // Somewhere round the player, off to one side, so that they have to turn and look.
   place(from, turned, far) {
-    const { body } = this.game, a = from + (this.random() < 0.5 ? -1 : 1) * this.between(turned), d = this.between(far)
+    const body = this.spot ? (this.home ||= { x: this.game.body.x, z: this.game.body.z }) : this.game.body, a = from + (this.random() < 0.5 ? -1 : 1) * this.between(turned), d = this.between(far)
     return { x: body.x + Math.sin(a) * d, z: body.z + Math.cos(a) * d }
   }
 
@@ -118,7 +118,7 @@ export class HuntMode {
   begin() { this.step = 'seek'; this.sought = this.blocked = 0; this.coming = false; this.best = Infinity; this.leave() }
 
   seek(dt) {
-    const { game, at, petAt } = this, { body, stage, hud, effects } = game, d = dist(body, at), gone = this.rests > 0, near = gone ? HUNT.rest : this.near
+    const { game, at, petAt } = this, { body, stage, hud, effects } = game, d = dist(body, at), gone = this.rests > 0, near = gone ? (this.spot ? this.near + 0.5 : HUNT.rest) : this.near
     this.sought += dt
     // It goes ahead a little and looks where the player should.
     const lead = clamp(d - 1.15, 0, 0.95), a = angleTo(body, at), to = { x: body.x + Math.sin(a) * lead + Math.cos(a) * 0.45, z: body.z + Math.cos(a) * lead - Math.sin(a) * 0.45 }
@@ -133,7 +133,7 @@ export class HuntMode {
     if (d < near + (gone ? 2 : 1) && (this.shine -= dt) <= 0) { this.shine = 0.07; effects.burst({ x: at.x, y: this.high * (0.5 + Math.random()), z: at.z }, { count: 1, colour: this.colour, speed: 0.15, size: 0.045, life: 0.9, fall: -0.1, up: 0.1, spread: 0.45 }) }
     at.veil = gone || d > near + 0.5 ? 1 : 0.9
     if (d < this.best - 0.12) { this.best = d; this.blocked = 0 } else this.blocked += dt
-    if (this.blocked > HUNT.blocked) this.coming = true
+    if (this.blocked > HUNT.blocked && !this.coming) { this.coming = true; if (!this.spot && !game.save.seen['spot-tip']) { game.save.seen['spot-tip'] = true; game.keep(); hud.call('이쪽으로 오고 있어요', '걷기 어려우면 설정에서 공간을 바꿔 보세요', '', 2.6) } }
     if (this.coming && d > near - 0.2) { at.x -= Math.sin(a) * HUNT.comes * dt; at.z -= Math.cos(a) * HUNT.comes * dt }
     const p = stage.onScreen(at, this.high), seen = !p.behind && Math.abs(p.x) < 0.85 && Math.abs(p.y) < 0.95
     hud.arrow(this.sought > HUNT.help ? p : null)

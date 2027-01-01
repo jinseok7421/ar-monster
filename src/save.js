@@ -51,7 +51,7 @@ function onTheRoad(save) {
 }
 // What the player has set on this phone. sound: 0 off, 1 low, 2 as made. calm: softer flashes. room: how much floor there is.
 // music: 1 on. pace: how long the monsters give one to act.
-export const SETTINGS = { sound: [2, 1, 0], music: [1, 0], calm: [false, true], room: ['wide', 'small'], pace: ['full', 'easy'] }
+export const SETTINGS = { sound: [2, 1, 0], music: [1, 0], calm: [false, true], room: ['wide', 'small', 'spot'], pace: ['full', 'easy'] }
 export const settings = (save, calm = false) => Object.fromEntries(Object.entries(SETTINGS).map(([k, known]) => [k, known.includes(save.set?.[k]) ? save.set[k] : k === 'calm' ? calm : known[0]]))
 // Two windows of the same page: one that was left behind must not write its old pets over the newer ones.
 let mine = null, stale = false // what this window last read or wrote; whether another has written since

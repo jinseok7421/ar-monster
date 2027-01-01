@@ -18,7 +18,8 @@ class Approach {
   constructor({ near, touch, row = 0, grade = 1, help = {}, random = Math.random, temper }) {
     Object.assign(this, { near, touch, random, temper, keen: NEAR.keener ** Math.min(NEAR.most, row + (grade - 1) * NEAR.rare) })
     this.sly = Math.min(1, (row + (grade - 1) * NEAR.rare) / NEAR.most) // 0 to 1: how many tricks it knows
-    this.help = help; this.slow = help.slow || 1; this.hush = help.hush || 1; this.pardon = !!help.pardon
+    this.help = help; const short = clamp((near - touch) / 1.2, 0.5, 1); this.calmly = short // where there is no more than an arm's length to go, less is heard and seen, and it takes its time
+    this.slow = (help.slow || 1) * short ** 0.5; this.hush = (help.hush || 1) * short; this.pardon = !!help.pardon
     this.wary = 0; this.t = 0; this.left = 0; this.time = 0; this.nearness = 0; this.events = []
   }
   between([a, b]) { return a + (b - a) * this.random() }
@@ -57,7 +58,7 @@ class Approach {
     if (d <= stop + 0.004) return true // rounding may leave a hair of the way
     const a = angleTo(at, to); at.yaw = turn(at.yaw, a, dt * 7)
     if (Math.abs(wrap(a - at.yaw)) > 1.1 && d > 0.4) return false // (close by it hops sideways rather than going round and round)
-    const s = Math.min(d - stop, speed * dt); at.x += Math.sin(a) * s; at.z += Math.cos(a) * s; at.speed = s / dt
+    const s = Math.min(d - stop, speed * this.calmly * dt); at.x += Math.sin(a) * s; at.z += Math.cos(a) * s; at.speed = s / dt
     return false
   }
   face(dt, at, me, quick = 6) { at.yaw = turn(at.yaw, angleTo(at, me), dt * quick) }

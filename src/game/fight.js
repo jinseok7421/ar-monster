@@ -64,7 +64,7 @@ export class Fight {
     this.chain = 0 // hits in a row
     this.brim = 0 // lances that are full already
     this.snares = []
-    this.space = room === 'small' ? (this.kind.floats ? RULES.smallAir : RULES.small) : 1 // everything keeps closer where there is little floor
+    this.space = room !== 'wide' ? (this.kind.floats ? RULES.smallAir : RULES.small) : 1 // everything keeps closer where there is little floor
     this.first = first // the very first fight: time to try the light before anything comes
     this.mended = 0
     this.habit = this.kind.variants?.[variant]?.habit || {}

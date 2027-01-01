@@ -318,7 +318,7 @@ const game = {
       { id: 'set-sound', sign: 'sound', title: `소리: ${['끔', '작게', '보통'][set.sound]}`, text: '폰이 무음이어도 소리가 나요. 소리가 있으면 뒤에서 오는 것도 알 수 있어요.', do: next('sound') },
       { id: 'set-music', sign: 'music', title: `음악: ${set.music ? '켬' : '끔'}`, text: '방에서 낮게 깔리는 소리예요. 싸우는 소리는 그대로 나요.', do: next('music') },
       { id: 'set-pace', sign: 'pace', title: `빠르기: ${set.pace === 'easy' ? '천천히' : '보통'}`, text: set.pace === 'easy' ? '몬스터가 예고를 길게 하고 더 오래 쉬어요. 다음 싸움부터 바뀌어요.' : '너무 빠르면 눌러서 천천히로 바꾸세요. 얻는 것은 같아요.', do: next('pace') },
-      { id: 'set-room', sign: 'room', title: `공간: ${set.room === 'small' ? '좁은 방' : '넓은 방'}`, text: set.room === 'small' ? '몬스터가 더 가까이에서, 덜 돌아다니며 싸워요. 다음 싸움부터 바뀌어요.' : '몬스터가 두 걸음쯤 앞에서 싸워요. 방이 좁으면 눌러서 바꾸세요.', do: next('room') },
+      { id: 'set-room', sign: 'room', title: `공간: ${{ wide: '넓은 방', small: '좁은 방', spot: '거의 제자리' }[set.room]}`, text: { wide: '몬스터가 두 걸음쯤 앞에 있어요. 방이 좁으면 눌러서 바꾸세요.', small: '몬스터가 더 가까이에서, 덜 돌아다녀요. 더 좁으면 한 번 더 누르세요.', spot: '걷지 않아도 돼요. 몸을 돌리고 팔을 뻗으면 닿는 곳까지 와요. 싸울 때만 한 걸음 비켜설 자리가 필요해요.' }[set.room], do: next('room') },
       { id: 'set-calm', sign: 'calm', title: `번쩍이는 빛: ${set.calm ? '약하게' : '그대로'}`, text: '화면이 하얗게 번쩍이거나 붉어지는 것을 약하게 해요. 싸우는 규칙은 같아요.', do: next('calm') }],
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: back }] })
   },
@@ -677,7 +677,7 @@ const game = {
     }
     this.seeking = 0
     this.stats.found ??= this.stats.time
-    const p = stage.floorAhead(body), near = this.set.room === 'small' ? 1 : 1.4
+    const p = stage.floorAhead(body), near = this.set.room !== 'wide' ? 1 : 1.4
     const ok = p && p.distance > near && p.distance < 3.2
     this.spot = ok ? p : null
     if (!ok) this.ease = 0
@@ -686,7 +686,7 @@ const game = {
       this.cramped = 99
       this.seekBar({ text: '방이 좁아요', id: 'cramped', do: () => { this.save.set = { ...this.set, room: 'small' }; this.keep(); this.obey(); this.seekBar(); play('knot') } })
     }
-    if (!p || p.distance >= 3.2) hud.guide('바닥을 비춰 주세요', this.set.room === 'small' ? '한 걸음 반쯤 앞이 좋아요' : '두 걸음쯤 앞이 좋아요')
+    if (!p || p.distance >= 3.2) hud.guide('바닥을 비춰 주세요', this.set.room !== 'wide' ? '한 걸음 반쯤 앞이 좋아요' : '두 걸음쯤 앞이 좋아요')
     else if (!ok) hud.guide('조금 더 멀리 비춰 주세요', this.purpose === 'care' || this.purpose === 'hunt' ? '펫이 나올 자리예요' : '몬스터가 나올 자리예요')
     else if (this.purpose === 'hunt') { // nothing is called here, so nothing has to be touched
       hud.guide('그대로 비추고 있으세요', '주변에 부딪힐 것이 없는지 보세요'); effects.gate(p, { size: 0.45, strength: 0.5, hold: 0.25 })
