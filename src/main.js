@@ -132,8 +132,8 @@ const game = {
       small: this.keysHelp() || '일어서서 시작해야 크기가 맞아요. 바닥을 치우고, 뛰지 말고, 발밑을 살피면서 하세요. 카메라 영상은 폰 안에서만 쓰여요. 펫 사진도 직접 나눌 때만 밖으로 나가요.',
     } : {
       home: true, picture: this.portrait(STARTERS.length ? { view: 'wide', pet: { species: STARTERS[0], variant: 0 } } : { view: 'wide', foe: this.nextOne() }, ''),
-      logo: '방 안의 몬스터', title: '내 방 바닥에 소환진이 열립니다',
-      big: `폰을 들고 직접 피하면서 마법탄을 쏘세요. 이기면 내 친구가 될 수 있어요.`,
+      logo: '방 안의 몬스터', title: '내 방 어딘가에 숨어 있어요',
+      big: `발자국을 따라가 살금살금 다가가세요. 먹이를 주거나 겨뤄서 친구가 될 수 있어요.`,
       text: `두세 걸음 움직일 바닥을 치우고 일어서서 하세요. 뛰지 말고 발밑을 살피세요.${alone() ? ' 사파리에서 키우던 펫은 거기서 보관한 글자로 데려올 수 있어요.' : ''}`,
       buttons: [{ text: '시작', id: 'go', icon: 'fight', do: (b) => (STARTERS.length ? this.friends() : this.begin(b, 'fight')) }, { text: '보관해 둔 펫 불러오기', id: 'keep', ...(alone() ? { plain: true } : { quiet: true }), do: () => this.bringBack() }, { text: '설정', id: 'set', quiet: true, do: () => this.setting(() => this.home()) }, ...this.onComputer(), { text: '저작권', id: 'legal', quiet: true, do: () => this.legal() }],
       extra: save.last && { text: '지난번 기록 보기', quiet: true, do: () => this.info() },
