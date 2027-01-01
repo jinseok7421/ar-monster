@@ -9,11 +9,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Pack the game
         run: |
           mkdir -p "$RUNNER_TEMP/three" && cd "$RUNNER_TEMP/three"
-          npm pack three@0.183.2 --silent && tar xzf three-0.183.2.tgz
+          npm pack three@0.183.2 --silent
+          test "$(openssl dgst -sha512 -binary three-0.183.2.tgz | base64 | tr -d '\n')" = "di3BsL2FEQ1PA7Hcvn4fyJOlxRRgFYBpMTcyOgkwJIaDOdJMebEFPA+t98EvjuljDx4hNulAGwF6KIjtwI5jgQ==" # the very file this was tested with
+          tar xzf three-0.183.2.tgz
           node "$GITHUB_WORKSPACE/ios/pack.mjs" "$RUNNER_TEMP/three/package"
           du -sh "$GITHUB_WORKSPACE/ios/web"
       - name: Build for a phone, unsigned
@@ -26,14 +28,15 @@ jobs:
         run: |
           cd "$RUNNER_TEMP" && rm -rf Payload && mkdir Payload && cp -R phone/Release-iphoneos/RoomMonsters.app Payload/
           zip -qry RoomMonsters.ipa Payload && ls -lh RoomMonsters.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: app-unsigned, path: "${{ runner.temp }}/RoomMonsters.ipa", retention-days: 5 }
       - name: Build for the simulator
         run: |
           cd ios && set -o pipefail
           xcodebuild -project RoomMonsters.xcodeproj -target RoomMonsters -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/sim" build | grep -E "error|BUILD" | sort -u
       - name: Play in the simulator
+        timeout-minutes: 12
         run: bash ios/tests/simulator.sh "$RUNNER_TEMP/sim/Debug-iphonesimulator/RoomMonsters.app" "$RUNNER_TEMP/shots"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: shots, path: "${{ runner.temp }}/shots", if-no-files-found: ignore, retention-days: 5 }

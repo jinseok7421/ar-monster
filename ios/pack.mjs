@@ -17,6 +17,8 @@ cut(/<script async crossorigin[\s\S]*?<\/script>\n/, '')
 cut(/<script type="importmap">[\s\S]*?<\/script>/, '<script type="importmap">\n{"imports":{"three":"./lib/build/three.module.min.js","three/addons/":"./lib/examples/jsm/"}}\n</script>')
 cut(/<link rel="manifest"[^>]*>\n/, '')
 cut(/(?:<meta (?:property|name)="(?:og|twitter):[^>]*>\n?)+/g, '') // how a link to the web page looks in a chat
+// The app's page may reach nothing but the app's own files: not one server.
+cut(/<!-- The page may talk[\s\S]*?-->\n<meta http-equiv="Content-Security-Policy"[^>]*>\n/, `<meta http-equiv="Content-Security-Policy" content="default-src 'self' room:; script-src 'self' room: blob: 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' room: blob: data:; img-src 'self' room: blob: data:; media-src 'self' room: blob: data:; style-src 'self' room: 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">\n`)
 if (/https?:\/\//.test(page)) throw new Error('the page still points to the net: ' + page.match(/https?:\/\/\S+/)[0])
 writeFileSync(join(out, 'index.html'), page)
 rmSync(join(out, 'manifest.webmanifest'))
