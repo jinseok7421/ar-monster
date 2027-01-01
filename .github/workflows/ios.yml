@@ -6,10 +6,19 @@ permissions:
   contents: read
 jobs:
   app:
-    runs-on: macos-26
+    # Two kinds of Mac, the same Xcode: now and then there is none of one kind to be had for a quarter of an hour.
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-26, macos-15] }
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Xcode 26 on the older Mac
+        if: matrix.mac == 'macos-15'
+        run: |
+          ls -d /Applications/Xcode_26*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - name: Pack the game
         run: |
           mkdir -p "$RUNNER_TEMP/three" && cd "$RUNNER_TEMP/three"
@@ -29,7 +38,7 @@ jobs:
           cd "$RUNNER_TEMP" && rm -rf Payload && mkdir Payload && cp -R phone/Release-iphoneos/RoomMonsters.app Payload/
           zip -qry RoomMonsters.ipa Payload && ls -lh RoomMonsters.ipa
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: app-unsigned, path: "${{ runner.temp }}/RoomMonsters.ipa", retention-days: 5 }
+        with: { name: "app-unsigned-${{ matrix.mac }}", path: "${{ runner.temp }}/RoomMonsters.ipa", retention-days: 5 }
       - name: Build for the simulator
         run: |
           cd ios && set -o pipefail
@@ -39,4 +48,4 @@ jobs:
         run: bash ios/tests/simulator.sh "$RUNNER_TEMP/sim/Debug-iphonesimulator/RoomMonsters.app" "$RUNNER_TEMP/shots"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
-        with: { name: shots, path: "${{ runner.temp }}/shots", if-no-files-found: ignore, retention-days: 5 }
+        with: { name: "shots-${{ matrix.mac }}", path: "${{ runner.temp }}/shots", if-no-files-found: ignore, retention-days: 5 }
