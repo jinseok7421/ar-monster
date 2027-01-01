@@ -222,7 +222,7 @@ export class HuntMode {
       case 'pardon': game.hud.call(this.help.name, `${withEnd(this.pet.name, '이', '가')} 달래 줬어요. 조심하세요`, 'good', 1.8); play('purr', { ...this.petAt, y: 0.4 }, this.petBeast.kind); sign('♥'); buzz(60); break
       case 'tell': this.act('idle', 9); play('chirp', high, beast.kind); buzz(20); sign('?'); break
       case 'look': this.act('idle', 9); buzz(60); break
-      case 'note': play(`node${[0, 2, 1, 3, 2, 4][how.note % 6]}`, high); sign('♪'); game.effects.ring(at, this.colour, 0.3 + 0.7 * Math.min(1, (how.note + 1) / how.bar), 0.6); break // the widest ring is the last note: stop
+      case 'note': play(`node${[0, 2, 1, 3, 2, 4][how.note % 6]}`, high); sign('♪'); game.effects.ring(at, this.colour, 0.3 + 0.7 * (how.note + 1) / how.notes, 0.6); break // the widest ring is the last note: stop
       case 'come': this.act('idle', 1); break
       case 'tilt': play('chirp', high, beast.kind); buzz(60); sign('?'); break
       case 'same': this.act('happy', 0.9); play('purr', high, beast.kind); sign('♥'); buzz(20); break
@@ -252,7 +252,7 @@ export class HuntMode {
     if (this.unseen) return ['쉿, 오고 있어요', how.nearness > 0.97 ? '바로 곁이에요!' : how.nearness > 0.6 ? '발소리가 가까워요' : '발소리가 빨라지면 돌아봐요']
     if (beside) return ['바로 곁이에요', '지금이에요!']
     switch (temper) {
-      case 'singer': return ['노래할 때 걸으세요', '♪'.repeat(how.note + 1) + '·'.repeat(Math.max(0, how.bar - how.note - 1))]
+      case 'singer': return ['노래할 때 걸으세요', '♪'.repeat(how.note + 1) + '·'.repeat(Math.max(0, how.notes - how.note - 1))]
       case 'cuddly': return mood === 'come' ? ['그대로 낮추고 있으세요', '이쪽으로 오고 있어요'] : ['몸을 낮춰 보세요', '서 있으면 커 보여서 무서워해요']
       case 'lively': return mood === 'shy' ? ['쫓아가면 멀어져요', '그 자리에 가만히 서 보세요'] : ['가만히 서 있으세요', how.time > 14 ? '슬슬 싫증을 내요. 다음에 오면 잡아요' : '코앞까지 온 순간을 잡아요']
       case 'curious': return ['안 보는 척해 보세요', '고개를 돌리면 몰래 와요']

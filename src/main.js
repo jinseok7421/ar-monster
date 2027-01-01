@@ -154,7 +154,7 @@ const game = {
   friends() {
     this.hud.sheet({ solid: true, title: '누구와 함께할까요?', text: '고른 친구가 옆에서 같이 싸워요. 다른 친구들도 나중에 만날 수 있어요.',
       grid: STARTERS.map((species) => ({ id: `friend-${species}`, title: nature({ species, variant: 0 }).name, marks: [], picture: this.portrait({ view: 'face', pet: { species, variant: 0 } }, ''), do: () => this.friend(species) })),
-      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }, { text: '혼자 시작하기', id: 'alone', quiet: true, do: (b) => this.begin(b, 'fight') }] })
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.home() }, { text: '혼자 바로 싸워 보기', id: 'alone', quiet: true, do: (b) => this.begin(b, 'fight') }] })
   },
   friend(species) {
     const one = { species, variant: 0 }, { name, native } = nature(one), { story, skills } = SPECIES[species]
