@@ -82,11 +82,12 @@ class Freeze extends Approach {
 
 // It sings bar after bar and listens in between. No warning, but the bars are of one length: whoever listens knows.
 class Song extends Approach {
-  begin() { this.beat = this.between([0.48, 0.64]); this.bar = this.still ? (this.random() < 0.5 ? 2 : 3) : this.random() < 0.5 ? 4 : 6; this.sung = 0; this.note = -1; this.to('busy', this.beat * this.bar) }
+  begin() { this.beat = this.between([0.48, 0.64]); this.bar = this.still ? (this.random() < 0.5 ? 2 : 3) : this.random() < 0.5 ? 4 : 6; this.sung = 0; this.sing(this.bar) }
+  sing(notes) { this.note = -1; this.notes = notes; this.to('busy', this.beat * notes) } // notes: of this very bar, for whoever shows how much of it is left
   live(dt, me, at) {
     if (this.t > this.left) {
       if (this.mood === 'busy') { this.sung++; this.to('look', this.beat * (this.random() < 0.5 ? 2 : 3)) }
-      else { this.note = -1; this.to('busy', this.beat * (!this.still && this.sung > (this.sly > 0.4 ? 0 : 1) && this.random() < 0.34 + 0.24 * this.sly ? this.bar / 2 : this.bar)) } // now and then it breaks off half way
+      else this.sing(!this.still && this.sung > (this.sly > 0.4 ? 0 : 1) && this.random() < 0.34 + 0.24 * this.sly ? this.bar / 2 : this.bar) // now and then a short one
     }
     if (this.mood === 'look') { this.watch(me); this.face(dt, at, me, 3) } else {
       const n = Math.floor(this.t / this.beat); if (n !== this.note) { this.note = n; this.events.push('note') }
