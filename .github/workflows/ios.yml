@@ -33,6 +33,10 @@ jobs:
           cd ios && set -o pipefail
           xcodebuild -project RoomMonsters.xcodeproj -target RoomMonsters -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/phone" build | grep -E "error|warning: |BUILD" | sort -u
           du -sh "$RUNNER_TEMP/phone/Release-iphoneos/RoomMonsters.app"
+      - name: It opens on the oldest iOS it says it does
+        run: | # every Swift part it insists on must have been there in iOS 16; the newer ones may only be wished for
+          must="$(otool -L "$RUNNER_TEMP/phone/Release-iphoneos/RoomMonsters.app/RoomMonsters" | grep /usr/lib/swift/ | grep -v weak | grep -oE "libswift[A-Za-z]+")"; echo "$must"
+          ! echo "$must" | grep -vxE "libswift(ARKit|AVFoundation|Core|CoreFoundation|CoreGraphics|CoreMedia|Dispatch|Foundation|Metal|ObjectiveC|QuartzCore|UIKit|os|simd|Darwin)"
       - name: Wrap it up as a file a phone can be given, once signed
         run: |
           cd "$RUNNER_TEMP" && rm -rf Payload && mkdir Payload && cp -R phone/Release-iphoneos/RoomMonsters.app Payload/

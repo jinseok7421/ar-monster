@@ -243,7 +243,9 @@ extension RoomViewController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // The tests on the build machine play through this: SIMCTL_CHILD_ROOM_SCRIPT holds the moves.
         guard let script = ProcessInfo.processInfo.environment["ROOM_SCRIPT"] else { return }
-        webView.callAsyncJavaScript(script, in: nil, in: .page) { result in NSLog("ROOM %@", "\(result)") }
+        // Not callAsyncJavaScript: that one ties the app to a part only iOS 26 has, and on iOS 18 it would not even open.
+        let say = "webkit.messageHandlers.room.postMessage({ what: 'log', text })"
+        webView.evaluateJavaScript("{ const say = (text) => \(say); (async () => {\n\(script)\n})().then((v) => say('success ' + v), (e) => say('failure ' + e)) }; 0")
     }
     #endif
 }
