@@ -494,12 +494,12 @@ export class Beast {
     const open = state.act === 'stagger' || state.phase === 'open' || state.act === 'sweep' || state.act === 'mend' || state.phase === 'stare' || (state.act === 'dive' && this.kind.weakAt === 'belly') || calls || flare > 0
     // A hidden weak spot folds away until it is bared.
     this.bare += ((this.kind.hidesCore && !open && !state.calm ? 0.3 : 1) - this.bare) * Math.min(1, dt * 9)
-    this.gone.value += ((state.act === 'hush' && state.phase !== 'open' ? 0.94 : 0) - this.gone.value) * Math.min(1, dt * (state.phase === 'open' ? 9 : 4))
+    this.gone.value += ((state.veil ?? (state.act === 'hush' && state.phase !== 'open' ? 0.94 : 0)) - this.gone.value) * Math.min(1, dt * (state.phase === 'open' ? 9 : 4))
     if (this.gone.value < 0.02) this.gone.value = 0 // or a few dots stay open for ever
     const seen = this.gone.value < 0.5
     this.core.visible = seen
     for (const p of Object.values(this.plates)) {
-      p.group.visible = seen
+      p.group.visible = seen && !state.unarmed // whoever has not come to fight wears none
       if (p.rise) { p.rise = Math.min(1, p.rise + dt * 2.2); p.group.scale.setScalar(p.rise); if (p.rise === 1) p.rise = 0 }
     }
     if (this.wait && (!this.wait() || (this.waited = (this.waited || 0) + dt) > 1)) this.wait = null // what it grows is still being got ready

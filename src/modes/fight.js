@@ -39,7 +39,7 @@ const READ = {
 const PARTS = { plate: ['갑옷이에요', '#cfc8bc'], body: ['', '#fff'], core: ['약점!', '#ffb04d'], rock: ['깼다', '#ffd36b'] }
 
 export class FightMode {
-  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, evolved = 0, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, boon = null, shadow = false, rush = 1, ease = 1, heard = 0, keen = false, tale = null, seed = (Math.random() * 1e9) | 0 }) {
+  constructor(game, { anchor, level, pet, species = 'bau', variant = 0, form = null, evolved = 0, ready = null, fresh = false, tries = 0, spell = 'spark', cut = null, first = false, room = 'wide', deep = null, boon = null, shadow = false, rush = 1, ease = 1, heard = 0, keen = false, tale = null, met = null, seed = (Math.random() * 1e9) | 0 }) {
     this.game = game
     this.over = 0
     this.variant = variant
@@ -64,7 +64,13 @@ export class FightMode {
       this.petBeast = ready?.petBeast || new Beast(pet.species, game.models[bodyKey(pet)], { variant: pet.variant, scale: bodySize(pet), form: pet.form, evolved: pet.evolved, gift: pet.wears })
       game.stage.world.add(this.petBeast.root)
     }
-    game.effects.openHole(anchor, this.beast.glowColour)
+    if (met) { // found, not called: it stands where it was, and was not ready for this
+      const { fight } = this
+      fight.started = true; fight.foe.yaw = met.yaw
+      if (fight.pet) Object.assign(fight.pet, met.pet)
+      for (const p of Object.values(this.beast.plates)) { p.rise = 0.01; p.group.scale.setScalar(0.01) }
+      fight.stagger(met.open)
+    } else game.effects.openHole(anchor, this.beast.glowColour)
     game.effects.heaven.open(shadow ? 'shadow' : species, this.beast.glowColour, anchor, this.body) // a gatekeeper brings its own sky
     game.effects.windColour = this.beast.glowColour
     game.effects.thrown = thrownBy(this.fight.species)
