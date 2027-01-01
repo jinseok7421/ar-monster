@@ -504,6 +504,9 @@ const game = {
       const last = save.pets.at(-1)?.species, side = COMERS[save.side?.at]?.[0]
       if (last && side && side !== last && COMERS[one.at][0] === last) this.takeOther()
       if (save.side && save.pets.some((p) => p.species === COMERS[save.side.at]?.[0])) delete save.side // and no sign of an old friend stands there for ever: another one is drawn
+      // Two alike are no choice. A rarer one, and one that got away, are worth more than that and stay.
+      const [now, kept] = [save.next, save.side?.at].map((at) => COMERS[at] && { species: COMERS[at][0], variant: COMERS[at][1] })
+      if (kept && temperOf(kept) === temperOf(now) && gradeOf(kept.species).from <= gradeOf(now.species).from && !this.owed(kept) && !this.lost(kept)) delete save.side
       store(save)
     }
     const [species, variant] = COMERS[save.next]

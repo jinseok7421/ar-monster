@@ -222,7 +222,7 @@ export class HuntMode {
       case 'pardon': game.hud.call(this.help.name, `${withEnd(this.pet.name, '이', '가')} 달래 줬어요. 조심하세요`, 'good', 1.8); play('purr', { ...this.petAt, y: 0.4 }, this.petBeast.kind); sign('♥'); buzz(60); break
       case 'tell': this.act('idle', 9); play('chirp', high, beast.kind); buzz(20); sign('?'); break
       case 'look': this.act('idle', 9); buzz(60); break
-      case 'note': play(`node${[0, 2, 1, 3, 2, 4][how.note % 6]}`, high); sign('♪'); break
+      case 'note': play(`node${[0, 2, 1, 3, 2, 4][how.note % 6]}`, high); sign('♪'); game.effects.ring(at, this.colour, 0.3 + 0.7 * Math.min(1, (how.note + 1) / how.bar), 0.6); break // the widest ring is the last note: stop
       case 'come': this.act('idle', 1); break
       case 'tilt': play('chirp', high, beast.kind); buzz(60); sign('?'); break
       case 'same': this.act('happy', 0.9); play('purr', high, beast.kind); sign('♥'); buzz(20); break
