@@ -1,7 +1,7 @@
 // The monster is not called, it is found. The pet notices something, footprints lead through the room, and whoever comes
 // near in the way its temper asks for (see game/approach.js) may strike it unawares, give it food or let it go.
 // A phone knows nothing of beds and walls, so nothing is ever hidden behind them: it is unseen until the player is near.
-import { approach, WAYS } from '../game/approach.js'
+import { approach, helpOf, WAYS } from '../game/approach.js'
 import { temperOf } from '../game/temper.js'
 import { kindOf, calledIn } from '../game/evolved.js'
 import { gradeOf } from '../game/species.js'
@@ -16,7 +16,7 @@ export const HUNT = {
   near: 2.5, nearSmall: 1.9, // from here on it can be seen
   far: [2.7, 3.2], farSmall: [2, 2.4], // how far off it is at first
   rests: [1, 2], rest: 1.25, // places where it has been before, and how near one has to come to see that it has gone on
-  blocked: 4.5, comes: 0.4, // whoever gets no nearer for so many seconds has a wall before them: it comes, unseen, at this pace
+  blocked: 3, comes: 0.6, // whoever gets no nearer for so many seconds has a wall before them: it comes, unseen, at this pace
   help: 11, // seconds of looking before an arrow helps
   flights: 2, // after so many it is gone for good
   food: [0, 0.9, 0.7, 0.5, 0.34, 0.22], first: 0.2, // chance with food right beside it, by grade; and what part of that from where it is first seen
@@ -32,16 +32,18 @@ export class HuntMode {
     Object.assign(this, { one, row, temper: temperOf(one), kind: kindOf(one) })
     this.way = WAYS[this.temper]
     // A broad one is met from further off: near means near to its skin.
-    this.touch = Math.max(0.62, 0.3 + this.kind.wide * 0.5)
+    this.help = helpOf(pet); this.taste = !!this.help.nose
+    this.touch = Math.max(this.temper === 'lively' ? 0.95 : 0.62, 0.3 + this.kind.wide * 0.5)
     this.near = this.small ? Math.max(HUNT.nearSmall, this.touch + 1.1) : Math.max(HUNT.near, this.touch + 1.6)
+    this.range = (this.small ? HUNT.farSmall : HUNT.far).map((d) => Math.max(d, this.near + 0.25)) // never met before it was looked for
     this.colour = beast.glowColour
     this.high = (this.kind.tall || 0.8) * 0.55
     this.petAt = { x: at.x, z: at.z, yaw: at.yaw, speed: 0, act: 'appear', phase: '', t: 0, length: 1.15, calm: true }
     const look = game.body.look
     this.at = { x: 0, z: 0, yaw: 0, speed: 0, act: 'idle', phase: '', t: 0, length: 1, calm: true, unarmed: true, veil: 1 }
-    Object.assign(this.at, this.place(Math.atan2(look.x, look.z), [0.9, 2], this.small ? HUNT.farSmall : HUNT.far))
+    Object.assign(this.at, this.place(Math.atan2(look.x, look.z), [0.9, 2], this.range))
     this.step = 'sense'
-    this.rests = HUNT.rests[this.random() < 0.5 ? 0 : 1]
+    this.rests = HUNT.rests[this.help.quick || this.random() < 0.5 ? 0 : 1]
     this.time = this.sought = this.beat = this.fled = this.shine = 0
     beast.gone.value = 1
     beast.root.visible = false
@@ -109,7 +111,7 @@ export class HuntMode {
   // The pet comes out, and is the first to notice.
   sense(dt) {
     const { petAt, pet, game } = this
-    if (petAt.act === 'appear') { if (petAt.t < 1.2) return; this.act('idle', 1, petAt); petAt.t = 1.2; play('chirp', { ...petAt, y: 0.4 }, this.petBeast.kind); play('rustle', this.at); buzz(20); game.hud.guide(`${withEnd(pet.name, '이', '가')} 무언가 느꼈어요`, `${withEnd(pet.name, '이', '가')} 보는 쪽으로 몸을 돌려 보세요`); game.hud.float(game.stage.onScreen(petAt, 0.9), '!', 'love') }
+    if (petAt.act === 'appear') { if (petAt.t < 1.2) return; this.act('idle', 1, petAt); petAt.t = 1.2; play('chirp', { ...petAt, y: 0.4 }, this.petBeast.kind); play('rustle', this.at); buzz(20); game.hud.guide(`${withEnd(pet.name, '이', '가')} 무언가 느꼈어요`, `${withEnd(pet.name, '이', '가')} 보는 쪽으로 몸을 돌려 보세요`); game.hud.call(this.help.name, this.help.text, 'good', 2.2); game.hud.float(game.stage.onScreen(petAt, 0.9), '!', 'love') }
     petAt.yaw = turn(petAt.yaw, angleTo(petAt, this.at), dt * 4)
     if (petAt.t > 2.6) this.begin()
   }
@@ -143,14 +145,14 @@ export class HuntMode {
 
   // It was here a moment ago: a wet spot, and the prints go on.
   goneOn() {
-    const { at, game } = this, here = { x: at.x, z: at.z }
+    const { at, game, pet } = this, here = { x: at.x, z: at.z }
     this.rests--; this.been = true
     game.effects.ring(here, this.colour, 0.8); game.effects.burst({ x: here.x, y: 0.1, z: here.z }, { count: 26, colour: this.colour, speed: 0.9, size: 0.05, life: 0.9, fall: 2, up: 1, spread: 0.3 })
     play('rustle', here); play('chirp', { ...this.petAt, y: 0.4 }, this.petBeast.kind); buzz(60)
     // The first place tells what it is like, so that one can be ready; the second what it eats.
-    if (!this.told) { this.told = true; game.hud.call('방금까지 여기 있었어요', this.way.trace, '', 2.2) }
+    if (!this.told) { this.told = true; if (this.help.nose) game.hud.call(`${pet.name}: ${TREATS[likes(this.one.species)]} 냄새!`, this.way.trace, 'good', 2.4); else game.hud.call('방금까지 여기 있었어요', this.way.trace, '', 2.2) }
     else { this.taste = true; game.hud.call(`${TREATS[likes(this.one.species)]} 부스러기다!`, '좋아하는 먹이를 알았어요 · 먹이 +10%', 'good', 2.2) }
-    Object.assign(at, this.place(angleTo(game.body, here), [0.9, 1.9], this.small ? HUNT.farSmall : HUNT.far))
+    Object.assign(at, this.place(angleTo(game.body, here), [0.9, 1.9], this.range))
     this.trail(here); this.begin()
   }
 
@@ -158,7 +160,7 @@ export class HuntMode {
     const { game, at, way } = this, { save } = game
     this.step = 'met'
     at.yaw = angleTo(at, game.body) + (this.random() < 0.5 ? -1 : 1) * this.between([1, 1.9]) // not turned to the player
-    this.how = approach(this.one, { near: this.near, touch: this.touch, row: this.row, random: this.random })
+    this.how = approach(this.one, { near: this.near, touch: this.touch, row: this.row, grade: this.kind.grade, help: this.help, random: this.random })
     this.how.start(at, game.body)
     this.act(way.act, LENGTH[way.act])
     this.voice = 1.2; this.sounds = 0
@@ -176,7 +178,7 @@ export class HuntMode {
       run()
     }
     game.hud.buttons([
-      { text: '기습', id: 'strike', main: true, do: pick(() => game.huntFight(this, this.worth(HUNT.open))) },
+      { text: '기습', id: 'strike', main: true, do: pick(() => game.huntFight(this, this.daze)) },
       { text: '먹이', id: 'feed', do: pick(() => this.throwFood()) },
       { text: '보내기', id: 'letgo', do: pick(() => this.letGo()) },
     ])
@@ -184,9 +186,11 @@ export class HuntMode {
   // How much the nearness is worth. The last steps count most.
   get nearness() { return this.how?.nearness || 0 }
   worth([least, most]) { return least + (most - least) * this.nearness ** 1.35 }
+  get daze() { return this.worth(HUNT.open) + (this.help.daze || 0) }
   get chance() {
     const { save } = this.game, most = HUNT.food[this.kind.grade]
-    return clamp(Math.round((this.worth([most * HUNT.first, most]) + 0.1 * Math.min(3, save.failed || 0) + (this.taste || knownTreat(save, this.one.species) ? 0.1 : 0)) * 20) / 20, 0.05, 0.95)
+    if (most === HUNT.food[1] && this.taste && this.nearness > 0.9) return 1 // a common one, its favourite, from right beside it
+    return clamp(Math.round(((this.help.sweet || 0) + this.worth([most * HUNT.first, most]) + 0.1 * Math.min(3, save.hunt?.fed || 0) + (this.taste || knownTreat(save, this.one.species) ? 0.1 : 0)) * 20) / 20, 0.05, 0.95)
   }
 
   met(dt) {
@@ -215,6 +219,7 @@ export class HuntMode {
     const { at, game, how, beast } = this, { hud, stage } = game, high = { ...at, y: this.high }, sign = (s) => hud.float(stage.onScreen(at, this.high * 2), s, 'love')
     switch (e) {
       case 'busy': this.act(this.way.act, LENGTH[this.way.act] || 1); break
+      case 'pardon': game.hud.call(this.help.name, `${withEnd(this.pet.name, '이', '가')} 달래 줬어요. 조심하세요`, 'good', 1.8); play('purr', { ...this.petAt, y: 0.4 }, this.petBeast.kind); sign('♥'); buzz(60); break
       case 'tell': this.act('idle', 9); play('chirp', high, beast.kind); buzz(20); sign('?'); break
       case 'look': this.act('idle', 9); buzz(60); break
       case 'note': play(`node${[0, 2, 1, 3, 2, 4][how.note % 6]}`, high); sign('♪'); break
@@ -258,16 +263,16 @@ export class HuntMode {
   // What it would bring to act now, on the buttons themselves.
   offer() {
     const say = (id, text) => { const e = document.getElementById(id); if (e && e.textContent !== text) e.textContent = text }
-    say('strike', this.unseen ? '기습 ?' : `기습 ${this.worth(HUNT.open).toFixed(1)}초`)
+    say('strike', this.unseen ? '기습 ?' : `기습 · ${this.daze.toFixed(1)}초 기절`)
     say('feed', this.unseen ? '먹이 ?' : `먹이 ${Math.round(this.chance * 100)}%`)
   }
 
   flee() {
     const { at, game } = this
-    this.unseen = false; this.fled++; game.hud.hold(0)
+    this.unseen = false; this.fled++; game.hud.hold(0); game.hud.arrow(null)
     this.step = 'run'
     this.last = { x: at.x, z: at.z }
-    this.goal = this.place(angleTo(game.body, at), [0.8, 1.4], this.small ? HUNT.farSmall : HUNT.far)
+    this.goal = this.place(angleTo(game.body, at), [0.8, 1.4], this.range)
     this.act('hop', 0.45)
     game.hud.guide(''); this.leave()
     game.hud.call('눈치챘다!', this.fled >= HUNT.flights ? '멀리 달아나요' : '저쪽으로 달아나요', 'warn', 1.6)

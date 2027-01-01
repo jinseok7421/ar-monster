@@ -307,7 +307,7 @@ export class Fight {
           f.yaw = turn(f.yaw, angleTo(f, me) + (this.chest.z < -0.08 ? Math.PI : 0), dt * 9)
           if (!this.kind.floats) f.y = RULES.toss.high * smooth((f.t - (f.data.up || 0)) / 0.25) * smooth((f.length - f.t) / 0.25)
         }
-        if (done) { f.poise = 0; this.go('circle', 0.9 * this.rest) }
+        if (done) { f.poise = 0; this.go('circle', this.first && this.crept !== undefined && !this.woke ? 6 : 0.9 * this.rest); this.woke = true } // the very first one, found: time to try the light all the same
         break
     }
   }
@@ -838,6 +838,7 @@ export class Fight {
     const f = this.foe
     this.crept = near; this.started = true
     for (const p of ORDER) f.plates[p] = near >= 0.9 ? 0 : f.plates[p] * (1 - 0.7 * near)
+    f.hpMax *= 0.82; f.hp = Math.min(f.hp, f.hpMax) // whoever has walked up to it has done a part of the work
     f.hp -= f.hpMax * 0.18 * near ** 1.5
     this.stagger(open)
   }

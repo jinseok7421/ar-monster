@@ -1,4 +1,5 @@
 // What the player has gathered: every kind, and every kind in each of its two grown shapes.
+import { temperOf } from './temper.js'
 import { canEvolve } from './evolved.js'
 import { COMERS, GRADES, KEEPERS, NEWCOMERS, ROUTE, SPECIES, WILD } from './species.js'
 
@@ -27,8 +28,8 @@ const pick = (all, weight, rand) => { let left = rand() * all.reduce((n, a) => n
 // Who comes next, as { at: number in COMERS, form }. First the grade is drawn, then one of that grade, and whatever is still
 // missing turns up more often. free: the end of the way has been seen, and the gatekeepers come up from there now and then.
 // A second sign beside the next one, of another kind, so that there is something to choose.
-export function drawOther(pets, level, next, rand = Math.random, row = 0) {
-  for (let i = 0; i < 40; i++) { const one = drawNext(pets, level, rand, false, ROUTE.length, row); if (COMERS[one.at][0] !== COMERS[next]?.[0]) return one }
+export function drawOther(pets, level, next, rand = Math.random, row = 0, road = ROUTE.length) { // those of the road wait for their turn
+  for (let i = 0; i < 40; i++) { const one = drawNext(pets, level, rand, false, ROUTE.length, row); if (COMERS[one.at][0] !== COMERS[next]?.[0] && !(one.at < ROUTE.length && one.at >= road) && (i > 25 || temperOf({ species: COMERS[one.at][0] }) !== temperOf({ species: COMERS[next]?.[0] }))) return one } // of another temper, if there is one
   return null
 }
 export function drawNext(pets, level, rand = Math.random, free = false, road = ROUTE.length, row = 0) { // row: how often in a row the player has come near; rarer ones get curious
