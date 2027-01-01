@@ -74,7 +74,7 @@ const game = {
   // Who is at the side, who comes next, and who waits at the gate.
   fetchSoon() {
     const { save } = this
-    return Promise.all([this.pet, this.nextOne(), save.run && !save.run.foe.shadow && save.run.foe, this.pet && evolves(this.pet) && { ...this.pet, evolved: 1 }].filter(Boolean).map((o) => this.fetchBody(bodyKey(o))))
+    return Promise.all([this.pet, this.nextOne(), this.pet && this.otherOne(), save.run && !save.run.foe.shadow && save.run.foe, this.pet && evolves(this.pet) && { ...this.pet, evolved: 1 }].filter(Boolean).map((o) => this.fetchBody(bodyKey(o))))
   },
   // A phone has little memory: only the bodies in use and those fetched last stay.
   shed(...using) {
