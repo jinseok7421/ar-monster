@@ -66,10 +66,12 @@ export class FightMode {
     }
     if (met) { // found, not called: it stands where it was, and was not ready for this
       const { fight } = this
-      fight.started = true; fight.foe.yaw = met.yaw
+      fight.foe.yaw = met.yaw
       if (fight.pet) Object.assign(fight.pet, met.pet)
       for (const p of Object.values(this.beast.plates)) { p.rise = 0.01; p.group.scale.setScalar(0.01) }
-      fight.stagger(met.open)
+      fight.ambush(met.near, met.open)
+      for (const p of Object.keys(this.beast.plates)) if (fight.foe.plates[p] <= 0) this.beast.breakPlate(p)
+      this.beast.crack(fight.foe.plates)
     } else game.effects.openHole(anchor, this.beast.glowColour)
     game.effects.heaven.open(shadow ? 'shadow' : species, this.beast.glowColour, anchor, this.body) // a gatekeeper brings its own sky
     game.effects.windColour = this.beast.glowColour

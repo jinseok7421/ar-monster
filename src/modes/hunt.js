@@ -1,53 +1,51 @@
-// A trial: the monster is not called, it is found. The pet notices something, wet footprints lead through the room,
-// and whoever comes near without a rush meets it at whatever it is doing. One kind only, for now.
+// The monster is not called, it is found. The pet notices something, footprints lead through the room, and whoever comes
+// near in the way its temper asks for (see game/approach.js) may strike it unawares, give it food or let it go.
 // A phone knows nothing of beds and walls, so nothing is ever hidden behind them: it is unseen until the player is near.
+import { approach, WAYS } from '../game/approach.js'
+import { temperOf } from '../game/temper.js'
+import { kindOf, calledIn } from '../game/evolved.js'
+import { gradeOf } from '../game/species.js'
+import { knownTreat, likes, TREATS } from '../game/close.js'
 import { clamp, dist, angleTo, turn, wrap } from '../game/math.js'
 import { play } from '../view/sound.js'
-import { print } from '../view/runes.js'
+import { feather, print } from '../view/runes.js'
 import { buzz } from '../app.js'
 import { withEnd } from '../words.js'
 
-export const PREY = 'isul'
 export const HUNT = {
   near: 2.5, nearSmall: 1.9, // from here on it can be seen
   far: [2.7, 3.2], farSmall: [2, 2.4], // how far off it is at first
   rests: [1, 2], rest: 1.25, // places where it has been before, and how near one has to come to see that it has gone on
   blocked: 4.5, comes: 0.4, // whoever gets no nearer for so many seconds has a wall before them: it comes, unseen, at this pace
   help: 11, // seconds of looking before an arrow helps
-  // It is busy, pricks up its ears, looks round, and is busy again: one may walk only while it is busy, and the nearer, the better.
-  // Each time it has looked it is busy for a shorter while. Sometimes it only pricks up its ears.
-  busy: [1, 2.9], shorter: 0.9, least: 0.5, tell: [0.7, 0.16], looks: [1, 2.2], // (tell: from far, from near: beside it there is hardly a warning)
-  loud: [0.78, 0.5], // m/s it does not hear, from far and from near
-  grace: 0.3, slip: [0.14, 0.085], // once it looks: seconds to come to a stop, and metres after which it has seen the player move
-  keener: 0.92, // each one come near to in a row makes the next one so much harder to fool
-  sudden: 0.45, // beside it, so often it looks round without any warning
-  touch: 0.62, // as near as one can get
   flights: 2, // after so many it is gone for good
-  chance: [0.2, 0.95], open: [0.8, 4.5], // from where it is first seen, to right beside it
+  food: [0, 0.9, 0.7, 0.5, 0.34, 0.22], first: 0.2, // chance with food right beside it, by grade; and what part of that from where it is first seen
+  open: [0.8, 4.5], // seconds it is dazed when struck from there, and from right beside it
 }
-// What it is at says how it will behave: id, words, how long it stays busy, how often it only pricks up its ears, how often it looks without warning
-const DOES = [['sleep', '자고 있어요. 푹 자지만 번쩍 깨요', 1.45, 0.1, 1.5], ['eat', '바닥의 이슬을 핥고 있어요', 1, 0.25, 1], ['sing', '노래해요. 자꾸 돌아보는 척해요', 0.8, 0.5, 0.6]]
-const LENGTH = { eat: 2.2, sing: 2.4, sleep: 9 }
+const LENGTH = { eat: 2.2, sing: 2.4, sleep: 9, hop: 0.5, idle: 1 }
 const MARKS = 12, GAP = 0.25
 
 export class HuntMode {
-  constructor(game, { beast, petBeast, pet, at, seed = Math.random }) {
+  constructor(game, { beast, petBeast, pet, at, one, row = 0, seed = Math.random }) {
     Object.assign(this, { game, beast, petBeast, pet, random: seed })
     this.small = game.set.room === 'small'
-    this.keen = HUNT.keener ** Math.min(8, game.huntRow || 0)
-    this.near = this.small ? HUNT.nearSmall : HUNT.near
+    Object.assign(this, { one, row, temper: temperOf(one), kind: kindOf(one) })
+    this.way = WAYS[this.temper]
+    // A broad one is met from further off: near means near to its skin.
+    this.touch = Math.max(0.62, 0.3 + this.kind.wide * 0.5)
+    this.near = this.small ? Math.max(HUNT.nearSmall, this.touch + 1.1) : Math.max(HUNT.near, this.touch + 1.6)
     this.colour = beast.glowColour
-    this.high = (beast.kind.tall || 0.8) * 0.55
+    this.high = (this.kind.tall || 0.8) * 0.55
     this.petAt = { x: at.x, z: at.z, yaw: at.yaw, speed: 0, act: 'appear', phase: '', t: 0, length: 1.15, calm: true }
     const look = game.body.look
     this.at = { x: 0, z: 0, yaw: 0, speed: 0, act: 'idle', phase: '', t: 0, length: 1, calm: true, unarmed: true, veil: 1 }
     Object.assign(this.at, this.place(Math.atan2(look.x, look.z), [0.9, 2], this.small ? HUNT.farSmall : HUNT.far))
     this.step = 'sense'
     this.rests = HUNT.rests[this.random() < 0.5 ? 0 : 1]
-    this.time = this.sought = this.beat = this.wary = this.fled = this.shine = 0
+    this.time = this.sought = this.beat = this.fled = this.shine = 0
     beast.gone.value = 1
     beast.root.visible = false
-    this.marks = Array.from({ length: MARKS }, () => game.effects.floorSign(print(), 0.085))
+    this.marks = Array.from({ length: MARKS }, () => game.effects.floorSign(this.kind.foot === undefined && this.kind.floats ? feather() : print(), 0.085 * clamp(this.kind.wide / 0.75, 0.85, 1.7)))
     for (const m of this.marks) m.material.color.set(this.colour)
     this.trail(at)
     play('dig', at)
@@ -90,7 +88,7 @@ export class HuntMode {
       if (!this.beast) return // handed on to what comes next
     } else hud.arrow(null)
     beast.root.visible = at.veil < 1
-    beast.update(go, at, (this.step === 'met' && this.mood !== 'busy') || this.step === 'feed' || this.step === 'bye' ? body : null)
+    beast.update(go, at, (this.step === 'met' && this.how.mood !== 'busy') || this.step === 'feed' || this.step === 'bye' ? body : null)
     this.petBeast.update(go, petAt, at)
     this.drawTrail(go)
     effects.update(go, null, body)
@@ -149,24 +147,34 @@ export class HuntMode {
     this.rests--; this.been = true
     game.effects.ring(here, this.colour, 0.8); game.effects.burst({ x: here.x, y: 0.1, z: here.z }, { count: 26, colour: this.colour, speed: 0.9, size: 0.05, life: 0.9, fall: 2, up: 1, spread: 0.3 })
     play('rustle', here); play('chirp', { ...this.petAt, y: 0.4 }, this.petBeast.kind); buzz(60)
-    game.hud.call('방금까지 여기 있었어요', '발자국이 이어져요', '', 1.5)
+    // The first place tells what it is like, so that one can be ready; the second what it eats.
+    if (!this.told) { this.told = true; game.hud.call('방금까지 여기 있었어요', this.way.trace, '', 2.2) }
+    else { this.taste = true; game.hud.call(`${TREATS[likes(this.one.species)]} 부스러기다!`, '좋아하는 먹이를 알았어요 · 먹이 +10%', 'good', 2.2) }
     Object.assign(at, this.place(angleTo(game.body, here), [0.9, 1.9], this.small ? HUNT.farSmall : HUNT.far))
     this.trail(here); this.begin()
   }
 
   meet() {
-    const { game, at } = this
-    this.step = 'met'; this.wary = 0
-    this.does = DOES[Math.floor(this.random() * DOES.length)]
-    this.act(this.does[0], LENGTH[this.does[0]])
+    const { game, at, way } = this, { save } = game
+    this.step = 'met'
     at.yaw = angleTo(at, game.body) + (this.random() < 0.5 ? -1 : 1) * this.between([1, 1.9]) // not turned to the player
-    this.voice = 1.2; this.looked = 0; this.turnTo = at.yaw
-    this.phase('busy')
+    this.how = approach(this.one, { near: this.near, touch: this.touch, row: this.row, random: this.random })
+    this.how.start(at, game.body)
+    this.act(way.act, LENGTH[way.act])
+    this.voice = 1.2; this.sounds = 0
     game.hud.arrow(null)
-    game.hud.call('찾았다!', this.does[1], 'good', 1.3)
+    const fresh = !save.seen[`way-${this.temper}`], who = calledIn(this.one)
+    this.lesson = fresh ? 5 : 0 // how this one wants to be met is said for so long, once
+    if (fresh) { save.seen[`way-${this.temper}`] = true; game.keep() }
+    game.hud.call(`${who} 발견!`, `${gradeOf(this.one.species).name} · ${way.found}`, 'good', 1.8)
     game.effects.ring(at, this.colour, 1)
     play('knot'); buzz(60)
-    const pick = (run) => () => { if (game.body.resting) return game.body.wake(); if (game.body.steady && this.step === 'met') run() }
+    const pick = (run) => () => {
+      if (game.body.resting) return game.body.wake()
+      if (!game.body.steady || this.step !== 'met') return
+      if (this.unseen) { play('empty'); return game.hud.call('먼저 돌아보세요', '', '', 0.9) }
+      run()
+    }
     game.hud.buttons([
       { text: '기습', id: 'strike', main: true, do: pick(() => game.huntFight(this, this.worth(HUNT.open))) },
       { text: '먹이', id: 'feed', do: pick(() => this.throwFood()) },
@@ -174,54 +182,89 @@ export class HuntMode {
     ])
   }
   // How much the nearness is worth. The last steps count most.
-  get nearness() { return clamp((this.near - dist(this.game.body, this.at)) / (this.near - HUNT.touch), 0, 1) }
-  by([far, near]) { return far + (near - far) * this.nearness }
+  get nearness() { return this.how?.nearness || 0 }
   worth([least, most]) { return least + (most - least) * this.nearness ** 1.35 }
-
-  phase(name) {
-    this.mood = name; this.left = 0; this.moodT = 0
-    if (name === 'busy') { this.left = this.does[2] * this.between(HUNT.busy) * Math.max(HUNT.least, HUNT.shorter ** this.looked); this.act(this.does[0], LENGTH[this.does[0]]) }
-    if (name === 'tell') { this.left = this.by(HUNT.tell); this.act('idle', 9); play('chirp', { ...this.at, y: this.high }, this.beast.kind); buzz(20); this.game.hud.float(this.game.stage.onScreen(this.at, this.high * 2), '?', 'love') }
-    if (name === 'look') { this.act('idle', 9); this.left = this.between(HUNT.looks); this.looked++; buzz(60) }
+  get chance() {
+    const { save } = this.game, most = HUNT.food[this.kind.grade]
+    return clamp(Math.round((this.worth([most * HUNT.first, most]) + 0.1 * Math.min(3, save.failed || 0) + (this.taste || knownTreat(save, this.one.species) ? 0.1 : 0)) * 20) / 20, 0.05, 0.95)
   }
 
   met(dt) {
-    const { at, petAt, game } = this, { body, hud } = game, d = dist(body, at)
+    const { at, petAt, game, how } = this, { body, hud, stage } = game
     at.veil = 0
-    petAt.yaw = turn(petAt.yaw, angleTo(petAt, at), dt * 5)
-    if (petAt.act !== 'sit') this.act('sit', 9, petAt)
-    this.moodT += dt
-    if (this.moodT > this.left) this.phase(this.mood === 'busy' ? (this.random() < HUNT.sudden * this.does[4] * this.nearness ? 'look' : 'tell') : this.mood === 'tell' && this.random() > this.does[3] ? 'look' : 'busy')
-    const { mood } = this
-    if (mood === 'look') { // creeping on is seen as well: what counts is the way, not the pace
-      if (this.moodT < HUNT.grace || !this.stood) this.stood = { x: body.x, z: body.z, was: this.wary }
-      this.wary = clamp(Math.max(this.wary, this.stood.was * 0.5 + dist(body, this.stood) / (this.by(HUNT.slip) * this.keen)), 0, 1)
-    } else {
-      this.stood = null
-      const over = body.settled ? body.pace - this.by(HUNT.loud) * this.keen : 0
-      this.wary = clamp(this.wary + (over > 0 ? 0.5 + over * 2.2 : mood === 'busy' ? -0.3 : 0) * dt, 0, 1)
-    }
-    if (d < HUNT.touch * 0.7) this.wary = 1 // stepped on
-    if (this.wary >= 1) return this.flee()
-    at.yaw = turn(at.yaw, mood === 'look' ? angleTo(at, body) : this.turnTo, dt * (mood === 'look' ? 7 : 3))
-    if (mood === 'busy' && at.t > at.length + 0.5) this.act(at.act, at.length)
-    hud.hold(this.wary) // the ring fills as it grows wary
-    if (mood === 'look') hud.guide('멈추세요!', '이쪽을 보고 있어요')
-    else if (mood === 'tell') hud.guide('귀를 쫑긋…', '곧 돌아볼지도 몰라요')
-    else hud.guide(this.nearness > 0.93 ? '바로 곁이에요' : '지금 다가가세요', this.nearness > 0.93 ? '더 가까이 갈 수 없어요. 지금이에요' : '가까울수록 좋아요')
+    // The pet keeps out of the way, beside the player and a little behind.
+    const a = angleTo(body, at), aside = { x: body.x - Math.cos(a) * 0.85 - Math.sin(a) * 0.35, z: body.z + Math.sin(a) * 0.85 - Math.cos(a) * 0.35 }
+    if (dist(petAt, aside) > (petAt.act === 'sit' ? 0.7 : 0.12)) { if (petAt.act === 'sit') this.act('idle', 1, petAt); this.go(dt, petAt, aside, 1.1, 0.1) } else { petAt.yaw = turn(petAt.yaw, angleTo(petAt, at), dt * 5); if (petAt.act !== 'sit') this.act('sit', 9, petAt) }
+    const was = how.wary
+    for (const e of how.update(dt, body, at)) this.heard(e)
+    if (how.wary >= 1) return this.flee()
+    if (was < 0.5 && how.wary >= 0.5) { buzz(20); hud.float(stage.onScreen(at, this.high * 2), '!', 'love') }
+    if (at.act !== 'idle' && at.t > at.length + 0.4) this.act(how.mood === 'busy' ? this.way.act : 'idle', LENGTH[this.way.act] || 1)
+    const p = stage.onScreen(at, this.high)
+    this.unseen = this.temper === 'curious' && how.mood === 'creep'
+    hud.arrow(this.unseen || p.inside ? null : p) // some of them will not stay in one place
+    hud.hold(how.wary) // the ring fills as it grows wary
+    this.lesson -= dt
+    if (this.lesson > 0 && !['look', 'tell', 'tilt'].includes(how.mood)) hud.guide(this.way.found, this.way.first); else hud.guide(...this.words())
     this.offer()
-    if (mood === 'busy' && (this.voice -= dt) <= 0) { this.voice = 2.6; play({ sleep: 'purr', eat: 'munch', sing: 'song' }[at.act] || 'purr', { ...at, y: this.high }, this.beast.kind) }
+    if ((this.voice -= dt) <= 0) this.murmur()
+  }
+
+  // What has just happened with it: heard, felt and seen, so that no one of them is needed.
+  heard(e) {
+    const { at, game, how, beast } = this, { hud, stage } = game, high = { ...at, y: this.high }, sign = (s) => hud.float(stage.onScreen(at, this.high * 2), s, 'love')
+    switch (e) {
+      case 'busy': this.act(this.way.act, LENGTH[this.way.act] || 1); break
+      case 'tell': this.act('idle', 9); play('chirp', high, beast.kind); buzz(20); sign('?'); break
+      case 'look': this.act('idle', 9); buzz(60); break
+      case 'note': play(`node${[0, 2, 1, 3, 2, 4][how.note % 6]}`, high); sign('♪'); break
+      case 'come': this.act('idle', 1); break
+      case 'tilt': play('chirp', high, beast.kind); buzz(60); sign('?'); break
+      case 'same': this.act('happy', 0.9); play('purr', high, beast.kind); sign('♥'); buzz(20); break
+      case 'wrong': case 'late': play('whimper', high, beast.kind); buzz(20); sign('…'); break
+      case 'hop': this.act('happy', 0.6); play('step', at); if (how.nearness > 0.6) { play('chirp', high, beast.kind); buzz(20) } break
+      case 'shy': play('chirp', high, beast.kind); buzz(20); break
+      case 'seen': if (how.peeks) { play('knot', high); buzz(20) } break
+      case 'side': play('whoosh', high); break
+    }
+  }
+  murmur() {
+    const { at, how, beast, temper } = this, high = { ...at, y: this.high }
+    if (this.unseen) { // steps behind one's back: the nearer, the quicker. A phone without sound trembles, one without that says so in words.
+      this.voice = how.t < 0.5 ? 0.1 : how.nearness > 0.97 ? 0.16 : clamp(0.95 - how.nearness * 0.72, 0.2, 1); if (how.t >= 0.5) { play(this.kind.floats && this.kind.foot === undefined ? 'flap' : 'step', at); play('rustle', at); buzz(15) } return
+    }
+    this.voice = 2.6
+    if (how.mood === 'busy' && temper !== 'singer') play(temper === 'sleepy' ? 'purr' : 'munch', high, beast.kind)
+    else if (temper === 'proud') play('growl', high, beast.kind)
+    else if (temper === 'cuddly' && how.mood === 'come') play('chirp', high, beast.kind)
+  }
+
+  words() {
+    const { how, temper } = this, { mood } = how, beside = how.nearness > 0.93
+    if (mood === 'look') return ['멈추세요!', temper === 'singer' ? '노래가 다시 시작될 때까지' : '이쪽을 보고 있어요']
+    if (mood === 'tell') return ['귀를 쫑긋…', '곧 돌아볼지도 몰라요']
+    if (mood === 'tilt') return [`${how.lean > 0 ? '오른쪽' : '왼쪽'}으로 갸웃?`, '폰도 같은 쪽으로 기울여 주세요']
+    if (this.unseen) return ['쉿, 오고 있어요', how.nearness > 0.97 ? '바로 곁이에요!' : how.nearness > 0.6 ? '발소리가 가까워요' : '발소리가 빨라지면 돌아봐요']
+    if (beside) return ['바로 곁이에요', '지금이에요!']
+    switch (temper) {
+      case 'singer': return ['노래할 때 걸으세요', '♪'.repeat(how.note + 1) + '·'.repeat(Math.max(0, how.bar - how.note - 1))]
+      case 'cuddly': return mood === 'come' ? ['그대로 낮추고 있으세요', '이쪽으로 오고 있어요'] : ['몸을 낮춰 보세요', '서 있으면 커 보여서 무서워해요']
+      case 'lively': return mood === 'shy' ? ['쫓아가면 멀어져요', '그 자리에 가만히 서 보세요'] : ['가만히 서 있으세요', how.time > 14 ? '슬슬 싫증을 내요. 다음에 오면 잡아요' : '코앞까지 온 순간을 잡아요']
+      case 'curious': return ['안 보는 척해 보세요', '고개를 돌리면 몰래 와요']
+      case 'proud': return !how.held ? ['눈을 놓쳤어요!', '화면 가운데에 두세요'] : how.meek ? ['머뭇거리지 마세요', '얕보기 시작해요'] : mood === 'side' ? ['옆으로 비켜요', '눈으로 따라가세요'] : ['눈을 떼지 마세요', '그대로 천천히 다가가요']
+    }
+    return ['지금 다가가세요', '가까울수록 좋아요']
   }
   // What it would bring to act now, on the buttons themselves.
   offer() {
     const say = (id, text) => { const e = document.getElementById(id); if (e && e.textContent !== text) e.textContent = text }
-    say('strike', `기습 ${this.worth(HUNT.open).toFixed(1)}초`)
-    say('feed', `먹이 ${Math.round(this.worth(HUNT.chance) * 20) * 5}%`)
+    say('strike', this.unseen ? '기습 ?' : `기습 ${this.worth(HUNT.open).toFixed(1)}초`)
+    say('feed', this.unseen ? '먹이 ?' : `먹이 ${Math.round(this.chance * 100)}%`)
   }
 
   flee() {
     const { at, game } = this
-    this.fled++; game.hud.hold(0)
+    this.unseen = false; this.fled++; game.hud.hold(0)
     this.step = 'run'
     this.last = { x: at.x, z: at.z }
     this.goal = this.place(angleTo(game.body, at), [0.8, 1.4], this.small ? HUNT.farSmall : HUNT.far)
@@ -235,21 +278,21 @@ export class HuntMode {
     if (at.t > at.length) { at.t = 0; play('step', at) }
     this.ran = (this.ran || 0) + dt
     this.go(dt, at, this.goal, 2.1)
-    at.veil = clamp((this.ran - 0.5) / 0.7, 0, 1)
+    at.lean = 0; at.veil = clamp((this.ran - 0.5) / 0.7, 0, 1)
     if (this.ran < 1.5) return
     this.ran = 0
     if (this.fled >= HUNT.flights) return this.game.huntOver('fled')
-    Object.assign(at, this.goal); this.wary = 0; at.veil = 1
+    Object.assign(at, this.goal); at.veil = 1
     this.act('idle'); this.trail(this.last); this.begin()
   }
 
   // ---- what the player may do -----------------------------------------------------
   throwFood() {
     const { game, at } = this, { body, effects, stage } = game, a = angleTo(at, body), fly = 0.65
-    game.huntNear(this); this.step = 'feed'; this.odds = Math.round(this.worth(HUNT.chance) * 20) / 20; game.hud.hold(0)
+    this.mouth = Math.min((this.kind.mouth?.z || 0.15) + 0.2, dist(at, body) - 0.2); this.step = 'feed'; this.odds = this.chance; at.lean = 0; game.hud.arrow(null); game.hud.hold(0)
     game.hud.buttons([]); game.hud.guide('')
-    const o = this.food = { mesh: effects.makeFood('peach'), x: body.x - Math.sin(a) * 0.35, y: body.y - 0.25, z: body.z - Math.cos(a) * 0.35, t: 0 }
-    const to = { x: at.x + Math.sin(a) * 0.34, z: at.z + Math.cos(a) * 0.34 }
+    const o = this.food = { mesh: effects.makeFood(this.taste || knownTreat(game.save, this.one.species) ? likes(this.one.species) : 'peach'), x: body.x - Math.sin(a) * 0.35, y: body.y - 0.25, z: body.z - Math.cos(a) * 0.35, t: 0 }
+    const to = { x: at.x + Math.sin(a) * this.mouth, z: at.z + Math.cos(a) * this.mouth }
     Object.assign(o, { vx: (to.x - o.x) / fly, vz: (to.z - o.z) / fly, vy: (4.9 * fly * fly - o.y + 0.045) / fly })
     stage.world.add(o.mesh); o.mesh.position.set(o.x, o.y, o.z)
     play('throw', o)
@@ -274,7 +317,7 @@ export class HuntMode {
 
   letGo() {
     const { game, at } = this
-    this.step = 'bye'; game.hud.hold(0)
+    at.lean = 0; this.step = 'bye'; game.hud.arrow(null); game.hud.hold(0)
     game.hud.buttons([]); game.hud.guide('')
     this.act('happy', 1.4)
     play('chirp', { ...at, y: this.high }, this.beast.kind)

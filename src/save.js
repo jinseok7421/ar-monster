@@ -32,7 +32,7 @@ function fits(save) {
   return box(save) && Array.isArray(save.pets) && save.pets.every((p) => p && Object.hasOwn(SPECIES, p.species) && !SPECIES[p.species].king && Object.hasOwn(SPECIES[p.species].variants, p.variant) && Number.isInteger(+p.variant) && typeof p.name === 'string' && ['wins', 'born', 'mood', 'met', 'more', 'evolved', 'close', 'told', 'due'].every((k) => count(p[k]))
       && (p.form == null || Object.hasOwn(SPECIES[p.species].forms, p.form)) && [p.tricks, p.offered].every((l) => l == null || (Array.isArray(l) && l.every((t) => typeof t === 'string' && Object.hasOwn(TRICKS, t)))))
     && (save.pets.length ? !!save.pets[save.active === undefined ? 0 : save.active] : true) && count(save.level, 1) && ['road', 'failed', 'fights', 'wins', 'tries', 'deep', 'ends', 'vowed', 'next', 'light'].every((k) => count(save[k])) && ['seen', 'met', 'cut', 'set', 'last', 'safe', 'box'].every((k) => box(save[k])) && Object.values(save.box || {}).every((g) => !!g && box(g) && g.n > 0 && count(g.n, 1) && typeof g.by === 'string' && count(g.on) && g.on <= 1e14 && isSpot(g.at)) && sums(save.won) && sums(save.tally)
-    && (save.next === undefined || !!COMERS[save.next] || !(save.version >= 2)) && (save.day === undefined || (typeof save.day?.of === 'string' && count(save.day.best)))
+    && (save.hunt === undefined || (box(save.hunt) && count(save.hunt.row) && count(save.hunt.top))) && (save.side === undefined || (box(save.side) && Number.isInteger(save.side.at) && !!COMERS[save.side.at])) && (save.missed === undefined || typeof save.missed === 'string') && (save.next === undefined || !!COMERS[save.next] || !(save.version >= 2)) && (save.day === undefined || (typeof save.day?.of === 'string' && count(save.day.best)))
 }
 const place = ([species, variant]) => ROUTE.findIndex(([s, v]) => s === species && v === variant)
 // Version 1 knew two kinds, and the order in which they come has changed. Whoever was already past the place
@@ -107,6 +107,9 @@ function clean(raw) {
   }))
   const one = {}
   if (raw.deep > 0) one.deep = whole(raw.deep, 0, 999)
+  if (raw.hunt && typeof raw.hunt === 'object') one.hunt = { row: whole(raw.hunt.row, 0, 9999), top: whole(raw.hunt.top, 0, 9999) }
+  if (Number.isInteger(raw.side?.at) && COMERS[raw.side.at]) one.side = { at: raw.side.at, form: Object.hasOwn(SPECIES[COMERS[raw.side.at][0]].forms, raw.side.form) ? raw.side.form : null }
+  if (/^[a-z]{1,20}-\d$/.test(raw.missed)) one.missed = raw.missed
   if (raw.ends > 0) one.ends = whole(raw.ends, 0, 9999)
   if (raw.vowed > 0) one.vowed = whole(raw.vowed, 0, 99)
   if (/^\d{4}-\d\d-\d\d$/.test(raw.day?.of)) one.day = { of: raw.day.of, best: whole(raw.day.best, 0, 999), ...(/^\d{4}-\d\d-\d\d$/.test(raw.day.last) && { last: raw.day.last }) }

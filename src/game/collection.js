@@ -26,13 +26,18 @@ const pick = (all, weight, rand) => { let left = rand() * all.reduce((n, a) => n
 
 // Who comes next, as { at: number in COMERS, form }. First the grade is drawn, then one of that grade, and whatever is still
 // missing turns up more often. free: the end of the way has been seen, and the gatekeepers come up from there now and then.
-export function drawNext(pets, level, rand = Math.random, free = false, road = ROUTE.length) {
+// A second sign beside the next one, of another kind, so that there is something to choose.
+export function drawOther(pets, level, next, rand = Math.random, row = 0) {
+  for (let i = 0; i < 40; i++) { const one = drawNext(pets, level, rand, false, ROUTE.length, row); if (COMERS[one.at][0] !== COMERS[next]?.[0]) return one }
+  return null
+}
+export function drawNext(pets, level, rand = Math.random, free = false, road = ROUTE.length, row = 0) { // row: how often in a row the player has come near; rarer ones get curious
   const shapes = (at, forms) => forms.map((form) => ({ at, form, weight: has(pets, ...COMERS[at], form || undefined) ? 1 : 6 }))
   if (free && rand() < WILD.keepers) return pick(KEEPERS.flatMap(([species], i) => shapes(ROUTE.length + i, [null, ...Object.keys(SPECIES[species].forms)])), (a) => a.weight, rand)
   const fromRoad = road < ROUTE.length && (road < WILD.alone || !NEWCOMERS.length || rand() >= WILD.between)
   if (fromRoad) return { at: road, form: null }
   const first = ROUTE.length + KEEPERS.length, may = COMERS.map(([species, variant], at) => ({ at, species, variant, grade: SPECIES[species].grade })).filter((o) => (o.at >= first || (o.at < ROUTE.length && road >= ROUTE.length)) && GRADES[o.grade].from <= level)
-  const grade = pick(Object.keys(GRADES).filter((g) => may.some((o) => o.grade === +g)), (g) => GRADES[g].often, rand)
+  const grade = pick(Object.keys(GRADES).filter((g) => may.some((o) => o.grade === +g)), (g) => GRADES[g].often * (1 + Math.min(8, row) * 0.12 * (g - 1)), rand)
   const kinds = [...new Set(may.filter((o) => o.grade === +grade).map((o) => o.species))]
   const species = pick(kinds, (s) => (pets.some((p) => p.species === s) ? 1 : 3) * (level < WILD.until && SPECIES[s].small ? WILD.small : 1), rand)
   const { at } = pick(may.filter((o) => o.species === species), (o) => (has(pets, o.species, o.variant) ? 1 : 3), rand), known = has(pets, ...COMERS[at])
