@@ -89,13 +89,13 @@ const game = {
     const ways = this.stage && !this.pet ? [] : [back] // in the room without a pet there is nowhere to go back to
     this.state = 'sheet'
     if (this.stage) hud.fight(false)
-    hud.sheet({ solid: !this.stage, title: `${called()} 부르는 중이에요`, big: '인터넷에서 모습을 받아 오고 있어요. 잠시만 기다려 주세요.', buttons: ways })
+    hud.sheet({ solid: !this.stage, title: this.purpose === 'hunt' ? '기척을 살피는 중이에요' : `${called()} 부르는 중이에요`, big: '인터넷에서 모습을 받아 오고 있어요. 잠시만 기다려 주세요.', buttons: ways })
     await Promise.race([Promise.all(this.lacking().map((s) => this.fetchBody(s))), new Promise((ok) => setTimeout(ok, 30000))])
     if (this.bringing !== turn) return
     this.bringing = null
     if (!this.lacking().length) return next()
     const others = this.pet && this.lacking().includes(bodyKey(this.pet)) && !(this.purpose !== 'care' && this.lacking()[0] === bodyKey(this.nextOne())) && this.save.pets.some((p) => this.models[bodyKey(p)])
-    hud.sheet({ solid: !this.stage, title: `${called()} 부르지 못했어요`, big: `인터넷 연결이 약한 것 같아요.${this.purpose === 'deep' ? ' 하트와 축복은 그대로 있어요.' : ''}`, buttons: [{ text: '다시 부르기', id: 'retry', do: () => this.bring(next) },
+    hud.sheet({ solid: !this.stage, title: this.purpose === 'hunt' ? '기척을 찾지 못했어요' : `${called()} 부르지 못했어요`, big: `인터넷 연결이 약한 것 같아요.${this.purpose === 'deep' ? ' 하트와 축복은 그대로 있어요.' : ''}`, buttons: [{ text: this.purpose === 'hunt' ? '다시 살피기' : '다시 부르기', id: 'retry', do: () => this.bring(next) },
       ...(others ? [{ text: '다른 펫과 가기', id: 'swap', quiet: true, do: () => this.choose(() => next()) }] : []), ...ways] })
   },
 
