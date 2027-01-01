@@ -22,6 +22,12 @@ jobs:
           cd ios && set -o pipefail
           xcodebuild -project RoomMonsters.xcodeproj -target RoomMonsters -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/phone" build | grep -E "error|warning: |BUILD" | sort -u
           du -sh "$RUNNER_TEMP/phone/Release-iphoneos/RoomMonsters.app"
+      - name: Wrap it up as a file a phone can be given, once signed
+        run: |
+          cd "$RUNNER_TEMP" && rm -rf Payload && mkdir Payload && cp -R phone/Release-iphoneos/RoomMonsters.app Payload/
+          zip -qry RoomMonsters.ipa Payload && ls -lh RoomMonsters.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: app-unsigned, path: "${{ runner.temp }}/RoomMonsters.ipa", retention-days: 5 }
       - name: Build for the simulator
         run: |
           cd ios && set -o pipefail
