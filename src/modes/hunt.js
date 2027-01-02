@@ -111,7 +111,7 @@ export class HuntMode {
   // The pet comes out, and is the first to notice.
   sense(dt) {
     const { petAt, pet, game } = this
-    if (petAt.act === 'appear') { if (petAt.t < 1.2) return; this.act('idle', 1, petAt); petAt.t = 1.2; play('chirp', { ...petAt, y: 0.4 }, this.petBeast.kind); play('rustle', this.at); buzz(20); game.hud.guide(`${withEnd(pet.name, '이', '가')} 무언가 느꼈어요`, `${withEnd(pet.name, '이', '가')} 보는 쪽으로 몸을 돌려 보세요`); game.hud.call(`${withEnd(pet.name, '이', '가')} 도와줘요`, this.help.text, 'good', 2.2); game.hud.float(game.stage.onScreen(petAt, 0.9), '!', 'love') }
+    if (petAt.act === 'appear') { if (petAt.t < 1.2) return; this.act('idle', 1, petAt); petAt.t = 1.2; play('chirp', { ...petAt, y: 0.4 }, this.petBeast.kind); play('rustle', this.at); buzz(20); game.hud.guide(`${withEnd(pet.name, '이', '가')} 무언가 느꼈어요`, `${withEnd(pet.name, '이', '가')} 보는 쪽으로 몸을 돌려 보세요`); game.hud.call('펫이 도와줘요', this.help.text, 'good', 2.2); game.hud.float(game.stage.onScreen(petAt, 0.9), '!', 'love') }
     petAt.yaw = turn(petAt.yaw, angleTo(petAt, this.at), dt * 4)
     if (petAt.t > 2.6) this.begin()
   }

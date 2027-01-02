@@ -46,6 +46,7 @@ const medalOf = (one, text = calledIn(one)) => { const src = nearFace(one); retu
 
 forPages(document.documentElement.style)
 const DESKTOP = new URLSearchParams(location.search).has('desktop')
+const REVIEW = 'https://github.com/jinseok7421/ar-monster/issues/new?template=review.yml'
 const alone = () => !APP && fromHome()
 const WHERE = DESKTOP ? 'desktop' : APP ? 'app' : place(navigator.userAgent, navigator.maxTouchPoints > 1)
 
@@ -333,7 +334,7 @@ const game = {
       { id: 'set-pace', sign: 'pace', title: `빠르기: ${set.pace === 'easy' ? '천천히' : '보통'}`, text: set.pace === 'easy' ? '몬스터가 예고를 길게 하고 더 오래 쉬어요. 다음 싸움부터 바뀌어요.' : '너무 빠르면 눌러서 천천히로 바꾸세요. 얻는 것은 같아요.', do: next('pace') },
       { id: 'set-room', sign: 'room', title: `공간: ${{ wide: '넓은 방', small: '좁은 방', spot: '거의 제자리' }[set.room]}`, text: { wide: '몬스터가 두 걸음쯤 앞에 있어요. 방이 좁으면 눌러서 바꾸세요.', small: '몬스터가 더 가까이에서, 덜 돌아다녀요. 더 좁으면 한 번 더 누르세요.', spot: '걷지 않아도 돼요. 몸을 돌리고 팔을 뻗으면 닿는 곳까지 와요. 싸울 때만 한 걸음 비켜설 자리가 필요해요.' }[set.room], do: next('room') },
       { id: 'set-calm', sign: 'calm', title: `번쩍이는 빛: ${set.calm ? '약하게' : '그대로'}`, text: '화면이 하얗게 번쩍이거나 붉어지는 것을 약하게 해요. 싸우는 규칙은 같아요.', do: next('calm') }],
-      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: back }] })
+      buttons: [{ text: '돌아가기', id: 'back', plain: true, do: back }, ...(this.stage || APP ? [] : [{ text: '후기 보내기', id: 'review', quiet: true, do: () => window.open(REVIEW, '_blank', 'noopener') }])] })
   },
 
   // ---- a break in the middle of a fight ---------------------------------------------

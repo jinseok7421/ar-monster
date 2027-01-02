@@ -1,0 +1,26 @@
+name: 후기 / Review
+description: 해 보신 느낌을 솔직하게 적어 주세요. 나쁜 점일수록 고맙습니다.
+title: '[후기] '
+body:
+- type: input
+  id: phone
+  attributes:
+    label: 쓰신 폰 / Your phone
+    placeholder: 예) 아이폰 15, 갤럭시 S23
+- type: textarea
+  id: stuck
+  attributes:
+    label: 어디에서 막히거나 헷갈렸나요? / Where did you get stuck?
+- type: dropdown
+  id: again
+  attributes:
+    label: 한 판 더 하고 싶었나요? / Would you play again?
+    options:
+    - 네 / Yes
+    - 글쎄요 / Maybe
+    - 아니요 / No
+- type: textarea
+  id: say
+  attributes:
+    label: 하고 싶은 말 / Anything else
+    description: 이 글은 누구나 볼 수 있습니다. 이름이나 연락처는 적지 마세요.
