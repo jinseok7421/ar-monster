@@ -111,7 +111,7 @@ export class HuntMode {
   // The pet comes out, and is the first to notice.
   sense(dt) {
     const { petAt, pet, game } = this
-    if (petAt.act === 'appear') { if (petAt.t < 1.2) return; this.act('idle', 1, petAt); petAt.t = 1.2; play('chirp', { ...petAt, y: 0.4 }, this.petBeast.kind); play('rustle', this.at); buzz(20); game.hud.guide(`${withEnd(pet.name, '이', '가')} 무언가 느꼈어요`, `${withEnd(pet.name, '이', '가')} 보는 쪽으로 몸을 돌려 보세요`); game.hud.call(this.help.name, this.help.text, 'good', 2.2); game.hud.float(game.stage.onScreen(petAt, 0.9), '!', 'love') }
+    if (petAt.act === 'appear') { if (petAt.t < 1.2) return; this.act('idle', 1, petAt); petAt.t = 1.2; play('chirp', { ...petAt, y: 0.4 }, this.petBeast.kind); play('rustle', this.at); buzz(20); game.hud.guide(`${withEnd(pet.name, '이', '가')} 무언가 느꼈어요`, `${withEnd(pet.name, '이', '가')} 보는 쪽으로 몸을 돌려 보세요`); game.hud.call(`${withEnd(pet.name, '이', '가')} 도와줘요`, this.help.text, 'good', 2.2); game.hud.float(game.stage.onScreen(petAt, 0.9), '!', 'love') }
     petAt.yaw = turn(petAt.yaw, angleTo(petAt, this.at), dt * 4)
     if (petAt.t > 2.6) this.begin()
   }
@@ -167,6 +167,7 @@ export class HuntMode {
     game.hud.arrow(null)
     const fresh = !save.seen[`way-${this.temper}`], who = calledIn(this.one)
     this.lesson = fresh ? 5 : 0 // how this one wants to be met is said for so long, once
+    this.how2 = save.seen.taught ? 0 : 2.4 // and, once in all, what the buttons are for
     if (fresh) { save.seen[`way-${this.temper}`] = true; game.keep() }
     game.hud.call(`${who} 발견!`, `${gradeOf(this.one.species).name} · ${way.found}`, 'good', 1.8)
     game.effects.ring(at, this.colour, 1)
@@ -209,6 +210,7 @@ export class HuntMode {
     hud.arrow(this.unseen || p.inside ? null : p) // some of them will not stay in one place
     hud.hold(how.wary) // the ring fills as it grows wary
     this.lesson -= dt
+    if (this.how2 > 0 && (this.how2 -= dt) <= 0) { const { save } = game; save.seen.taught = true; game.keep(); hud.call('친구 되는 두 길', '기습은 싸워서, 먹이는 싸우지 않고', '', 2.8) }
     if (this.lesson > 0 && !['look', 'tell', 'tilt'].includes(how.mood)) hud.guide(this.way.found, this.way.first); else hud.guide(...this.words())
     this.offer()
     if ((this.voice -= dt) <= 0) this.murmur()

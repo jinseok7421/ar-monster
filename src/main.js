@@ -108,7 +108,7 @@ const game = {
     if (this.purpose === 'king' || this.purpose === 'hunt') this.purpose = 'fight' // turned back before the gate
     this.fetchSoon()
     if ((WHERE === 'kakao' || WHERE === 'inside') && !this.staying) return this.outside()
-    if (pet && (pet.offered?.length || ripe(pet))) return this.lessons([pet]) // left before choosing
+    if (pet && (this.asks(pet) || ripe(pet))) return this.lessons([pet]) // left before choosing
     hud.sheet(pet ? {
       picture: this.portrait({ view: 'wide', pet, foe: this.nextOne() }, pet.name),
       home: true, title: `${withEnd(pet.name, '이', '가')} 기다려요`,
@@ -313,7 +313,7 @@ const game = {
     hud.sheet({ solid: true, title: '누구와 갈까요?', cards: order.map(([p, i]) => ({
       id: `pet${i}`, picture: this.stage ? (nearFace(p) ? { alt: '', into: (show) => show(nearFace(p)) } : null) : this.portrait({ view: 'face', pet: p }, ''), title: p.name + (evolves(p) ? ' · 진화할 수 있어요' : i === save.active ? ' · 지금 함께' : p.offered?.length && p.tricks.length < SLOTS ? ` · 배울 것 ${1 + (p.more || 0)}개` : ''),
       text: `${p.evolved ? `${kindOf(p).name} · ` : ''}${formOf(p)?.name || SPECIES[p.species].role}\n♥ ${wishOf(p).text}${calls.includes(wishOf(p).temper) ? ' (지금 그 기척이 있어요)' : ''}\n${p.wins}번 이김 · ${SPECIES[p.species].skills.map((s) => s[1]).join(', ')}${p.tricks.length ? `\n${p.tricks.map((t) => TRICKS[t].name).join(', ')}` : ''}`,
-      do: () => { save.active = i; this.keep(); if (p.offered?.length || ripe(p)) this.lessons([p], () => { this.grew = false; back() }); else back() }, // what a new one learns is chosen when it first comes along
+      do: () => { save.active = i; this.keep(); if (this.asks(p) || ripe(p)) this.lessons([p], () => { this.grew = false; back() }); else back() }, // what a new one learns is chosen when it first comes along
     })), buttons: [{ text: '그대로 가기', plain: true, do: back }] })
   },
 
@@ -645,7 +645,7 @@ const game = {
   // purpose: 'fight' calls the next monster, 'care' calls the pet.
   find(purpose = 'fight') {
     this.setMode(null)
-    this.hud.mute = false; this.wished = ''
+    this.hud.mute = false; this.wished = ''; this.joined = null
     this.purpose = purpose
     if (this.lacking().length) return this.bring(() => this.find(purpose))
     if (this.ready && (this.ready.purpose !== purpose || this.ready.pet !== (purpose === 'care' ? this.pet : this.companion) || ((purpose === 'deep' || purpose === 'king') && (this.ready.foe !== calledIn(this.nextOne()) || this.ready.shadow !== !!this.nextOne().shadow)))) {
@@ -853,10 +853,13 @@ const game = {
     if (grew) on(); else this.handOver(on)
   },
   // One lesson each, then on to what comes next.
+  // After the very first win there is enough that is new: the question waits for the second.
+  asks(pet) { return !!pet.offered?.length && (this.save.wins > 1 || this.save.pets.length > 2) },
   lessons(pets, done = () => this.goOnwards()) {
     const [pet, ...others] = pets.filter(Boolean)
     if (!pet) return done()
     if (ripe(pet)) return this.ripen(pet, () => this.lessons(pets, done))
+    if (pet.offered?.length && !this.asks(pet)) return this.lessons(others, done)
     const next = () => {
       if (pet.more > 0 && pet.tricks.length < SLOTS) { pet.more--; pet.offered = offer(pet); this.keep(); return this.lessons(pets, done) }
       delete pet.offered; delete pet.more; this.keep(); this.lessons(others, done)
@@ -939,6 +942,11 @@ const game = {
       buttons: [{ text: '그대로 두기', id: 'asis', plain: true, do: next }] })
   },
 
+  // Whoever has just come along can be taken out at once.
+  newcomer() {
+    const { joined, save } = this, i = save.pets.indexOf(joined)
+    return i < 0 || i === save.active ? [] : [{ text: `새 친구 ${withEnd(joined.name, '과', '와')} 가기`, id: 'newcomer', icon: 'swap', plain: true, do: () => { save.active = i; this.joined = null; this.keep(); this.lessons([joined], () => this.after()) } }]
+  },
   after() {
     const { pet, save } = this
     if (!pet) return this.find()
@@ -954,7 +962,7 @@ const game = {
       big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.clue(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: said || talk || this.tidings(),
       // Only what bears on the next fight, so that the button for it stays in sight; the rest is on the pet's page.
       facts: first && !pet.mood ? undefined : (!talk && this.gossip()) || this.about(pet).filter(([k]) => k === '기분'),
-      buttons: [...this.huntButton(), ...this.evolveButton(),
+      buttons: [...this.huntButton(), ...this.newcomer(), ...this.evolveButton(),
         { text: this.restWords(pet), id: 'rest', icon: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(), ...this.kingButton(),
         { text: '살펴보기', id: 'about', tile: 'about', do: () => this.profile() },
         { text: '불러서 연습', id: 'again', tile: 'fight', do: () => this.find('fight') },
@@ -1110,7 +1118,7 @@ const game = {
     let field
     navigator.storage?.persist?.().catch(() => {}) // asks the browser not to clear the pets away when it wants room
     const grade = gradeOf(pet.species), stars = this.last && facts ? 1 + (this.last.stats.hurt <= 1) + (this.last.time < 45) : 0
-    this.hud.sheet({ solid: !this.stage, medal: title.startsWith('내 편') ? { src: faceOf({ ...pet, form: null }), text: `${grade.name} · ${natureOf(pet).name}`, colour: grade.colour, stars } : undefined, title, input: { label: '이름', value: pet.name, ref: (i) => { field = i } }, text: pet === this.pet ? undefined : `함께 가기로 하면 배울 것 ${1 + (pet.more || 0)}개를 골라요.`, facts, buttons: [{ text: '이 이름으로', id: 'named', do: () => { pet.name = field.value.trim() || pet.name; this.keep(); next() } }] })
+    this.hud.sheet({ solid: !this.stage, medal: title.startsWith('내 편') ? { src: faceOf({ ...pet, form: null }), text: `${grade.name} · ${natureOf(pet).name}`, colour: grade.colour, stars } : undefined, title, input: { label: '이름', value: pet.name, ref: (i) => { field = i } }, text: pet === this.pet || !this.asks(pet) ? undefined : `함께 가기로 하면 배울 것 ${1 + (pet.more || 0)}개를 골라요.`, facts, buttons: [{ text: '이 이름으로', id: 'named', do: () => { pet.name = field.value.trim() || pet.name; this.keep(); next() } }] })
   },
 
   // ---- the runes in the player's hand -----------------------------------------------
