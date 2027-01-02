@@ -229,7 +229,7 @@ const game = {
   profile() {
     const { pet } = this, kind = kindOf(pet), form = formOf(pet)
     this.hud.sheet({ solid: true, warm: !this.stage, ...(this.stage ? { medal: medalOf(pet) } : { picture: this.portrait({ view: 'wide', pet }, pet.name) }), title: pet.name,
-      facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...(pet.wears ? [['머리에', BROUGHT[pet.wears].name]] : []), ...this.about(pet).slice(0, 5)],
+      facts: [['종류', calledIn(pet)], ['등급', gradeOf(pet.species).name], ...(pet.wears ? [['머리에', BROUGHT[pet.wears].name]] : []), ...this.about(pet).slice(0, 7)],
       long: [[temper(pet).name, temper(pet).text], ...(pet.evolved ? [[kind.name, kind.story], roarOf(pet.species)] : []), ...(form ? [[form.name, form.text]] : []), ...kind.skills.map(([id, name]) => [name, SKILLS[id]]), ...pet.tricks.map((t) => [TRICKS[t].name, about(t, pet.species)]), ...stunts(pet).map((s) => [`재주: ${STUNTS[s].name}`, `쉴 때 ${STUNTS[s].text}`]), ['좋아하는 먹이', knownTreat(this.save, pet.species) ? `${withEnd(TREATS[knownTreat(this.save, pet.species)], '을', '를')} 가장 좋아해요.` : '아직 몰라요. 쉴 때 이것저것 줘 보세요.']],
       buttons: [{ text: '돌아가기', id: 'back', plain: true, do: () => this.hub() }, ...(filled(this.save) ? [{ text: '꾸며 주기', id: 'adorn', icon: 'box', do: () => this.adorn(pet, () => this.profile()) }] : []), ...(pet.tricks.length >= SLOTS ? [{ text: '배운 것 바꾸기', id: 'relearn', icon: 'swap', do: () => this.relearn(pet, () => this.profile()) }] : []), { text: '이름 바꾸기', id: 'rename', quiet: true, do: () => this.christen(pet, undefined, () => this.profile(), '새 이름을 지어 주세요') }] })
   },
@@ -949,10 +949,11 @@ const game = {
     const known = `partner-${pet.species}`, first = !save.seen[known]
     save.seen[known] = true
     this.keep()
+    const said = this.wished || this.unkept(), talk = !said && !first && this.talk() // word of the player is told at length once; the list of it waits until the next time
     this.hud.sheet({ title: `${withEnd(pet.name, '과', '와')} 함께`, ...(!first && { medal: medalOf(pet) }), grow: first ? undefined : this.growing(pet), wish: first ? undefined : this.wish(pet),
-      big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.clue(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: this.wished || this.unkept() || (!first && this.talk()) || this.tidings(),
+      big: first ? '싸울 때 아래 두 단추를 누르면 펫이 기술을 써요.' : this.clue(), long: first ? SPECIES[pet.species].skills.map(([id, name]) => [name, SKILLS[id]]) : undefined, text: said || talk || this.tidings(),
       // Only what bears on the next fight, so that the button for it stays in sight; the rest is on the pet's page.
-      facts: first && !pet.mood ? undefined : [...(this.gossip() || []), ...this.about(pet).filter(([k]) => k === '기분')],
+      facts: first && !pet.mood ? undefined : (!talk && this.gossip()) || this.about(pet).filter(([k]) => k === '기분'),
       buttons: [...this.huntButton(), ...this.evolveButton(),
         { text: this.restWords(pet), id: 'rest', icon: 'rest', plain: true, do: () => this.find('care') }, ...this.deepButton(), ...this.kingButton(),
         { text: '살펴보기', id: 'about', tile: 'about', do: () => this.profile() },
