@@ -37,6 +37,7 @@ export const STEPS = {
   legend: { name: '전설을 만나다', text: '전설 등급과 계약하기', of: 1, now: (s) => kinds(s).filter((k) => SPECIES[k].grade === 5).length },
   near: { name: '숨죽인 걸음', text: '몬스터에게 바짝 다가가기', of: 20, now: (s) => n(s, 'near') },
   hearts: { name: '일곱 가지 마음', text: '성격이 다른 일곱 몬스터에게 모두 다가가기', of: 7, now: (s) => Object.keys(s.seen || {}).filter((k) => k.startsWith('near-')).length },
+  wishes: { name: '소원 들어주는 사람', text: '펫의 소원 들어주기', of: 10, now: (s) => s.pets.reduce((n, p) => n + (p.wish || 0), 0) },
   gates: { name: '다섯째 문', text: '깊은 문 다섯을 지나기', of: 5, now: (s) => s.deep || 0 },
   end: { name: '거울 앞에서', text: '열째 문의 그림자를 이기기', of: 1, now: (s) => s.ends || 0 },
   far: { name: '너머', text: '깊은 문 열다섯을 지나기', of: 15, now: (s) => s.deep || 0 },

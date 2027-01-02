@@ -37,11 +37,12 @@ export const SKILLS = {
   ambush: '사라졌다가 뒤에서 물어요. 상대가 딴 데를 보거나 틈을 보이면 세 배로 아파요.',
 }
 // After some fights together a pet may grow in one of two ways, once.
-export const winsToGrow = (pet) => pet.form ? 0 : Math.max(1 - pet.wins, Math.ceil(4 - pet.wins - (pet.born - 1) * 0.75), 0)
+export const come = (pet) => (pet.wins || 0) + (pet.wish || 0) // how far the two have come: fights won, and wishes that came true, see wish.js
+export const winsToGrow = (pet) => pet.form ? 0 : Math.max(1 - pet.wins, Math.ceil(4 - come(pet) - (pet.born - 1) * 0.75), 0)
 export const ripe = (pet) => !pet.form && winsToGrow(pet) === 0
 // Later, once, its whole body changes: when the two have come a long way together. The player says when.
 export const EVOLVE = { wins: 12, least: 3 }
-export const winsToEvolve = (pet) => pet.evolved ? 0 : Math.max(EVOLVE.least - pet.wins, Math.ceil(EVOLVE.wins - pet.wins - (pet.born - 1) * 0.6), 0)
+export const winsToEvolve = (pet) => pet.evolved ? 0 : Math.max(EVOLVE.least - pet.wins, Math.ceil(EVOLVE.wins - come(pet) - (pet.born - 1) * 0.6), 0)
 export const evolves = (pet) => !!pet.form && !pet.evolved && canEvolve(pet.species) && winsToEvolve(pet) === 0
 export const formOf = (pet) => SPECIES[pet.species].forms[pet.form]
 export const about = (trick, species) => (TRICKS[trick].text + (TRICKS[trick].more?.[species] || '')).replace(/\[(\d)\]/, (_, n) => `'${SPECIES[species].skills[n - 1][1]}'`)

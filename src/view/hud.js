@@ -43,7 +43,7 @@ export class Hud {
     s.replaceChildren()
     s.hidden = !parts
     if (!parts) return s
-    $('call').classList.remove('on')
+    $('call').classList.remove('on'); $('glad').replaceChildren()
     s.className = 'sheet' + (parts.solid ? ' solid' : '') + (parts.home ? ' home' : '') + (parts.warm ? ' warm' : '')
     const add = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; s.append(e); return e }
     // A picture that comes when it is drawn; its place is kept, so nothing jumps.
@@ -72,7 +72,9 @@ export class Hud {
     if (parts.grow) { // how far it is to its next shape
       const g = add('div', undefined, 'grow'), i = document.createElement('i'), t = document.createElement('span')
       g.style.setProperty('--k', parts.grow.k); t.textContent = parts.grow.text; g.append(i, t)
+      if (parts.grow.next) { const n = document.createElement('img'), ring = document.createElement('em'); n.src = parts.grow.next; n.alt = ''; ring.append(n); g.classList.add('has'); g.append(ring) } // in the dark: who will that be?
     }
+    if (parts.wish) { const w = add('div', undefined, 'wish'), t = document.createElement('b'), n = document.createElement('small'); t.textContent = parts.wish.text; n.textContent = parts.wish.note; w.append(n, t) }
     if (parts.input) { const i = add('input'); Object.assign(i, { type: 'text', enterKeyHint: 'done', maxLength: 10, value: parts.input.value, autocomplete: 'off' }); i.setAttribute('aria-label', parts.input.label); parts.input.ref(i) }
     if (parts.area) { const t = add('textarea'); Object.assign(t, { rows: 4, value: parts.area.value || '', readOnly: !!parts.area.value, spellcheck: false, placeholder: parts.area.hint || '' }); t.setAttribute('aria-label', parts.area.label); parts.area.ref?.(t) }
     if (parts.facts) { // a sentence goes below its name, not squeezed beside it
@@ -119,7 +121,7 @@ export class Hud {
     for (const b of [...(parts.buttons || []), parts.extra].filter(Boolean)) {
       const e = document.createElement('button')
       if (b.sign) { // two to choose from, of one size, side by side
-        const t = document.createElement('b'), n = document.createElement('small'); t.textContent = b.text; n.textContent = b.note; e.className = 'sign'; e.style.setProperty('--tone', b.colour); e.innerHTML = ICONS.hunt; e.append(t, n)
+        const t = document.createElement('b'), n = document.createElement('small'); t.textContent = b.text; n.textContent = b.note; e.className = 'sign'; e.style.setProperty('--tone', b.colour); e.innerHTML = ICONS.hunt; e.append(t, n); if (b.heart) { const h = document.createElement('em'); h.textContent = '♥ 소원'; e.append(h) }
         ;(signs ||= add('div', undefined, 'signs')).append(e)
       } else if (b.tile) {
         const t = document.createElement('span'); t.textContent = b.text; e.className = 'tile' + (b.marked ? ' marked' : ''); e.innerHTML = ICONS[b.tile]; e.append(t)
@@ -151,6 +153,8 @@ export class Hud {
     c.lastElementChild.textContent = sub
     this.callTimer = seconds
   }
+  // A wish that came true: said in a place of its own, since the fight has much to say at that moment.
+  glad(text) { const e = document.createElement('b'); e.textContent = text; $('glad').replaceChildren(e); e.onanimationend = () => e.remove() }
   // The ring round the aim: one piece for every shot it can hold.
   vessel(n) {
     if (this.energyArcs?.length === n) return

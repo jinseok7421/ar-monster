@@ -28,12 +28,13 @@ const pick = (all, weight, rand) => { let left = rand() * all.reduce((n, a) => n
 // Who comes next, as { at: number in COMERS, form }. First the grade is drawn, then one of that grade, and whatever is still
 // missing turns up more often. free: the end of the way has been seen, and the gatekeepers come up from there now and then.
 // A second sign beside the next one, of another kind, so that there is something to choose.
-export function drawOther(pets, level, next, rand = Math.random, row = 0, road = ROUTE.length) { // those of the road wait for their turn
+export function drawOther(pets, level, next, rand = Math.random, row = 0, road = ROUTE.length, want = null) { // want: a temper the pet at one's side longs for; those of the road wait for their turn
   const kind = (at) => COMERS[at]?.[0], temper = (at) => temperOf({ species: kind(at) }), mine = (at) => pets.some((p) => p.species === kind(at))
   for (let i = 0; i < 60; i++) {
     const one = drawNext(pets, level, rand, false, ROUTE.length, row)
     if (kind(one.at) === kind(next) || (one.at < ROUTE.length && one.at >= road)) continue
     if (i < 45 && mine(next) && mine(one.at)) continue // one of the two is new, as long as there are any
+    if (i < 40 && want && temper(next) !== want && temper(one.at) !== want) continue
     if (i < 30 && temper(one.at) === temper(next)) continue // and of another temper
     return one
   }
